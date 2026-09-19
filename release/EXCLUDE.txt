@@ -1,0 +1,29 @@
+# Paths that never leave the private repo, one per line.
+#
+# Matched as prefixes against the repo-relative path of every tracked file, so
+# a directory name here excludes everything under it. Comments and blank lines
+# are ignored.
+#
+# Each entry states why, because "we excluded it once" is not a reason.
+
+# Agent instruction files. They import a private operating constitution from
+# outside the repo and name a private vault; both are meaningless and
+# misleading to anyone else.
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+
+# Editor/harness config. Hardcodes absolute paths on one machine, and points at
+# two unrelated local repositories.
+.claude/
+
+# Internal implementation plans and design specs. Useful history, but they
+# carry absolute paths from one machine, reference local database backups, and
+# read as instructions to an agent rather than documentation for a reader.
+docs/superpowers/
+
+# Design mockups. Static HTML snapshots of earlier layouts, not part of the
+# running app; the staging script already strips them from the desktop bundle.
+dashboard/mockup.html
+dashboard/mockup-settings.html
+dashboard/mockup-value.html

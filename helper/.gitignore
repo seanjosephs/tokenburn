@@ -1,0 +1,2 @@
+# per-machine helper state (last written reading per bucket) — no secrets, not shared
+local-state.json

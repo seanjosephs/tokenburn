@@ -1,0 +1,6 @@
+{
+  "five_hour": { "used_percentage": 23.5, "resets_at": 1751572800 },
+  "seven_day": { "used_percentage": 41.2, "resets_at": 1751792400 },
+  "updated_at": 1751569080,
+  "source": "claude-code-statusline"
+}

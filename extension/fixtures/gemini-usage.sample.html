@@ -1,0 +1,22 @@
+<!-- Mirrors the REAL gemini.google.com usage surface (Settings > Usage limits)
+     captured 2026-07-03: a "Current usage" card (the short rolling window) and a
+     "Weekly limit" card, each with an "X% used" and an ABSOLUTE reset. Class
+     names are generic because the parser is text-anchored, not selector-based.
+     Note the weekly card renders its reset BEFORE its percent — the parser must
+     read each card only within its own segment so the numbers don't cross. -->
+<div class="usage-page">
+  <h1>Usage limits <span class="badge">PRO</span></h1>
+  <p>Your plan's limits determine how much you can use Gemini over time.</p>
+  <p class="updated">Updated 1 min ago</p>
+
+  <section class="card">
+    <div class="row"><span class="title">Current usage</span><span class="pct">1% used</span></div>
+    <div class="reset">Resets at 11:12 AM</div>
+  </section>
+
+  <section class="card">
+    <div class="title">Weekly limit</div>
+    <div class="reset">Resets Jul 5 at 6:12 AM</div>
+    <div class="pct">5% used</div>
+  </section>
+</div>

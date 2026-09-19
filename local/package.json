@@ -1,0 +1,9 @@
+{
+  "name": "tokenburn-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tokenburn local store + API — Postgres (PGlite) on your own machine, no hosted backend.",
+  "scripts": { "start": "node src/server.mjs", "test": "node --test" },
+  "dependencies": { "@electric-sql/pglite": "^0.5.6" }
+}

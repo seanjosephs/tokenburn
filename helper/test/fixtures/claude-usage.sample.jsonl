@@ -1,0 +1,7 @@
+{"type":"summary","summary":"synthetic redacted fixture — shape matches real ~/.claude/projects transcripts, content invented"}
+{"type":"user","timestamp":"2026-07-01T10:14:55.000Z","message":{"role":"user","content":"redacted"}}
+{"type":"assistant","timestamp":"2026-07-01T10:15:00.000Z","requestId":"req_synth_a","message":{"id":"msg_synth_a","model":"claude-test","usage":{"input_tokens":100,"output_tokens":1000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"type":"assistant","timestamp":"2026-07-01T10:15:05.000Z","requestId":"req_synth_a","message":{"id":"msg_synth_a","model":"claude-test","usage":{"input_tokens":100,"output_tokens":1000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"type":"assistant","timestamp":"2026-07-01T11:29:59.000Z","message":{"id":"msg_synth_nousage","model":"claude-test"}}
+{"type":"assistant", this line is deliberately broken json
+{"type":"assistant","timestamp":"2026-07-01T11:30:00.000Z","requestId":"req_synth_b","message":{"id":"msg_synth_b","model":"claude-test","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":800,"cache_read_input_tokens":10000}}}

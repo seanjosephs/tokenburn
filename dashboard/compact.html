@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>tokenburn — compact</title>
+<link rel="stylesheet" href="./vendor/fonts.css" />
+<style>
+  :root{
+    --obsidian:#0A0A0A; --panel:#121212; --panel-2:#161617;
+    --line:#242426; --line-bright:#313135;
+    /* grays lifted for readability (Sean: the faint gray was hard to see) */
+    --ink:#E8E6E1; --ink-dim:#B2B0A9; --ink-faint:#8A887F;
+    --ignite:#FF6A00; --warn:#B5561F;
+  }
+  *{box-sizing:border-box}
+  /* height is auto so the document is exactly its content — the Tauri window
+     resizes to match (set_popover_size), so the panel opens only as far as
+     there is content and never shows a scrollbar until it hits the max. */
+  html,body{margin:0;height:auto}
+  body{
+    background:
+      radial-gradient(420px 260px at 50% -8%, #16171a 0%, var(--panel) 40%, var(--obsidian) 85%);
+    color:var(--ink);
+    font-family:"Chakra Petch",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-width:300px;
+    overflow-y:auto;
+  }
+  /* faint instrument scanline texture */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.35;
+    background:repeating-linear-gradient(0deg, transparent 0 3px, rgba(0,0,0,.25) 3px 4px);
+    mix-blend-mode:multiply;
+  }
+  .wrap{position:relative;z-index:1;max-width:420px;margin:0 auto;padding:0 12px 12px}
+
+  /* ---- settings panel ---- */
+  #settings.on{color:var(--ignite);border-color:var(--ignite)}
+  #settingspanel{margin-top:10px}
+  .sethead{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-dim);margin:4px 0 6px}
+  .setnote{font-size:12px;line-height:1.5;color:var(--ink-dim);margin:0 0 10px}
+  .setnote code{font-family:"JetBrains Mono",monospace;color:var(--ink)}
+  .setrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;
+    padding:7px 2px;border-top:1px solid var(--line)}
+  .setname{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* min-width fits the longest option ("most constrained") — WKWebView sizes a
+     select to its SELECTED option, so without it the menu clips when open */
+  .setwin{background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink-dim);
+    font-family:"JetBrains Mono",monospace;font-size:12px;padding:3px 5px;min-width:128px}
+  .setwin-none{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-faint);
+    min-width:128px;display:inline-block;text-align:left;padding:3px 6px}
+  .setshow{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;letter-spacing:.1em;
+    text-transform:uppercase;color:var(--ink-faint);cursor:pointer}
+  .setshow input{accent-color:var(--ignite)}
+
+  /* ---- header ---- */
+  header{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:12px 2px 10px;border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:8px}
+  .brand img{display:block;height:20px;width:auto}
+  .hdr-right{display:flex;align-items:center;gap:10px}
+  /* the updated stamp appears ONLY after the user hits refresh (compact.js) */
+  #updated{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-dim);letter-spacing:.04em}
+  #refresh,#pin,#settings{
+    background:var(--panel-2);border:1px solid var(--line-bright);color:var(--ink-dim);
+    width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;
+    cursor:pointer;padding:0;
+  }
+  #refresh:hover,#pin:hover,#settings:hover{color:var(--ignite);border-color:var(--ignite)}
+  #refresh svg,#pin svg,#settings svg{width:14px;height:14px;display:block}
+  #refresh.spinning svg{animation:spin .6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  /* pinned = filled pin in the brand accent; unpinned = hollow outline */
+  #pin.pinned{color:var(--ignite);border-color:var(--ignite)}
+  #pin.pinned svg path{fill:currentColor}
+  /* while pinned the header doubles as the drag handle */
+  header[data-tauri-drag-region]{cursor:grab}
+
+  /* ---- rows ---- */
+  #rows{display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line);margin-top:10px}
+  .row{
+    background:var(--panel);
+    display:grid;grid-template-columns:30px minmax(0,1fr) 28px 54px;
+    gap:10px;align-items:center;padding:8px 10px;
+  }
+  /* stale rows stay identifiable: colored logo shows through a gentler dim */
+  .row.dim{opacity:.62}
+  .row.dim .icon{filter:saturate(.55)}
+  .icon{width:30px;height:30px;display:inline-flex}
+  .logo{width:30px;height:30px;object-fit:contain;padding:2px}
+  .mono-badge{
+    width:30px;height:30px;
+    align-items:center;justify-content:center;
+    font-size:11px;font-weight:700;letter-spacing:.02em;
+  }
+  .lines{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .l1{font-size:14px;letter-spacing:.02em;color:var(--ink);
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .l2{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-dim);letter-spacing:.02em;
+      font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wmark{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--ink-faint);
+         border:1px solid var(--line-bright);border-radius:3px;padding:0 3px;margin-left:6px;vertical-align:1px}
+  .row.cyclable{cursor:pointer}
+  .row.cyclable:hover{background:var(--panel-2)}
+  .row.visit{cursor:pointer}
+  .row.visit:hover{background:var(--panel-2)}
+  .row.visit:hover .l2{color:var(--ignite)}
+  .row.dim .pct{opacity:.6}
+  .pct{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;font-size:16px;font-weight:500;text-align:right}
+  .push{font-size:22px;text-align:center;line-height:1}
+  .drag-handle{
+    width:28px;height:30px;display:inline-flex;align-items:center;justify-content:center;
+    font-family:"JetBrains Mono",monospace;color:var(--ink-faint);line-height:1;
+    cursor:grab;user-select:none;touch-action:none;opacity:.5;
+  }
+  .drag-handle:active{cursor:grabbing;color:var(--ignite);opacity:1}
+  .drag-handle:hover{color:var(--ink)}
+  .empty{background:var(--panel);padding:26px 16px;text-align:center;color:var(--ink-dim);font-size:13px}
+  .empty code{font-family:"JetBrains Mono",monospace;color:var(--ink);background:var(--panel-2);padding:1px 5px;border:1px solid var(--line)}
+
+  /* ---- footer: tray mode + launch auto-wake ---- */
+  footer{
+    display:flex;flex-direction:column;gap:8px;
+    margin-top:10px;padding:8px 2px 0;border-top:1px solid var(--line);
+    font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim);
+  }
+  footer .frow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  footer select{
+    background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink-dim);
+    font-family:"JetBrains Mono",monospace;font-size:10px;padding:4px 6px;
+    min-width:104px; /* fits "constrained"/"icon-only" — selected-option sizing clips otherwise */
+  }
+  footer .chk{cursor:pointer}
+  footer .chk input{accent-color:var(--ignite);margin:0;cursor:pointer}
+
+  /* ---- connect overlay (standalone.html's form) ---- */
+  .overlay{position:fixed;inset:0;z-index:20;background:rgba(6,6,7,.9);display:flex;align-items:center;justify-content:center;padding:16px}
+  .card{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);padding:22px}
+  .card h2{margin:0 0 4px;font-size:14px;letter-spacing:.18em;text-transform:uppercase}
+  .card p{margin:0 0 16px;color:var(--ink-dim);font-size:11px;line-height:1.5}
+  .card label{display:block;font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-dim);margin:12px 0 5px}
+  .card input{width:100%;background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink);padding:9px 10px;font-family:"JetBrains Mono",monospace;font-size:11px}
+  .card input:focus{outline:2px solid var(--ignite);outline-offset:1px;border-color:transparent}
+  .card button{margin-top:18px;width:100%;background:var(--ignite);color:#111;border:0;padding:11px;font-family:"Chakra Petch";font-weight:700;letter-spacing:.16em;text-transform:uppercase;font-size:11px;cursor:pointer}
+  .card .msg{margin-top:12px;color:var(--warn);font-size:11px;min-height:14px}
+
+  :focus-visible{outline:2px solid var(--ignite);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){#refresh.spinning svg{animation:none}}
+
+  /* ---- kiosk mode (?kiosk=1): a small always-on status display ---- */
+  body.kiosk .wrap{max-width:720px;margin:0 auto;padding:28px 24px}
+  body.kiosk footer{display:none}
+  body.kiosk .row{grid-template-columns:36px 46px minmax(0,1fr) 24px 70px;gap:16px;padding:16px 14px}
+  body.kiosk .drag-handle{width:36px;height:46px}
+  body.kiosk .icon,body.kiosk .logo{width:46px;height:46px}
+  body.kiosk .mono-badge{width:46px;height:46px;font-size:15px}
+  body.kiosk .l1{font-size:17px}
+  body.kiosk .l2{font-size:13px}
+  body.kiosk .pct{font-size:22px}
+  body.kiosk .push{font-size:17px}
+</style>
+<script>
+if (new URLSearchParams(location.search).has("kiosk"))
+  document.addEventListener("DOMContentLoaded", () => document.body.classList.add("kiosk"));
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><img src="./vendor/brand/tokenburn-wordmark.png" alt="Tokenburn" height="20"/></div>
+    <div class="hdr-right">
+      <span id="updated"></span>
+      <button id="settings" type="button" title="settings — menu-bar dials" aria-label="Settings">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="2.2"/>
+          <path d="M8 1.3v1.8M8 12.9v1.8M14.7 8h-1.8M3.1 8H1.3M12.7 3.3l-1.3 1.3M4.6 11.4l-1.3 1.3M12.7 12.7l-1.3-1.3M4.6 4.6 3.3 3.3"/>
+        </svg>
+      </button>
+      <button id="pin" type="button"
+        title="pin — keep this panel open"
+        aria-label="Pin panel" aria-pressed="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9.3 1.7 L14.3 6.7 L12.5 7.2 L11.3 8.4 L10.8 11.4 L4.6 5.2 L7.6 4.7 L8.8 3.5 Z"/>
+          <line x1="7.7" y1="8.3" x2="2" y2="14"/>
+        </svg>
+      </button>
+      <button id="refresh" type="button"
+        title="Refresh: re-reads your store now, runs the helper, and opens the usage pages it can read"
+        aria-label="Refresh">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/>
+          <polyline points="13.7 1.6 13.7 4.9 10.4 4.9"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="rows"></main>
+  <section id="settingspanel" style="display:none"></section>
+
+  <footer>
+    <div class="frow">
+      <label for="traymode">tray mode</label>
+      <select id="traymode" aria-label="Menu-bar tray mode"></select>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <label class="frow chk" for="autowake" style="margin:0; flex-grow:1; border-bottom:none;"
+        title="opt-in: on app launch, open each stale web-fed dial's site once so the extension re-feeds it">
+        <span>wake stale web dials on launch</span>
+        <input type="checkbox" id="autowake"/>
+      </label>
+      <button id="killapp" style="margin-left:12px; font-size:10px; padding:2px 8px; border:1px solid #333; border-radius:3px; background:transparent; color:#888; cursor:pointer;" title="Force quit and restart the desktop app">kill all</button>
+    </div>
+  </footer>
+</div>
+
+<script src="local-config.js" onerror="void 0"></script>
+<script type="module" src="./src/compact.js"></script>
+</body>
+</html>

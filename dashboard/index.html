@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>tokenburn — burn rate</title>
+<!-- Vendored locally (dashboard/vendor/) — no CDN calls at load; refresh with vendor/update.mjs -->
+<link rel="stylesheet" href="./vendor/fonts.css" />
+<script src="./vendor/tailwind-play.js"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    colors:{ obsidian:'#09090b', panel:'#18181b', panel2:'#27272a', line:'#27272a', lineb:'#3f3f46',
+             ink:'#e4e4e7', dim:'#a1a1aa', faint:'#52525b', ignite:'#00E5FF', reset:'#a1a1aa' },
+    fontFamily:{ sans:['system-ui','-apple-system','sans-serif'], mono:['JetBrains Mono','monospace'] } } } };
+</script>
+<script type="importmap">
+{ "imports": {
+  "react": "./vendor/esm/react@18.3.1/es2022/react.bundle.mjs",
+  "react-dom/client": "./vendor/esm/react-dom@18.3.1/X-ZXJlYWN0/es2022/client.bundle.mjs",
+  "htm": "./vendor/esm/htm@3.1.1/es2022/htm.bundle.mjs",
+  "@supabase/supabase-js": "./vendor/esm/@supabase/supabase-js@2.110.0/es2022/supabase-js.bundle.mjs"
+} }
+</script>
+<style>
+  html,body,#root{height:100%}
+  body{margin:0;background:#09090b;color:#e4e4e7;font-family:system-ui,-apple-system,sans-serif}
+  .mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+  .bar{height:6px;background:#27272a;position:relative;overflow:hidden;border-radius:4px}
+  .bar > i{position:absolute;inset:0 auto 0 0;display:block;transition:width .8s cubic-bezier(.16,.84,.36,1);border-radius:4px}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border:1px solid currentColor;border-radius:6px;font-weight:600}
+  .push{animation:pp 2.2s ease-in-out infinite}
+  @keyframes pp{0%,100%{opacity:.6}50%{opacity:1}}
+  /* refresh flash: a one-shot ring ping on the clicked dial's logo */
+  .flash-ping{position:absolute;inset:-4px;border-radius:9999px;border:2px solid #00E5FF;box-shadow:0 0 12px rgba(0,229,255,.5);animation:tt-ping .6s ease-out forwards;pointer-events:none}
+  @keyframes tt-ping{0%{transform:scale(.85);opacity:.8}100%{transform:scale(1.9);opacity:0}}
+  /* off-Ultra overflow ring: a tool over budget with nowhere on the dashboard
+     to show it. #C084FC matches COLORS.conserve — the same purple OVER PACE
+     already uses on the ring, so the meaning carries over. */
+  .overflow-ring{position:absolute;inset:-6px;border-radius:9999px;border:3px solid #C084FC;box-shadow:0 0 14px rgba(192,132,252,.55);animation:tt-overflow-pulse 1.8s ease-in-out infinite;pointer-events:none}
+  @keyframes tt-overflow-pulse{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
+  .tokenburn-shell{min-height:100%;width:100%;background:#09090b}
+  .tokenburn-shell.is-ultra{height:100vh;overflow:hidden}
+  .tokenburn-header{height:72px;position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:0 48px;border-bottom:1px solid #27272a;background:rgba(9,9,11,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .tokenburn-wordmark{display:block;width:168px;height:auto;object-fit:contain}
+  .tokenburn-tabs{display:flex;align-items:stretch;height:100%;gap:28px}
+  .tokenburn-tab{position:relative;border:0;background:transparent;color:#52525b;padding:2px 2px 0;font:700 12px/1 system-ui,-apple-system,sans-serif;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
+  .tokenburn-tab::after{content:"";position:absolute;left:0;right:.2em;bottom:16px;height:2px;background:#00E5FF;transform:scaleX(0);transform-origin:right;transition:transform .24s ease}
+  .tokenburn-tab:hover{color:#a1a1aa}
+  .tokenburn-tab.is-active{color:#e4e4e7}
+  .tokenburn-tab.is-active::after{transform:scaleX(1);transform-origin:left}
+  .tokenburn-settings-page{--settings-row-height:193px;--settings-resting-height:595px;box-sizing:border-box;height:calc(100vh - 72px);max-width:1920px;margin:0 auto;padding:10px 20px;overflow:hidden}
+  .tokenburn-settings-page:has(.settings-workspace-shell){height:calc(100vh - 72px);padding:0 20px;overflow:hidden}
+  .settings-resting-scroll{height:100%;overflow-y:auto;scrollbar-width:none}
+  .settings-resting-scroll::-webkit-scrollbar{display:none}
+  .settings-resting-list{display:flex;flex-direction:column;gap:8px}
+  .settings-summary-row{flex:0 0 var(--settings-row-height);min-height:var(--settings-row-height)}
+  .settings-workspace-shell,.settings-workspace-shell>div,.settings-active-list{height:100%;min-height:0}
+  .settings-workspace-shell *{scrollbar-width:none}
+  .settings-workspace-shell *::-webkit-scrollbar{display:none}
+  .settings-active-list{overflow:hidden}
+  .settings-workspace{height:100%;display:flex;flex-direction:column;overflow:hidden;background:#18181b}
+  .settings-workspace-hero{flex:0 0 var(--settings-row-height);border-bottom:1px solid #3f3f46;animation:settings-panel-rise .2s ease-out}
+  .settings-hero-grid{position:relative;display:grid;grid-template-columns:12fr 10fr 47.25fr 10.75fr 20fr;height:100%;align-items:stretch;gap:0;overflow:hidden;padding:8px 12px 8px 56px}
+  .settings-hero-zone{box-sizing:border-box;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 18px}
+  .settings-identity-zone,.settings-renewal-zone{padding:0 10px}
+  .settings-output-zone{padding:0 8px}
+  .settings-hero-zone+.settings-hero-zone{border-left:1px solid #3f3f46}
+  .settings-identity-zone{overflow:visible}
+  .settings-identity-mark{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;min-width:0;min-height:0}
+  .settings-identity-mark img{background:transparent!important;border:0!important;box-shadow:none!important}
+  /* a shared charge: the first tool is the row's mark, the rest ride small in its upper-right corner */
+  .settings-identity-extra{position:absolute;top:10px;left:calc(50% + 44px);display:flex;gap:4px}
+  .settings-verdict-mark{position:absolute;left:calc(50% - 100px);top:12px;display:block;filter:drop-shadow(0 0 12px rgba(0,0,0,.72))}
+  /* The renewal mark on the hero sits lower-right of the provider mark, opposite the verdict glyph (TT-083). */
+  .ultra-renewal-badge.settings-renewal-badge{right:auto;bottom:14px;left:calc(50% + 50px);width:40px;height:40px}
+  .settings-renewal-zone{gap:8px;text-align:center}
+  .settings-renewal-date{font-size:30px;font-weight:800;line-height:1.05;color:#e4e4e7;white-space:nowrap;display:flex;flex-direction:column}
+  .settings-hero-edit{min-width:104px;border:1px solid #3f3f46;border-radius:7px;background:#1d1d21;color:#e4e4e7;padding:9px 20px;font-size:16px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  .settings-hero-edit:hover,.settings-hero-edit.is-active{border-color:#00E5FF;color:#00E5FF;background:#16232a}
+  .settings-output-zone{gap:0}
+  .settings-output-frame{position:relative;width:100%;height:100%;display:flex;align-items:center}
+  .settings-output-title{position:absolute;top:0;left:50%;transform:translateX(-50%);z-index:2;padding:0 12px;background:#18181b;font-size:22px;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;color:#fff}
+  .settings-output-box{box-sizing:border-box;width:100%;height:164px;margin-top:6px;border:1px solid #27272a;border-radius:4px;padding:18px 4px 8px;display:flex;flex-direction:column;gap:8px;background:transparent}
+  .settings-output-box .ultra-spark30{height:104px!important}
+  .settings-output-summary{font-size:20px;white-space:nowrap;letter-spacing:-.06em;line-height:1}
+  .settings-output-empty{font-size:20px}
+  .settings-activity-zone{gap:0;text-align:center;padding:0 6px}
+  .settings-zone-title{font-size:22px;font-weight:800;line-height:1;color:#fff;white-space:nowrap}
+  .settings-activity-zone .settings-zone-title{font-size:17px}
+  .settings-credit-value{font-size:26px;font-weight:800;line-height:1}
+  .settings-runway{display:flex;flex-direction:column;align-items:center;line-height:1.22}
+  .settings-credit-meta{font-size:12px}
+  .settings-cost-zone{align-items:center;gap:0;text-align:center;padding:0 4px}
+  .settings-cost-zone .settings-zone-title{font-size:22px}
+  .settings-cost-primary{display:flex;align-items:baseline;justify-content:center;gap:8px;width:100%;margin-top:2px;font-size:44px;font-weight:800;line-height:1;white-space:nowrap}
+  .settings-cost-primary small{font-size:19px;font-weight:500;color:#52525b}
+  .settings-cost-secondary{white-space:nowrap}
+  .settings-cost-secondary{margin-top:8px;font-size:15px}
+  .settings-runway{font-size:12px}
+  .settings-workspace>div:nth-child(2){flex:1 1 auto;min-height:0;overflow:hidden;padding:13px 4px 16px}
+  .settings-workspace-lower{flex:1 1 auto;min-height:0;display:flex!important;flex-direction:column;overflow:hidden!important;animation:settings-drawer-reveal .24s ease-out}
+  @keyframes settings-panel-rise{from{transform:translateY(12px)}to{transform:translateY(0)}}
+  @keyframes settings-drawer-reveal{from{transform:translateY(18px)}to{transform:translateY(0)}}
+  .settings-module-grid{display:grid!important;grid-template-columns:25fr 35fr 40fr;gap:24px!important;height:100%;flex:1 1 auto;min-height:0;align-items:stretch!important}
+  .settings-left-module,.settings-timeline-module,.settings-notes-module{min-width:0;min-height:0;border:1px solid #323238;background:#141416;padding:16px 18px}
+  .settings-left-module{display:flex;flex-direction:column;gap:18px;overflow-y:auto;scrollbar-width:none;font-size:16px;padding-top:10px}
+  .settings-left-module::-webkit-scrollbar,.settings-timeline-list::-webkit-scrollbar{display:none}
+  .settings-plan-module,.settings-credits-module{min-width:0;border:0;background:transparent;padding:0}
+  .settings-plan-module{gap:4px!important}
+  .settings-plan-module .bg-obsidian{min-width:0!important;border:0!important;background:transparent!important;padding:4px 0!important;font-size:16px!important}
+  .settings-plan-header{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+  .settings-plan-header .settings-module-title{text-transform:uppercase;letter-spacing:.14em}
+  .settings-plan-purchased,.settings-plan-billing{display:flex;align-items:baseline;gap:3px;font-size:13px}
+  .settings-plan-header .settings-plan-fact-label,.settings-plan-header .settings-plan-fact-value{font-size:13px!important}
+  .settings-plan-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+  .settings-plan-facts{display:flex;flex-direction:column;gap:22px;padding-top:22px;min-height:110px;min-width:0}
+  .settings-plan-adjust{display:flex;flex-direction:column;gap:10px;min-height:166px;min-width:0}
+  .settings-plan-name{font-size:24px;font-weight:800;line-height:1.1;color:#a1a1aa}
+  .settings-plan-renewing{display:flex;align-items:baseline;gap:6px;font-size:20px;line-height:1.1;color:#e4e4e7}
+  .settings-plan-fact-label{font-size:16px;font-weight:800;letter-spacing:.14em;color:#fff}
+  .settings-plan-fact-value{min-width:0;font-size:16px}
+  .settings-plan-adjust-field{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;align-items:center;font-size:16px}
+  .settings-plan-adjust-field>span:first-child{font-size:16px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#fff;text-align:right}
+  .settings-plan-adjust select,.settings-plan-adjust input{min-width:0;width:100%;font-size:16px}
+  .settings-adjust-cadence{display:flex;gap:8px;margin-left:98px}
+  .settings-adjust-cadence button,.settings-adjust-button{font-size:16px}
+  .settings-adjust-button{border:1px solid #3f3f46;border-radius:7px;background:#1d1d21;color:#e4e4e7;padding:9px 20px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  .settings-adjust-cadence .is-active,.settings-adjust-button[aria-pressed="true"]{border-color:#00E5FF;color:#00E5FF;background:#16232a}
+  .settings-adjust-money{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px}
+  /* TT-060: whose number is in the price field. Sits under the money row, aligned
+     to it, so the figure and its provenance read as one statement. */
+  .settings-plan-provenance{margin-left:98px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;line-height:1.2}
+  .settings-plan-provenance.is-catalog{color:#71717a}
+  .settings-plan-provenance.is-yours{color:#a1a1aa}
+  .settings-plan-provenance.is-diverged{color:#FC8000}
+  .settings-plan-facts .settings-plan-provenance{margin-left:0}
+  /* ---- TT-060 drawer v4: tabs + horizontal detail bands ---- */
+  .settings-drawer-tabs{display:flex;gap:30px;border-bottom:1px solid #27272a;padding:0 6px;flex:0 0 auto}
+  .settings-drawer-tab{position:relative;border:0;background:transparent;color:#52525b;padding:10px 2px 12px;font:800 13px/1 system-ui,-apple-system,sans-serif;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
+  .settings-drawer-tab:hover{color:#a1a1aa}
+  .settings-drawer-tab.is-active{color:#e4e4e7}
+  .settings-drawer-tab.is-active::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:#00E5FF}
+  .settings-drawer-panel{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;padding-top:14px}
+  .settings-drawer-panel::-webkit-scrollbar{display:none}
+  .settings-drawer-panel>div{height:auto;min-height:0}
+  /* One labelled band across the full width — the detail row reads left-to-right
+     instead of stacking, which is what freed the height the old grid was hiding. */
+  .settings-band{display:flex;align-items:flex-start;gap:14px;padding:16px 18px;border:1px solid #323238;background:#141416;box-sizing:border-box}
+  .settings-band-cell{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .settings-band-spacer{flex:1 1 auto}
+  .settings-band-label{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#52525b}
+  .settings-band select,.settings-band input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #3f3f46;border-radius:5px;background:#101013;color:#e4e4e7;padding:6px 9px;font-size:13px}
+  .settings-band .settings-adjust-cadence{display:flex;gap:6px;margin-left:0}
+  .settings-band .settings-adjust-cadence button{flex:1;padding:6px 0;font-size:11px;letter-spacing:.1em;border:1px solid #3f3f46;border-radius:5px;background:#101013;color:#a1a1aa;font-weight:800;cursor:pointer}
+  .settings-band .settings-adjust-money{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px;border:1px solid #00E5FF;border-radius:5px;background:#101013;padding:0 9px}
+  .settings-band .settings-adjust-money input{border:0;background:transparent;padding:6px 0;text-align:right;font-weight:700}
+  .settings-band .settings-adjust-money>span{font-size:13px;color:#52525b}
+  .settings-band-actions{align-items:flex-start}
+  .settings-band .settings-plan-actions{flex-direction:row;gap:6px}
+  .settings-band .settings-plan-action{border:1px solid #3f3f46;border-radius:5px;background:#1d1d21;color:#e4e4e7;padding:6px 14px;font-size:10px!important;font-weight:800;letter-spacing:.12em;text-transform:uppercase;cursor:pointer}
+  .settings-band .settings-plan-action:hover:not(:disabled){border-color:#00E5FF;color:#00E5FF}
+  .settings-band .settings-plan-action.is-cancel:hover:not(:disabled){border-color:#C084FC;color:#C084FC}
+  .settings-band .settings-plan-action.is-end:hover:not(:disabled){border-color:#ef4444;color:#ef4444}
+  .settings-band .settings-plan-action.is-recorded{border-color:#00E5FF;color:#00E5FF;background:#00E5FF14}
+  .settings-plan-recorded{font-size:11px;margin-top:5px;white-space:nowrap}
+  .settings-plan-ended{font-size:12px;color:#52525b;padding:6px 0;white-space:nowrap}
+  .settings-band .settings-plan-action:disabled{opacity:.4;cursor:default}
+  .settings-band .settings-plan-provenance{margin-left:0;font-size:10px}
+  /* The period chain, drawn as the horizontal object it is. A gap opens a hole,
+     an overlap doubles a segment, and one open period is the one unclosed edge. */
+  .settings-ribbon{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+  .settings-ribbon-track{display:flex;width:100%}
+  .settings-ribbon-seg{box-sizing:border-box;min-width:0;height:62px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 14px;background:#101013;border:1px solid #3f3f46;border-right:0}
+  .settings-ribbon-seg:first-child{border-radius:6px 0 0 6px}
+  .settings-ribbon-seg:last-child{border-right:1px solid #3f3f46;border-radius:0 6px 6px 0}
+  .settings-ribbon-seg.is-open{border-color:#00E5FF;border-right:1px solid #00E5FF;background:#0d1a1e}
+  .settings-ribbon-price{display:flex;align-items:baseline;gap:5px;font-size:15px;font-weight:800;color:#a1a1aa;white-space:nowrap;overflow:hidden}
+  .settings-ribbon-seg.is-open .settings-ribbon-price{color:#e4e4e7}
+  .settings-ribbon-price small{font-size:11px;font-weight:400;color:#52525b}
+  .settings-ribbon-open{margin-left:auto;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#00E5FF;border:1px solid currentColor;border-radius:4px;padding:1px 5px}
+  .settings-ribbon-dates{font-size:11px;color:#52525b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .settings-ribbon-note{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#52525b}
+  .settings-ribbon-note.is-broken{color:#ef4444}
+  /* Credits speaks the Plan tab's language: one labelled band per pool, then the
+     cycle drawn as a horizontal track under it. */
+  .settings-credits-module{display:flex;flex-direction:column;gap:12px}
+  /* The pool's bar rides in the same row as its fields — a two-character
+     readout does not earn a band of its own. */
+  .settings-band-bar{flex:0 1 280px;min-width:180px}
+  .settings-credit-track{position:relative;display:flex;align-items:center;height:34px;border:1px solid #3f3f46;border-radius:5px;background:#101013;overflow:hidden}
+  .settings-credit-fill{position:absolute;left:0;top:0;bottom:0;background:#FC800026;border-right:1px solid #FC8000}
+  .settings-credit-fill.is-unbounded{background:#FC800014;border-right:0}
+  .settings-credit-readout{position:relative;display:flex;align-items:baseline;gap:5px;padding:0 10px;font-size:14px;font-weight:800;color:#FC8000;white-space:nowrap}
+  .settings-credit-readout small{font-size:11px;font-weight:400;color:#71717a}
+  .settings-credit-empty{font-size:13px;line-height:1.5;color:#52525b;border:1px dashed #3f3f46;border-radius:6px;padding:14px 18px}
+  .settings-band-label i{font-style:normal;font-weight:600;letter-spacing:.08em;color:#3f3f46}
+  .settings-band-primary .settings-band-label{color:#a1a1aa}
+  .settings-band-primary .settings-adjust-money{border-color:#FC8000}
+  .settings-band-primary .settings-adjust-money input{font-size:17px!important;font-weight:800}
+  .settings-credit-pool{display:flex;flex-direction:column}
+  .settings-credit-pool-name{font-size:13px;color:#e4e4e7;padding:6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .settings-band .settings-credit-balance-input,.settings-band .settings-credit-field-input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #3f3f46;border-radius:5px;background:#101013;color:#e4e4e7;padding:6px 9px;font-size:13px!important;font-family:"JetBrains Mono",monospace}
+  .settings-band .settings-adjust-money .settings-credit-balance-input,.settings-band .settings-adjust-money .settings-credit-field-input{border:0;background:transparent;padding:6px 0;text-align:right;font-weight:700}
+  .settings-band .settings-credit-balance-status{justify-content:flex-end;font-size:11px;color:#52525b}
+  .settings-band.settings-credit-add-band{border-style:dashed}
+  .settings-band .settings-credit-add{white-space:nowrap}
+  /* Tab panels get the full width the three-column grid used to split. */
+  .settings-credits-tab .settings-credits-module,.settings-timeline-tab .settings-timeline-module,.settings-notes-tab .settings-notes-module{border:1px solid #323238;background:#141416;padding:16px 18px;min-width:0}
+  .settings-timeline-tab .settings-timeline-list,.settings-notes-tab .settings-note-history{max-height:none}
+  .settings-plan-actions{display:flex;flex-direction:column;gap:8px}
+  .settings-plan-fact-label,.settings-plan-fact-value,.settings-plan-action{font-size:16px!important}
+  .settings-left-module button{font-size:16px!important}
+  .settings-credits-module{display:flex;flex-direction:column;gap:0!important}
+  .settings-credit-balance-status,.settings-credit-error,.settings-credit-add{font-size:12px!important}
+  .settings-credit-balance-input{width:160px!important;border:0!important;background:transparent!important;padding:0!important;text-align:left!important;font-size:34px!important}
+  .settings-credit-field-input{font-size:18px!important}
+  .settings-balance-intent-text{font-size:16px!important}
+  .settings-credits-module button{min-height:42px;align-self:end}
+  .settings-timeline-module{display:flex;flex-direction:column;gap:18px;overflow:hidden;padding-top:30px}
+  .settings-timeline-module .settings-module-title{font-size:18px;text-transform:uppercase;letter-spacing:.14em}
+  .settings-timeline-list{display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;scrollbar-width:none}
+  .settings-timeline-list>div{font-size:16px!important;padding:10px 12px!important}
+  .settings-timeline-row,.settings-timeline-tag,.settings-timeline-value,.settings-timeline-date,.settings-timeline-status{font-size:16px!important}
+  .settings-timeline-date,.settings-timeline-status{white-space:nowrap}
+  .settings-notes-module{display:flex;flex-direction:column;gap:24px;overflow:hidden}
+  .settings-notes-module .settings-module-title{font-size:28px}
+  .settings-module-title{font-size:22px;font-weight:800;line-height:1;color:#fff}
+  .settings-notes-input{box-sizing:border-box;width:100%;height:auto;min-height:48px;max-height:160px;flex:0 0 auto;resize:none;overflow-y:auto;background:#fff;border:1px solid #3f3f46;border-radius:4px;padding:10px 14px;font-size:20px;line-height:1.35;color:#111;outline:none}
+  .settings-notes-input:focus-visible{border-color:#00E5FF;box-shadow:0 0 0 2px rgba(0,229,255,.35)}
+  .settings-notes-save{align-self:flex-end;min-width:104px;border:1px solid #3f3f46;border-radius:7px;background:#1d1d21;color:#e4e4e7;padding:9px 20px;font-size:16px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  .settings-notes-save:disabled{cursor:default;opacity:.4}
+  .settings-note-history{display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;scrollbar-width:none}
+  .settings-note-history::-webkit-scrollbar{display:none}
+  .settings-note-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;border:1px solid #27272a;border-radius:4px;background:#09090b;padding:10px 12px;font-size:16px;line-height:1.35}
+  .settings-note-date{white-space:nowrap;font-size:16px}
+  .settings-note-text{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:16px}
+  .settings-plan-module .settings-plan-intent div,.settings-plan-module .settings-plan-intent span,.settings-plan-module .settings-plan-intent button{font-size:16px!important}
+  .settings-activity-ring{position:relative;width:112px;height:112px;border-radius:999px}
+  .settings-activity-ring>i{position:absolute;left:54px;top:0;width:4px;height:13px;border-radius:3px;transform-origin:2px 56px;box-shadow:0 0 6px rgba(0,0,0,.35)}
+  .settings-activity-ring>div{position:absolute;inset:19px;border:1px solid #3f3f46;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111114}
+  .settings-activity-ring strong{font:800 25px/1 "JetBrains Mono",monospace;color:#e4e4e7}
+  .settings-activity-ring span{margin-top:4px;font:800 9px/1 system-ui,sans-serif;letter-spacing:.15em;color:#71717a}
+  .settings-credit-number{border:0;border-bottom:1px solid #3f3f46;border-radius:0;background:transparent;padding:7px 2px;font-size:18px}
+  .settings-credit-number:focus{border-bottom-color:#00E5FF;outline:0;box-shadow:0 2px 0 #00E5FF}
+  .tokenburn-ultra-page{width:100%;height:calc(100vh - 72px);overflow:hidden}
+  .tokenburn-load-error{max-width:900px;margin:16px auto 0;border:1px solid;padding:10px 16px;font-size:13px}
+  .ultra-dashboard{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;height:calc(100vh - 72px);max-width:1920px;margin:0 auto;padding:88px 32px 20px 64px;overflow:hidden;transition:grid-template-columns .62s cubic-bezier(.2,.8,.2,1),gap .62s cubic-bezier(.2,.8,.2,1)}
+  .ultra-dashboard.has-focus,.ultra-dashboard.no-rail{grid-template-columns:minmax(0,1fr) 0;gap:0}
+  .ultra-gauge-stage{min-width:0;position:relative}
+  /* --ultra-gauge-scale is measured in JS (UltraDashboard) so three fixed-width
+     gauges shrink to fit a narrow stage instead of the first one being clipped
+     off the left edge. 1 = fits natively; never scales above 1. */
+  .ultra-gauge-grid{display:grid;grid-template-columns:repeat(3,440px);gap:34px;align-items:start;justify-content:end;position:relative;min-height:440px;transition:justify-content .62s cubic-bezier(.2,.8,.2,1);transform:scale(var(--ultra-gauge-scale,1));transform-origin:right center}
+  .ultra-dashboard.has-focus .ultra-gauge-grid{transform:none}
+  .ultra-dashboard.has-focus .ultra-gauge-grid{justify-content:start}
+  .ultra-gauge-slot{min-width:0;position:relative;z-index:1;transition:transform .62s cubic-bezier(.2,.8,.2,1),opacity .28s ease;will-change:transform,opacity}
+  .ultra-gauge-slot.is-muted{opacity:0;pointer-events:none}
+  .ultra-dashboard.has-focus .ultra-gauge-slot.is-muted:nth-child(1){transform:translateX(-180px) scale(.9)}
+  .ultra-dashboard.has-focus .ultra-gauge-slot.is-muted:nth-child(n+2){transform:translateX(180px) scale(.9)}
+  .ultra-gauge-slot.is-focused{z-index:10;transform:translateX(var(--ultra-shift))}
+  .ultra-focus-panel{position:absolute;left:460px;top:-28px;width:calc(100vw - 556px);max-width:1364px;height:auto;z-index:30;opacity:0;pointer-events:none;transform:perspective(1800px) rotateY(-88deg) translateX(-24px);transform-origin:left center;transition:transform .68s cubic-bezier(.2,.72,.2,1),opacity .22s ease}
+  .ultra-gauge-slot.is-focused .ultra-focus-panel{opacity:1;pointer-events:auto;transform:perspective(1800px) rotateY(0) translateX(0)}
+  .ultra-ring-gauge{position:relative;width:440px;height:440px}
+  .ultra-ring-canvas{position:relative;width:440px;height:440px;display:flex;align-items:center;justify-content:center}
+  .ultra-ring-label{position:absolute;left:50%;transform:translate(-50%,-50%);z-index:2;color:#e4e4e7;font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;pointer-events:none}
+  .ultra-status-trigger{position:absolute;z-index:20;display:flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0;cursor:pointer;transition:transform .2s ease,filter .2s ease}
+  .ultra-status-trigger.is-check{top:-52px;left:-34px;width:150px;height:150px;font:800 280px/1 "JetBrains Mono",monospace}
+  .ultra-status-trigger.is-symbol{top:-55px;left:-36px;width:150px;height:150px;font:800 130px/1 system-ui,sans-serif;transform:rotate(-10deg)}
+  .ultra-status-trigger.is-lightning{top:-55px;left:-36px;width:150px;height:150px;transform:rotate(-10deg)}
+  .ultra-status-trigger.is-flame{top:-52px;left:-34px;width:150px;height:150px;transform:rotate(-4deg)}
+  .ultra-status-trigger.is-flame:hover{transform:rotate(-4deg) scale(1.05)}
+  /* The artwork itself, not a trace of it. 108x138 is its own 1250:1604
+     aspect and object-fit keeps it honest if either number drifts. Renders at
+     ~1/11 of the source's width, so it stays sharp on any display. */
+  .ultra-flame-glyph{display:block;width:108px;height:138px;object-fit:contain}
+  .ultra-lightning-glyph{display:block;width:108px;height:146px;color:#00E5FF}
+  .ultra-status-trigger:hover{filter:brightness(1.18) drop-shadow(0 0 22px currentColor)!important}
+  .ultra-status-trigger:focus-visible{outline:0;filter:brightness(1.2) drop-shadow(0 0 24px currentColor)!important}
+  .ultra-status-trigger.is-check:hover{transform:scale(1.05)}
+  .ultra-status-trigger.is-symbol:hover{transform:rotate(-10deg) scale(1.05)}
+  .ultra-status-trigger.is-lightning:hover{transform:rotate(-10deg) scale(1.05)}
+  /* Renewal mark (TT-083): bottom-right of the dial, the one free corner. The
+     ring's outer edge reaches 374px on the diagonal of the 440px box; a 44px
+     mark at right/bottom 12 spans 384 to 428 and clears it. No top/left here on
+     purpose: the status trigger owns that corner. */
+  .ultra-renewal-badge{position:absolute;z-index:21;right:12px;bottom:12px;width:44px;height:44px;border:0;background:transparent;padding:0;cursor:pointer;filter:drop-shadow(0 0 14px rgba(252,128,0,.55));transition:transform .2s ease,filter .2s ease}
+  .ultra-renewal-mark{display:block;width:100%;height:100%;background:#FC8000;-webkit-mask:url(./vendor/brand/tokenburn-mark-white.png) center/contain no-repeat;mask:url(./vendor/brand/tokenburn-mark-white.png) center/contain no-repeat}
+  .ultra-renewal-badge:hover,.ultra-renewal-badge:focus-visible{outline:0;transform:scale(1.08);filter:brightness(1.15) drop-shadow(0 0 22px rgba(252,128,0,.8))}
+  .ultra-renewal-badge.is-rail{right:-4px;bottom:-4px;width:22px;height:22px;filter:none}
+  .ultra-provider-refresh-bare{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0;cursor:pointer;transition:transform .2s ease,filter .2s ease}
+  .ultra-provider-refresh-bare:hover{transform:translate(-50%,-50%) scale(1.045);filter:drop-shadow(0 0 12px rgba(255,255,255,.18))}
+  /* A pool ring keeps its NUMBER inside the ring. A window dial can be bare
+     because a percentage is legible as a fraction of the ring itself; a prepaid
+     balance is not — moving it from the rail onto the stage without the figure
+     would take the balance off the screen, which is the one thing TT-072 exists
+     to prevent. The ring's inner edge is r=43.5 of a 100-unit box drawn at
+     440px, so the clear circle is 383px across and 260px of centred content
+     sits inside it with room either side. */
+  .ultra-pool-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:8px;width:260px;text-align:center}
+  .ultra-pool-mark{position:relative;display:flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0;cursor:pointer;transition:transform .2s ease,filter .2s ease}
+  .ultra-pool-mark:hover{transform:scale(1.045);filter:drop-shadow(0 0 12px rgba(255,255,255,.18))}
+  .ultra-pool-balance{font-size:58px;font-weight:800;line-height:1;letter-spacing:-.05em}
+  .ultra-pool-balance small{margin-left:9px;font-size:19px;font-weight:600;letter-spacing:.02em;color:#52525b}
+  .ultra-pool-note{font-size:12px;font-weight:800;line-height:1.35;letter-spacing:.1em;text-transform:uppercase}
+  .ultra-credit-rail{min-width:0;padding:26px 0 0 20px;transition:opacity .24s ease,transform .5s cubic-bezier(.2,.8,.2,1),padding .5s ease}
+  .ultra-dashboard.has-focus .ultra-credit-rail{width:0;padding:0;overflow:hidden;opacity:0;transform:translateX(80px);pointer-events:none}
+  .ultra-credit-list{display:flex;flex-direction:column;align-items:flex-start;gap:50px}
+  .ultra-credit-compact{display:grid;grid-template-columns:62px 100px minmax(0,1fr);align-items:center;column-gap:12px;min-height:64px;width:100%}
+  .ultra-credit-icon-compact{position:relative;width:62px;height:62px;display:flex;align-items:center;justify-content:center}
+  /* A pool that overflowed the stage keeps its ring, drawn round the same 62px
+     slot. The mark steps down to 42px so it clears the 8px stroke; the row's
+     grid columns do not move, so nothing else on the rail shifts. */
+  .ultra-credit-icon-compact.is-pool>svg{position:absolute;inset:0}
+  .ultra-credit-icon-compact button{width:62px;height:62px;display:flex;align-items:center;justify-content:center;border:0;border-radius:9999px;background:transparent;padding:0;cursor:pointer;transition:transform .2s ease}
+  .ultra-credit-icon-compact button:hover{transform:scale(1.05)}
+  .ultra-credit-icon-compact sup{position:absolute;right:-1px;top:-8px;color:#00E5FF;font:800 17px/1 "JetBrains Mono",monospace}
+  .ultra-credit-balance-compact{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.05em}
+  .ultra-credit-countdown-compact{font-size:12px;font-weight:800;line-height:1.3;letter-spacing:.1em;text-transform:uppercase}
+  .ultra-credit-key{margin-top:16px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#52525b}
+  /* Only drawn when one tool puts more than one number on the rail (derive sets
+     `showLabel`); with a single row the logo already says which balance it is. */
+  .ultra-credit-bucket-label{display:block;color:#71717a;letter-spacing:.14em}
+  .ultra-detail-label{font-size:12px;font-weight:800;letter-spacing:.2em;color:#52525b;text-transform:uppercase}
+  .ultra-focused-detail{display:flex;flex-direction:column;gap:12px;width:100%;padding:0;border:0;background:transparent;overflow:hidden}
+  .ultra-availability-bars{min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .ultra-availability-row{padding:8px 0 9px}
+  .ultra-availability-row+.ultra-availability-row{border-top:1px solid #27272a}
+  .ultra-availability-info{display:grid;grid-template-columns:86px 112px minmax(0,1fr);align-items:center;gap:12px}
+  .ultra-availability-info>span{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#e4e4e7}
+  .ultra-availability-info>strong{font-size:20px;white-space:nowrap}
+  .ultra-availability-info>em{font-size:12px;font-style:normal;text-align:right;line-height:1.25}
+  .ultra-availability-track{position:relative;height:44px;margin-top:8px;border:1px solid #3f3f46;background:#09090b;overflow:hidden}
+  .ultra-availability-track.is-empty{opacity:.38}
+  .ultra-availability-fill{position:absolute;left:0;top:0;bottom:0;opacity:.82}
+  .ultra-availability-delta{position:absolute;top:11px;height:22px;border:1px solid;background:repeating-linear-gradient(-45deg,rgba(255,255,255,.10) 0 7px,rgba(255,255,255,.02) 7px 13px);opacity:.9}
+  .ultra-availability-pace{position:absolute;top:0;bottom:0;width:5px;z-index:6;background:#f5f5f4;box-shadow:0 0 8px #00E5FF,0 0 18px rgba(0,229,255,.65);transform:translateX(-50%)}
+  .ultra-availability-pace>span{position:absolute;top:4px;left:50%;transform:translateX(-50%);padding:2px 4px;background:#f5f5f4;color:#09090b;font-size:12px;font-weight:900;line-height:1;letter-spacing:.1em;text-shadow:none}
+  .ultra-availability-segments{position:absolute;inset:0;z-index:4;pointer-events:none;background-image:linear-gradient(to right,transparent calc(100% - 1px),rgba(232,230,225,.16) calc(100% - 1px))}
+  .ultra-availability-legend{display:flex;align-items:center;gap:7px;margin-top:5px;font:700 12px/1 "JetBrains Mono",monospace}
+  .ultra-availability-legend>span{border:1px solid #3f3f46;border-radius:9999px;padding:3px 6px;background:#111114}
+  .ultra-output-band{display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:20px;align-items:stretch;padding:14px 0 0;border-top:1px solid #27272a}
+  .ultra-output-main{min-width:0;padding:0 4px}
+  .ultra-output-heading{display:flex;align-items:baseline;justify-content:space-between;gap:18px;margin-bottom:10px;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#52525b}
+  .ultra-output-heading strong{font-size:12px;line-height:1.35;color:#e4e4e7;text-align:right}
+  .ultra-spark30{display:flex;align-items:flex-end;gap:4px;width:100%;border-bottom:1px solid #27272a;padding:0 2px}
+  .ultra-spark30>div{min-width:2px;transition:height .5s cubic-bezier(.16,.84,.36,1)}
+  .ultra-true-cost{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:4px 0 4px 20px;border-left:1px solid #27272a;color:#52525b;font:600 12px/1.45 "JetBrains Mono",monospace}
+  .ultra-true-cost>span{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+  .ultra-true-cost>strong{display:flex;align-items:baseline;gap:7px;margin:5px 0 4px;font-size:29px;line-height:1}
+  .ultra-true-cost>strong small{font-size:12px;font-weight:500;color:#52525b}
+  /* Sits in the stage, not in place of the page, so the credit rail keeps
+     rendering beside it whenever there are balances to show. */
+  .ultra-stage-note{display:flex;flex-direction:column;justify-content:center;gap:12px;height:100%;min-height:440px;max-width:640px;margin:0 auto;padding:36px;border:1px solid #27272a;background:#18181b;font-size:13px;line-height:1.65}
+  .ultra-stage-note-title{margin:0;color:#e4e4e7;font-size:15px;font-weight:700;line-height:1.45}
+  .ultra-stage-note-line{margin:0;color:#a1a1aa}
+  input,select{background:#09090b;border:1px solid #3f3f46;color:#e4e4e7;padding:8px 12px;font-family:"JetBrains Mono",monospace;font-size:13px;border-radius:6px}
+  input:focus,select:focus{outline:2px solid #00E5FF;outline-offset:1px;border-color:transparent}
+  :focus-visible{outline:2px solid #00E5FF;outline-offset:2px}
+  @media (max-width:1200px){
+    .tokenburn-shell.is-ultra,.tokenburn-ultra-page{height:auto;overflow:visible}
+    .ultra-dashboard{height:auto;grid-template-columns:1fr;padding:48px 28px;gap:34px;overflow:visible}
+    .ultra-gauge-grid{grid-template-columns:440px;justify-content:center;gap:22px}
+    .ultra-gauge-slot.is-focused{transform:none}
+    .ultra-focus-panel{position:relative;left:auto;top:auto;width:min(920px,calc(100vw - 56px));height:auto;margin-top:18px;display:none;transform:none}
+    .ultra-gauge-slot.is-focused .ultra-focus-panel{display:block;transform:none}
+    .ultra-output-band{grid-template-columns:1fr}
+    .ultra-true-cost{border-left:0;border-top:1px solid #27272a;padding:14px 0 0}
+    .ultra-credit-rail{border-left:0;border-top:1px solid #27272a;padding:24px 0 0}
+    .ultra-credit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  }
+  @media (max-width:680px){
+    .tokenburn-header{padding:0 20px}.tokenburn-wordmark{width:138px}.tokenburn-tabs{gap:16px}
+    .ultra-dashboard{padding:30px 16px}
+  }
+  @media (prefers-reduced-motion:reduce){.bar>i{transition:none}.push{animation:none}.flash-ping{animation:none;opacity:0}.overflow-ring{animation:none;opacity:.85}.ultra-dashboard,.ultra-gauge-slot,.ultra-focus-panel,.ultra-credit-rail,.ultra-spark30>div,.tokenburn-tab::after{transition:none}.settings-workspace-hero,.settings-workspace-lower{animation:none}}
+  /* TT-079 — Ultra placement in Settings: one row per tool, Stage / Rail / Off
+     and an order within each surface. */
+  .ultra-placement-group{margin-bottom:12px}
+  .ultra-placement-group-label{color:#71717a;font:800 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.2em;text-transform:uppercase;margin:6px 0 6px}
+  .ultra-placement-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid #27272a;background:#141416;margin-bottom:4px}
+  .ultra-placement-name{flex:1 1 auto;min-width:0;color:#e4e4e7;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ultra-placement-order{display:flex;gap:2px;width:52px;flex:0 0 auto}
+  .ultra-placement-order button{width:24px;height:24px;border:1px solid #323238;background:transparent;color:#a1a1aa;cursor:pointer}
+  .ultra-placement-order button:disabled{opacity:.3;cursor:default}
+  .ultra-placement-choices{display:flex;flex:0 0 auto}
+  .ultra-placement-choice{border:1px solid #323238;background:transparent;color:#71717a;padding:4px 12px;font-size:12px;cursor:pointer;margin-left:-1px}
+  .ultra-placement-choice.is-on{color:#0a0a0b;background:#00E5FF;border-color:#00E5FF}
+  .ultra-placement-choice:disabled{opacity:.3;cursor:default}
+  .ultra-placement-save{border:1px solid #00E5FF;background:transparent;color:#00E5FF;padding:6px 14px;font-size:12px;cursor:pointer}
+  .ultra-placement-save:disabled{opacity:.35;cursor:default}
+  .ultra-placement-link{border:0;background:transparent;color:#a1a1aa;font-size:12px;text-decoration:underline;cursor:pointer;padding:0}
+  @media (max-width:560px){.ultra-placement-row{flex-wrap:wrap}.ultra-placement-choices{width:100%}.ultra-placement-choice{flex:1}}
+
+  /* ---- first-run setup guide (TT-093) ---- */
+  .setup-guide{border:1px solid #27272a;border-left:2px solid #00E5FF;background:#18181b;
+    border-radius:6px;padding:14px 16px;margin-bottom:16px}
+  .setup-guide-head{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+  .setup-guide-title{font-size:12px;letter-spacing:.24em;text-transform:uppercase;font-weight:700;color:#fafafa}
+  .setup-guide-count{font-size:11px;color:#71717a;letter-spacing:.08em}
+  .setup-guide-dismiss{margin-left:auto;font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+    color:#71717a;background:none;border:0;cursor:pointer;padding:2px 4px}
+  .setup-guide-dismiss:hover{color:#fafafa}
+  .setup-guide-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+  .setup-step{display:flex;gap:11px;align-items:flex-start}
+  .setup-step-mark{flex:0 0 20px;height:20px;border-radius:50%;border:1px solid #3f3f46;color:#71717a;
+    display:flex;align-items:center;justify-content:center;font-size:11px;line-height:1;margin-top:1px}
+  .setup-step.is-done .setup-step-mark{border-color:#22c55e;color:#22c55e}
+  .setup-step.is-done .setup-step-title{color:#71717a}
+  .setup-step-text{min-width:0;flex:1}
+  .setup-step-title{font-size:13px;font-weight:600;color:#fafafa;margin-bottom:2px}
+  .setup-step-body{font-size:12px;color:#a1a1aa;line-height:1.5}
+  .setup-step-action{margin-top:6px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    border:1px solid #00E5FF;color:#00E5FF;background:none;border-radius:3px;padding:4px 10px;cursor:pointer}
+  .setup-step-action:hover{background:rgba(0,229,255,.1)}
+  .setup-guide-extra{margin-top:14px;padding-top:12px;border-top:1px solid #27272a}
+  .setup-step-cmd{margin-top:7px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .setup-step-cmd code{font-family:"JetBrains Mono",monospace;font-size:11.5px;color:#fafafa;
+    background:#09090b;border:1px solid #27272a;border-radius:3px;padding:6px 9px;
+    overflow-x:auto;white-space:nowrap;max-width:100%}
+  .setup-step-cmd .setup-step-action{margin-top:0;flex:0 0 auto}
+</style>
+</head>
+<body>
+<div id="root" class="relative" style="z-index:1"></div>
+<script src="local-config.js" onerror="void 0"></script>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>

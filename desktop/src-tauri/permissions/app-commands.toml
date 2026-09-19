@@ -1,0 +1,28 @@
+# Tokenburn's own commands, granted explicitly so they survive the move to a
+# remote origin (TT-066/TT-070).
+#
+# Both webviews load from http://127.0.0.1:6601 rather than the embedded
+# tauri:// scheme, because WKWebView refuses cleartext fetches from a secure
+# custom scheme. Tauri allows app commands ungated for LOCAL origins but
+# requires an explicit grant for remote ones, and it generates no permissions
+# for app commands on its own — there is no __app-acl__ manifest unless this
+# file exists. Without it every invoke fails silently: the tray never gets its
+# strip, the helper kick does nothing, and the popover cannot size or pin
+# itself, all with no error anywhere.
+[[permission]]
+identifier = "allow-app-commands"
+description = "Tokenburn's own IPC surface: tray icon and title, the two-frame strip push, popover geometry and pinning, main-window sizing, the helper kick, external links, kiosk exit, restart, the store-ready probe, and the renewal banner."
+commands.allow = [
+  "set_tray_image",
+  "set_tray_frames",
+  "set_tray_title",
+  "set_popover_pinned",
+  "set_popover_size",
+  "set_main_window_size",
+  "run_helper",
+  "open_url",
+  "exit_kiosk",
+  "restart_app",
+  "local_store_ready",
+  "notify",
+]

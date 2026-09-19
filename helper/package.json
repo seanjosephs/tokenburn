@@ -1,0 +1,13 @@
+{
+  "name": "token-tool-helper",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Tokenburn local helper — reads local-file dials (Codex, Claude) and writes readings to your own Supabase. Zero runtime dependencies.",
+  "engines": { "node": ">=18" },
+  "bin": { "token-tool-helper": "src/index.mjs" },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "test": "node --test"
+  }
+}

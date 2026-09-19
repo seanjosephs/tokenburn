@@ -1,0 +1,793 @@
+// Tokenburn desktop shell — windowed dashboard + menu-bar strip.
+//
+// The popover webview (compact.html) does all the thinking: it watches the
+// user's Supabase, renders the menu-bar strip to a PNG, and hands it here.
+// Rust stays a thin platform layer: one tray, a dozen commands, click-to-toggle,
+// and the strip's 1 Hz flash beat (TT-053), which lives here only because a
+// hidden webview cannot keep time.
+//
+// NOTE on identity: the bundle identifier stays com.seanjosephs.tokentool even
+// though the product is named Tokenburn — macOS keys the WKWebView session
+// (localStorage, the user's saved Supabase creds) to the identifier, so
+// changing it would silently wipe every user's settings.
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
+
+use tauri::image::Image;
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_positioner::{Position, WindowExt};
+
+// Suppress the click-toggle race: clicking the tray while the popover has
+// focus fires blur-hide first, then the click would instantly re-show it.
+struct HideStamp(Mutex<Option<Instant>>);
+
+// Pin state for the popover: while pinned it is an always-present mini dials
+// window — blur-hide is skipped and the header becomes a drag region (JS side).
+struct Pinned(AtomicBool);
+
+/// The local store process, when THIS app started it. Stays None if something was
+/// already serving the port — we only ever shut down what we launched.
+struct LocalServer(Mutex<Option<std::process::Child>>);
+
+/// Both strip frames from the popover, decoded once per push (TT-053). The
+/// flash thread reads them; set_tray_frames replaces them. Never hold this
+/// lock across a tray call: set_icon waits on the main thread, and a push
+/// running there would then wait on the lock.
+struct TrayFrames(Mutex<Option<(Image<'static>, Image<'static>)>>);
+
+/// Whether the flash thread should alternate frames. The popover decides
+/// (layoutStrip's `flashing`, true while any tool overflows); Rust keeps time.
+struct Flashing(AtomicBool);
+
+/// Which frame the tray shows right now: false = rest, true = lit. Every push
+/// resets it to rest so a re-push mid-flash does not stutter.
+struct LitPhase(AtomicBool);
+
+/// Bumped by every set_tray_frames push, last, once the new pair is stored and
+/// the phase is reset. The flash thread reads it on both sides of a set_icon:
+/// a swap already queued on the main thread when a push lands would otherwise
+/// paint the previous push's lit frame over the new rest and leave it up for
+/// half a period, which is the stutter design doc 2026-09-12 line 79 rules
+/// out. Seeing the bump, the thread settles on the current rest instead.
+struct FrameGen(AtomicU64);
+
+/// Half a flash cycle: 500ms on, 500ms off. Adjustable here; not a ruling
+/// (design doc 2026-09-12, Open Questions).
+const FLASH_HALF_PERIOD: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Menu-bar strip image from the popover (data:image/png;base64,...).
+/// Colored, variable-width; template mode is off on purpose.
+#[tauri::command]
+fn set_tray_image(app: AppHandle, png: String) -> Result<(), String> {
+    let b64 = png.strip_prefix("data:image/png;base64,").unwrap_or(&png);
+    let bytes = base64_decode(b64).ok_or("bad base64 png")?;
+    let img = Image::from_bytes(&bytes).map_err(|e| e.to_string())?;
+    if let Some(tray) = app.tray_by_id("main") {
+        tray.set_icon(Some(img)).map_err(|e| e.to_string())?;
+        let _ = tray.set_icon_as_template(false);
+        // image carries the info; empty string (not None) actually clears on macOS
+        let _ = tray.set_title(Some(""));
+    }
+    Ok(())
+}
+
+/// One strip PNG from the popover (data:image/png;base64,...) as a tray image.
+fn decode_strip_png(png: &str) -> Result<Image<'static>, String> {
+    let b64 = png.strip_prefix("data:image/png;base64,").unwrap_or(png);
+    let bytes = base64_decode(b64).ok_or("bad base64 png")?;
+    Image::from_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+/// Both strip frames from the popover plus whether they should alternate
+/// (TT-053). `rest` is the everyday strip; `lit` differs only in the opacity of
+/// an overflow mark, so width never changes between them. Stores both for the
+/// flash thread, applies `rest` at once with the same template-off and
+/// title-clear as set_tray_image, resets the phase so a re-push mid-flash
+/// lands on the calm frame instead of stuttering, and bumps FrameGen last so
+/// a swap caught in flight can tell. set_tray_image stays for the popover's
+/// fallback path and for tests.
+#[tauri::command]
+fn set_tray_frames(app: AppHandle, rest: String, lit: String, flashing: bool) -> Result<(), String> {
+    let rest_img = decode_strip_png(&rest)?;
+    let lit_img = decode_strip_png(&lit)?;
+    if let Ok(mut slot) = app.state::<TrayFrames>().0.lock() {
+        *slot = Some((rest_img.clone(), lit_img));
+    }
+    if let Some(tray) = app.tray_by_id("main") {
+        tray.set_icon(Some(rest_img)).map_err(|e| e.to_string())?;
+        let _ = tray.set_icon_as_template(false);
+        // image carries the info; empty string (not None) actually clears on macOS
+        let _ = tray.set_title(Some(""));
+    }
+    app.state::<LitPhase>().0.store(false, Ordering::Relaxed);
+    app.state::<Flashing>().0.store(flashing, Ordering::Relaxed);
+    // Last on purpose: a swap that cloned the old pair must see the bump only
+    // once the new pair and the rest phase are both in place.
+    app.state::<FrameGen>().0.fetch_add(1, Ordering::AcqRel);
+    Ok(())
+}
+
+/// One native macOS banner (TT-053). A thin wrapper over the notification
+/// plugin so the popover never touches the plugin API directly and the grant
+/// stays on the app's own command list (permissions/app-commands.toml).
+///
+/// Ok means the request was handed to the plugin, not that a banner rendered:
+/// tauri-plugin-notification 2.4.0 spawns the send on the async runtime and
+/// discards its result, and notify-rust 4.18.0's default NSUserNotificationCenter
+/// backend performs the send in a Drop with the error dropped too (read
+/// 2026-09-12). No OS-side failure can surface through this Result, so a post
+/// macOS drops cannot be retried from here; only a failed invoke (command
+/// missing, capability absent, plugin not managed) reaches the popover, and
+/// that is what it retries. A real post/fail signal would need notify-rust's
+/// UNUserNotificationCenter path called directly, which is a separate,
+/// untested change.
+///
+/// Click-to-open is not promised: notify-rust does not reliably deliver click
+/// callbacks on macOS, and the banner names the app, which is enough. The
+/// first send triggers macOS's one-time permission prompt for Tokenburn.
+#[tauri::command]
+fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+/// Text fallback (e.g. "tb stale") for when no strip image is available.
+#[tauri::command]
+fn set_tray_title(app: AppHandle, title: Option<String>) {
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_title(title.as_deref());
+    }
+}
+
+/// Pin/unpin the popover. Pinned = stays visible on focus loss (a floating
+/// mini dials window the user can drag around); unpinned = classic popover
+/// that blur-hides. Unpinning does NOT hide immediately — the next focus
+/// loss does, which is what "turn it back into a popover" should feel like.
+#[tauri::command]
+fn set_popover_pinned(app: AppHandle, pinned: bool) {
+    app.state::<Pinned>().0.store(pinned, Ordering::Relaxed);
+}
+
+/// Refresh-button kick: run the local helper once so Codex/Claude re-read now.
+/// Looks for the helper via TOKENTOOL_HELPER (file path) or the conventional
+/// clone location; silently absent otherwise — the LaunchAgent still runs on
+/// schedule regardless, and the button's Supabase re-query already happened.
+#[tauri::command]
+fn run_helper(app: AppHandle) -> Result<(), String> {
+    let Some(path) = bundled_or_checkout(&app, "TOKENTOOL_HELPER", "helper/src/index.mjs") else {
+        return Err("helper not found (set TOKENTOOL_HELPER)".into());
+    };
+    let Some(node) = node_binary() else {
+        return Err("node not found — set TOKENBURN_NODE to its path".into());
+    };
+    std::process::Command::new(node)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Locate a file the app ships with. Order matters: an explicit env override
+/// wins (for development), then the copy inside the bundle, then, in a debug
+/// build only, the checkout this binary was compiled from. A release build
+/// carries no path to anyone's checkout. TT-066.
+fn bundled_or_checkout(app: &AppHandle, env_key: &str, rel: &str) -> Option<String> {
+    #[cfg(debug_assertions)]
+    let checkout = Some(format!("{}/../../{rel}", env!("CARGO_MANIFEST_DIR")));
+    #[cfg(not(debug_assertions))]
+    let checkout: Option<String> = None;
+    std::env::var(env_key)
+        .ok()
+        .into_iter()
+        .chain(
+            app.path()
+                .resource_dir()
+                .ok()
+                .map(|d| d.join("resources").join(rel).to_string_lossy().into_owned()),
+        )
+        .chain(checkout)
+        .find(|p| std::path::Path::new(p).exists())
+}
+
+/// Find node. A GUI-launched macOS app inherits launchd's PATH, not a login
+/// shell's, so `Command::new("node")` fails for anyone using fnm, nvm, asdf or
+/// volta even though node works fine in their terminal. Check the usual install
+/// locations and the version-manager layouts directly, then fall back to asking
+/// a login shell — which is correct but slow, so it goes last. TT-066.
+fn node_binary() -> Option<std::ffi::OsString> {
+    use std::path::PathBuf;
+    if let Ok(explicit) = std::env::var("TOKENBURN_NODE") {
+        if PathBuf::from(&explicit).exists() {
+            return Some(explicit.into());
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let fixed = [
+        "/opt/homebrew/bin/node",  // Apple silicon Homebrew
+        "/usr/local/bin/node",     // Intel Homebrew, and node's own installer
+        "/usr/bin/node",
+        "/opt/local/bin/node",     // MacPorts
+    ];
+    if let Some(hit) = fixed.iter().find(|p| PathBuf::from(p).exists()) {
+        return Some((*hit).into());
+    }
+    // Version managers keep node under a per-version directory. Take the newest
+    // by name — an imperfect proxy for newest version, but every candidate here
+    // is a real node the user installed, so any of them beats failing.
+    let managed = [
+        format!("{home}/.local/state/fnm_multishells"),
+        format!("{home}/.fnm/node-versions"),
+        format!("{home}/.nvm/versions/node"),
+        format!("{home}/.asdf/installs/nodejs"),
+        format!("{home}/.volta/tools/image/node"),
+    ];
+    for root in managed {
+        let Ok(entries) = std::fs::read_dir(&root) else { continue };
+        let mut versions: Vec<PathBuf> = entries.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+        versions.sort();
+        for dir in versions.into_iter().rev() {
+            for candidate in [dir.join("bin/node"), dir.join("installation/bin/node")] {
+                if candidate.exists() {
+                    return Some(candidate.into_os_string());
+                }
+            }
+        }
+    }
+    // Last resort: a login shell knows what the user's PATH really is.
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let out = std::process::Command::new(shell)
+        .args(["-lc", "command -v node"])
+        .output()
+        .ok()?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!path.is_empty() && PathBuf::from(&path).exists()).then(|| path.into())
+}
+
+/// The local store's HTTP port. The app owns this process: Tokenburn is a
+/// standalone application, so launching it must be the only step.
+const LOCAL_PORT: u16 = 6601;
+
+fn local_server_up() -> bool {
+    use std::net::{SocketAddr, TcpStream};
+    use std::time::Duration;
+    let addr: SocketAddr = ([127, 0, 0, 1], LOCAL_PORT).into();
+    TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok()
+}
+
+fn local_server_entry(app: &AppHandle) -> Option<String> {
+    bundled_or_checkout(app, "TOKENBURN_SERVER", "local/src/server.mjs")
+}
+
+/// Start the local store if nothing is already serving it. Spawning returns at
+/// once — a cold PGlite boot takes ~1s and the dashboard retries its first
+/// connect, so nothing here blocks the window.
+fn ensure_local_server(app: &AppHandle, state: &LocalServer) {
+    if local_server_up() {
+        return; // already serving: not ours to manage, and not ours to kill
+    }
+    let Some(path) = local_server_entry(app) else {
+        return; // no store to run: an externally configured backend still works
+    };
+    let Some(node) = node_binary() else {
+        // Nothing to run it with. The window will fail to load rather than show
+        // a stale shell, which is the honest outcome — but it is also the whole
+        // reason node resolution above tries as hard as it does.
+        eprintln!("[store] no node runtime found; set TOKENBURN_NODE to its path");
+        return;
+    };
+    // --exit-with-parent: macOS reparents orphans to launchd instead of signalling
+    // them, so a crash or force-quit would strand the store. The child watches for
+    // us disappearing and exits on its own.
+    if let Ok(child) = std::process::Command::new(node)
+        .arg(path)
+        .arg("--exit-with-parent")
+        .spawn()
+    {
+        if let Ok(mut slot) = state.0.lock() {
+            *slot = Some(child);
+        }
+    }
+}
+
+/// Stop the store on the way out. Without this the child is reparented to launchd
+/// and a Postgres keeps running — and keeps the data directory open — long after
+/// the app is gone.
+fn stop_local_server(state: &LocalServer) {
+    if let Ok(mut slot) = state.0.lock() {
+        if let Some(mut child) = slot.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// Whether the local store is reachable — the popover shows this rather than
+/// leaving a dead dial unexplained.
+#[tauri::command]
+fn local_store_ready() -> bool {
+    local_server_up()
+}
+
+/// Open a tool's site in the system browser (stale-row click in the popover:
+/// a logged-in visit re-feeds the dial via the extension). https only, and the
+/// URL is built by our own code from the derive maps — never user input.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("only https urls".into());
+    }
+    std::process::Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Size the popover to its content height (the webview measures scrollHeight
+/// and calls this after each render). Width fixed; height clamped so it opens
+/// only as far as there is content and never taller than the screen allows.
+#[tauri::command]
+fn set_popover_size(app: AppHandle, height: f64) {
+    if let Some(win) = app.get_webview_window("popover") {
+        let h = height.clamp(120.0, 680.0);
+        // A borderless window is created non-resizable so the user can't drag
+        // its edges — but that also makes macOS ignore a programmatic set_size.
+        // Briefly re-enable resizing so the resize actually applies, then lock
+        // it again. (Decorations are off, so no resize handles ever show.)
+        let _ = win.set_resizable(true);
+        let _ = win.set_size(tauri::LogicalSize::new(380.0, h));
+        let _ = win.set_resizable(false);
+    }
+}
+
+/// Reset the popover when the user escapes Kiosk mode (fullscreen).
+/// This hides the window, re-anchors it to the tray, and drops the ?kiosk flag.
+#[tauri::command]
+fn exit_kiosk(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("popover") {
+        let _ = win.set_fullscreen(false);
+        let _ = win.hide();
+        anchor_popover(&app, &win);
+        let _ = win.eval("location.search=''");
+    }
+}
+
+/// Force restart the entire Tokenburn application.
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    app.restart();
+}
+
+/// Size the MAIN windowed dashboard to its content height (Available Now /
+/// Value tabs have very different natural heights). The JS side measures its
+/// root wrapper's actual content extent via ResizeObserver and calls this on
+/// every content change — tab switch, Value's internal view switch, data
+/// load — so the window never shows trailing blank space and never needs a
+/// scrollbar for normal content. Width is preserved (the layout is centered
+/// within a fixed max-width, so only height tracks content); the window stays
+/// resizable (unlike the popover) so the user can still widen it if they want.
+#[tauri::command]
+fn set_main_window_size(app: AppHandle, height: f64) {
+    if let Some(win) = app.get_webview_window("main") {
+        let scale = win.scale_factor().unwrap_or(1.0);
+        let width = win
+            .inner_size()
+            .map(|s| s.width as f64 / scale)
+            .unwrap_or(1240.0);
+        // Leave headroom below the menu bar / dock so a tall Value report
+        // still lands fully on screen instead of clamping to an arbitrary cap.
+        let max_h = win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .map(|m| (m.size().height as f64 / m.scale_factor()) - 80.0)
+            .filter(|h| *h > 480.0)
+            .unwrap_or(1200.0);
+        let h = height.clamp(480.0, max_h);
+        #[cfg(debug_assertions)]
+        eprintln!("[main] set_main_window_size requested_h={height} scale={scale} width={width} max_h={max_h} applied_h={h}");
+        let _ = win.set_size(tauri::LogicalSize::new(width, h));
+        #[cfg(debug_assertions)]
+        if let Ok(sz) = win.inner_size() {
+            eprintln!("[main] post-resize inner_size physical={:?} logical=({}, {})", sz, sz.width as f64/scale, sz.height as f64/scale);
+        }
+    }
+}
+
+/// Anchor the popover under the tray icon. Primary path is the positioner
+/// (fed by on_tray_event, so it tracks whichever display's tray copy was
+/// clicked). If that errors — e.g. no tray mouse event recorded yet — fall
+/// back to computing TrayBottomCenter by hand from the tray's own rect,
+/// instead of silently showing the window at its default mid-screen spot
+/// (the "detached floating window" bug).
+fn anchor_popover(app: &AppHandle, win: &WebviewWindow) {
+    let moved = win.move_window(Position::TrayBottomCenter);
+    #[cfg(debug_assertions)]
+    eprintln!("[popover] move_window -> {moved:?}");
+    if moved.is_ok() {
+        return;
+    }
+    let Some(rect) = app.tray_by_id("main").and_then(|t| t.rect().ok().flatten()) else {
+        return; // no tray rect at all; better centered than not shown
+    };
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let pos = rect.position.to_physical::<i32>(scale);
+    let size = rect.size.to_physical::<i32>(scale);
+    let win_w = win.outer_size().map(|s| s.width as i32).unwrap_or(0);
+    let anchored = tauri::PhysicalPosition::new(pos.x + (size.width - win_w) / 2, pos.y + size.height);
+    #[cfg(debug_assertions)]
+    eprintln!("[popover] fallback anchor from tray.rect() -> {anchored:?}");
+    let _ = win.set_position(anchored);
+}
+
+fn toggle_popover(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("popover") else { return };
+    let recently_hidden = app
+        .state::<HideStamp>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .map(|t| t.elapsed().as_millis() < 250)
+        .unwrap_or(false);
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+    } else if !recently_hidden {
+        anchor_popover(app, &win);
+        let _ = win.show();
+        let _ = win.set_focus();
+        // macOS can deny activation while another app is frontmost; the window
+        // then shows without ever becoming key, Focused(false) never fires, and
+        // click-away can't hide it. One deferred retry reliably lands key focus
+        // once the window is ordered in.
+        if !win.is_focused().unwrap_or(false) {
+            let w = win.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(80));
+                if !w.is_focused().unwrap_or(false) {
+                    let _ = w.set_focus();
+                }
+            });
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_notification::init())
+        .manage(HideStamp(Mutex::new(None)))
+        .manage(Pinned(AtomicBool::new(false)))
+        .manage(LocalServer(Mutex::new(None)))
+        .manage(TrayFrames(Mutex::new(None)))
+        .manage(Flashing(AtomicBool::new(false)))
+        .manage(LitPhase(AtomicBool::new(false)))
+        .manage(FrameGen(AtomicU64::new(0)))
+        .invoke_handler(tauri::generate_handler![
+            set_tray_image,
+            set_tray_frames,
+            set_tray_title,
+            set_popover_pinned,
+            set_popover_size,
+            set_main_window_size,
+            run_helper,
+            open_url,
+            exit_kiosk,
+            restart_app,
+            local_store_ready,
+            notify
+        ])
+        .setup(|app| {
+            // Own the backend: start the local store before anything renders.
+            ensure_local_server(&app.handle().clone(), &app.state::<LocalServer>());
+
+            // ...but "before anything renders" is a lie on a cold start. The main
+            // window is created from tauri.conf.json and begins loading
+            // http://127.0.0.1:6601 while this hook is still running; the store
+            // needs ~2s to spawn plus PGlite's own boot. The window loses that
+            // race, WKWebView reports a connection failure, and nothing in the
+            // page survives to retry — the window is simply blank forever.
+            // So watch for the store and navigate once it answers. Cheap when
+            // the store was already up: the first probe succeeds and the reload
+            // is a no-op against a page that already loaded.
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    while std::time::Instant::now() < deadline {
+                        if local_server_up() {
+                            if let Some(win) = handle.get_webview_window("main") {
+                                if let Ok(url) = format!("http://127.0.0.1:{LOCAL_PORT}").parse() {
+                                    let _ = win.navigate(url);
+                                }
+                            }
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                    }
+                    eprintln!("[store] never came up on {LOCAL_PORT}; the window will stay blank");
+                });
+            }
+
+            // WKWebView can reuse an older embedded JS module after an update.
+            // Evict cache data once for this asset revision, then reload from
+            // origin. Cookies, localStorage, IndexedDB, and the Supabase session
+            // stay untouched. The marker avoids paying this cost every launch.
+            #[cfg(target_os = "macos")]
+            if let Ok(app_data) = app.path().app_data_dir() {
+                let cache_marker = app_data.join(".asset_cache_evicted_tt052_three_panel");
+                if !cache_marker.exists() {
+                    let _ = std::fs::create_dir_all(&app_data);
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.with_webview(move |webview| unsafe {
+                            use block2::RcBlock;
+                            use objc2::rc::Retained;
+                            use objc2_foundation::{NSDate, NSSet};
+                            use objc2_web_kit::{
+                                WKWebView, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeFetchCache,
+                                WKWebsiteDataTypeMemoryCache,
+                            };
+
+                            let view: &objc2_web_kit::WKWebView = &*webview.inner().cast();
+                            let config = view.configuration();
+                            let store = config.websiteDataStore();
+                            let cache_types = NSSet::from_slice(&[
+                                WKWebsiteDataTypeDiskCache,
+                                WKWebsiteDataTypeMemoryCache,
+                                WKWebsiteDataTypeFetchCache,
+                            ]);
+                            let since = NSDate::dateWithTimeIntervalSince1970(0.0);
+                            let retained_view =
+                                Retained::<WKWebView>::retain(webview.inner().cast())
+                                    .expect("WKWebView must stay alive while its cache clears");
+                            let finished = RcBlock::new(move || {
+                                let _ = std::fs::write(&cache_marker, b"tt052-three-panel\n");
+                                let _ = retained_view.reloadFromOrigin();
+                            });
+                            store.removeDataOfTypes_modifiedSince_completionHandler(
+                                &cache_types,
+                                &since,
+                                &finished,
+                            );
+                        });
+                    }
+                }
+            }
+
+            let menu = MenuBuilder::new(app)
+                .item(&MenuItemBuilder::with_id("dashboard", "Open dashboard").build(app)?)
+                .item(&MenuItemBuilder::with_id("kiosk", "Kiosk mode").build(app)?)
+                .separator()
+                .item(&MenuItemBuilder::with_id("quit", "Quit Tokenburn").build(app)?)
+                .build()?;
+
+            TrayIconBuilder::with_id("main")
+                .icon(app.default_window_icon().cloned().expect("bundle icon"))
+                .icon_as_template(false)
+                .title("tb —") // replaced by the strip image on first data load
+                .tooltip("tokenburn — click for dials")
+                .menu(&menu)
+                .show_menu_on_left_click(false) // left = popover, right = menu
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "dashboard" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "kiosk" => {
+                        if let Some(w) = app.get_webview_window("popover") {
+                            let _ = w.eval("location.search='?kiosk=1'");
+                            let _ = w.set_fullscreen(true);
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    // required for Position::Tray* to know where the icon is
+                    tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        toggle_popover(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // The strip's flash beat (TT-053). The popover renders two frames,
+            // rest and lit, and this thread alternates them at 1 Hz while
+            // Flashing is set. It lives in Rust for the same reason the
+            // __tokenburnTick timer below does: macOS throttles a hidden
+            // webview's timers to a crawl, so a JS interval cannot hold a
+            // steady cadence while the popover is closed. The frame is cloned
+            // out from under the lock before set_icon, which blocks on the
+            // main thread, so a set_tray_frames push never deadlocks against
+            // a swap in flight. That same queueing means a push can run on the
+            // main thread while a swap sits queued behind it; FrameGen is read
+            // around the set_icon so the swap notices and settles on the new
+            // rest rather than leaving the old lit frame up (design doc
+            // 2026-09-12 line 79). The 15s tick re-pushes frames, so the flash
+            // stops within one tick of the cap resetting: "stops on its own".
+            let beat = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(FLASH_HALF_PERIOD);
+                let flashing = beat.state::<Flashing>().0.load(Ordering::Relaxed);
+                let lit_now = beat.state::<LitPhase>().0.load(Ordering::Relaxed);
+                // Flashing: swap every tick. Idle: settle on rest once, then
+                // do nothing until the next push.
+                let want_lit = flashing && !lit_now;
+                if want_lit == lit_now {
+                    continue;
+                }
+                let gen = beat.state::<FrameGen>().0.load(Ordering::Acquire);
+                let frame = beat.state::<TrayFrames>().0.lock().ok().and_then(|g| {
+                    g.as_ref()
+                        .map(|(rest, lit)| if want_lit { lit.clone() } else { rest.clone() })
+                });
+                let Some(frame) = frame else { continue };
+                // No tray for a moment around setup or teardown: skip the tick.
+                let Some(tray) = beat.tray_by_id("main") else { continue };
+                if tray.set_icon(Some(frame)).is_err() {
+                    continue;
+                }
+                if beat.state::<FrameGen>().0.load(Ordering::Acquire) == gen {
+                    beat.state::<LitPhase>().0.store(want_lit, Ordering::Relaxed);
+                    continue;
+                }
+                // A push landed while that set_icon waited in the main
+                // thread's queue: it stored a new pair, painted its rest and
+                // reset the phase, and the frame just applied belongs to the
+                // previous push. Settle on the current rest so the old strip
+                // is never shown lit for half a period (design doc 2026-09-12
+                // line 79: a re-push mid-flash does not stutter). The lock is
+                // released before set_icon here as well.
+                let rest = beat.state::<TrayFrames>().0.lock().ok()
+                    .and_then(|g| g.as_ref().map(|(rest, _)| rest.clone()));
+                if let Some(rest) = rest {
+                    let _ = tray.set_icon(Some(rest));
+                }
+                beat.state::<LitPhase>().0.store(false, Ordering::Relaxed);
+            });
+
+            // The popover webview is created LAZILY, ~800ms after launch: creating
+            // both webviews simultaneously at startup intermittently left the MAIN
+            // window painted black on macOS (WKWebView init race — observed twice
+            // in release builds, once in dev, unreproducible after sequencing).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                // ...and 800ms is not enough on a cold start. The popover loads from
+                // the store like the main window does, but the store takes ~2s to
+                // spawn plus PGlite's boot, so a fixed delay builds a webview against
+                // a dead port. The popover is what draws the menu-bar icon (it calls
+                // set_tray_frames from dashboard/src/compact.js), so losing this race
+                // costs the whole tray, silently: the window is hidden, so there is no
+                // blank page to notice. Wait for the store instead of guessing.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                while !local_server_up() && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(250));
+                }
+                let h = handle.clone();
+                let _ = handle.run_on_main_thread(move || {
+                    // Load the popover from the local store's own origin, not the
+                    // embedded tauri:// scheme. WKWebView treats tauri://localhost as a
+                    // secure context and silently refuses cleartext http:// fetches from
+                    // it — no socket is ever opened, and the dashboard surfaces it only
+                    // as "TypeError: Load failed". Serving both webviews from the store
+                    // makes page and API same-origin plain http, which is the whole fix.
+                    // Falls back to the embedded asset if the URL somehow won't parse.
+                    let popover_url = tauri::Url::parse(&format!("http://127.0.0.1:{LOCAL_PORT}/compact.html"))
+                        .map(WebviewUrl::External)
+                        .unwrap_or_else(|_| WebviewUrl::App("compact.html".into()));
+                    let built = WebviewWindowBuilder::new(&h, "popover", popover_url)
+                        .title("tokenburn")
+                        .inner_size(380.0, 480.0)
+                        .visible(false)
+                        .decorations(false)
+                        .resizable(false)
+                        .always_on_top(true)
+                        .skip_taskbar(true)
+                        .build();
+                    #[cfg(debug_assertions)]
+                    eprintln!("[popover] lazy build -> {:?}", built.as_ref().map(|_| "ok").map_err(|e| e.to_string()));
+                    if let Ok(win) = built {
+                        // click-away: hide when focus leaves (skip fullscreen kiosk
+                        // and the pinned mini-window mode)
+                        let h2 = h.clone();
+                        win.clone().on_window_event(move |e| {
+                            #[cfg(debug_assertions)]
+                            if let WindowEvent::Focused(f) = e {
+                                eprintln!("[popover] focused({f})");
+                            }
+                            if let WindowEvent::Focused(false) = e {
+                                if h2.state::<Pinned>().0.load(Ordering::Relaxed) {
+                                    return;
+                                }
+                                if let Some(w) = h2.get_webview_window("popover") {
+                                    if !w.is_fullscreen().unwrap_or(false) {
+                                        let _ = w.hide();
+                                        if let Ok(mut g) = h2.state::<HideStamp>().0.lock() {
+                                            *g = Some(Instant::now());
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+
+            // Un-throttled strip refresh. A hidden macOS webview throttles its
+            // own JS timers to a crawl, so the popover's 30s poll stalls while
+            // hidden and the menu-bar strip goes stale. This Rust timer isn't
+            // throttled: it evals __tokenburnTick() (host-driven eval runs even
+            // in a hidden webview), forcing a fresh fetch + strip re-render on a
+            // reliable cadence. Starts after the popover exists.
+            let ticker = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                loop {
+                    let t = ticker.clone();
+                    let _ = ticker.run_on_main_thread(move || {
+                        if let Some(w) = t.get_webview_window("popover") {
+                            let _ = w.eval("window.__tokenburnTick && window.__tokenburnTick()");
+                        }
+                    });
+                    std::thread::sleep(std::time::Duration::from_secs(15));
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while running tokenburn")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                stop_local_server(&app.state::<LocalServer>());
+            }
+        });
+}
+
+// Minimal base64 decoder (standard alphabet, padding tolerant) — avoids a
+// dependency for one call site.
+fn base64_decode(s: &str) -> Option<Vec<u8>> {
+    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut idx = [255u8; 256];
+    for (i, &c) in TBL.iter().enumerate() {
+        idx[c as usize] = i as u8;
+    }
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let mut buf = 0u32;
+    let mut bits = 0u8;
+    for &c in s.as_bytes() {
+        if c == b'=' || c == b'\n' || c == b'\r' {
+            continue;
+        }
+        let v = idx[c as usize];
+        if v == 255 {
+            return None;
+        }
+        buf = (buf << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    Some(out)
+}

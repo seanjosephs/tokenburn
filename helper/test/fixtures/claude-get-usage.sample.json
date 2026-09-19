@@ -1,0 +1,17 @@
+{
+  "five_hour": { "utilization": 32, "resets_at": "2026-09-19T13:40:00.472587+00:00" },
+  "seven_day": { "utilization": 29, "resets_at": "2026-09-25T08:00:00.472609+00:00" },
+  "seven_day_opus": null,
+  "seven_day_sonnet": null,
+  "model_scoped": [
+    { "display_name": "Fable", "utilization": 54, "resets_at": "2026-09-25T08:00:00.472817+00:00" }
+  ],
+  "extra_usage": {
+    "is_enabled": false,
+    "used_credits": 500,
+    "utilization": null,
+    "currency": "USD",
+    "disabled_reason": "out_of_credits"
+  },
+  "nimbus_quill": { "utilization": 0, "resets_at": null }
+}

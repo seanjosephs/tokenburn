@@ -1,0 +1,38 @@
+<!-- Mirrors the REAL claude.ai usage panel (Settings > Plan usage limits),
+     captured 2026-07-03. Three dial cards — Current session (5-hour), All models
+     (weekly), Fable (weekly) — plus a "Usage credits" overage section that must
+     NOT be read as a dial. Text-anchored parser; class names are generic. Note
+     the weekly reset renders as a weekday ("Resets Fri 3:00 AM"). -->
+<div class="usage-panel">
+  <h2>Plan usage limits <span class="plan">Max (20x)</span></h2>
+
+  <section class="card">
+    <div class="title">Current session</div>
+    <div class="meter"><span class="pct">4% used</span></div>
+    <div class="reset">Resets in 4 hr 30 min</div>
+  </section>
+
+  <h3>Weekly limits</h3>
+  <a class="learn" href="#">Learn more about usage limits</a>
+
+  <section class="card">
+    <div class="title">All models</div>
+    <div class="reset">Resets Fri 3:00 AM</div>
+    <div class="meter"><span class="pct">29% used</span></div>
+  </section>
+
+  <section class="card">
+    <div class="title">Fable</div>
+    <div class="reset">Resets Fri 3:00 AM</div>
+    <div class="meter"><span class="pct">45% used</span></div>
+  </section>
+
+  <p class="stamp">Last updated: just now</p>
+
+  <section class="credits">
+    <h3>Usage credits</h3>
+    <p>Turn on usage credits to keep using Claude if you hit a limit.</p>
+    <div class="row"><span>$4.97 spent</span><span class="pct">25% used</span></div>
+    <div class="reset">Resets Aug 1</div>
+  </section>
+</div>

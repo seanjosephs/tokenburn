@@ -1,0 +1,7 @@
+not json at all
+{"type":"assistant","timestamp":"2026-07-01T11:00:00.000Z"
+{"type":"assistant","timestamp":"not-a-date","requestId":"req_synth_c","message":{"id":"msg_synth_c","usage":{"input_tokens":10,"output_tokens":10}}}
+{"type":"assistant","requestId":"req_synth_d","message":{"id":"msg_synth_d","usage":{"input_tokens":10,"output_tokens":10}}}
+{"type":"user","timestamp":"2026-07-01T11:00:00.000Z","message":{"role":"user","content":"usage assistant decoy"}}
+{"type":"assistant","timestamp":"2026-07-01T11:00:00.000Z","requestId":"req_synth_e","message":{"id":"msg_synth_e","usage":"not-an-object"}}
+{"type":"assistant","timestamp":"2026-07-01T11:05:00.000Z","requestId":"req_synth_ok","message":{"id":"msg_synth_ok","model":"claude-test","usage":{"input_tokens":200,"output_tokens":400,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}

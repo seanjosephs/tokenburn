@@ -1,0 +1,39 @@
+{
+  "_doc": "watchSeconds = poll cadence for --watch. heartbeatSeconds = max wall-clock gap between WRITTEN rows per bucket: an unchanged reading (even the exact same measured_at) is re-written after this long so the dial's created_at stays fresh — is_stale means 'nobody checked lately', not 'no activity lately'. Default 450s = half the 3x-cadence staleness horizon.",
+  "url": "https://<your-ref>.supabase.co",
+  "anonKey": "<your-anon-key>",
+  "email": "you@example.com",
+  "password": "your-password",
+  "watchSeconds": 300,
+  "heartbeatSeconds": 450,
+  "claudeSdk": {
+    "_doc": "Claude Code get_usage reader (confidence: MEASURED — a fresh call to claude.ai's own usage endpoint via the CLI's stream-json control protocol; TT-073). Spawns `claude` with no user message ever sent, so it costs nothing (total_cost_usd: 0) and writes no session transcript. The only source that sees a per-model weekly window (e.g. Fable) — the other two Claude readers below can't. Outranks both. binPath overrides the auto-detected `claude` location (needed if a LaunchAgent's minimal PATH can't find it); timeoutMs bounds how long one tick waits for a reply.",
+    "enabled": true,
+    "binPath": null,
+    "timeoutMs": 15000
+  },
+  "claudeStatusline": {
+    "_doc": "Claude Code statusLine reader (confidence: MEASURED — the real server 5h/weekly numbers). Reads ~/.claude/rate_limits.json, written by helper/statusline/tokenburn-statusline.mjs once you wire it into ~/.claude/settings.json (see README step 5b). Fills any window claudeSdk above didn't cover. Override 'path' if you point the statusLine at a non-default file via TOKENBURN_RATE_LIMITS_PATH.",
+    "enabled": true,
+    "path": null
+  },
+  "claude": {
+    "_doc": "Claude Code local-JSONL FALLBACK reader (confidence: reconstructed) — last resort, only fills a window neither claudeSdk nor the measured statusLine has covered. capacity5h/capacity7d are implied weighted-token capacities calibrated against a real message_limit SSE capture (extension/fixtures/claude-message-limit.sample.json, 2026-07-01T18:20Z: 9.56M weighted tokens / 0.06 -> 159.27M; 51.01M / 0.16 -> 318.80M). ESTIMATES that drift with Anthropic's server-side weighting — override to recalibrate. weights are relative API price ratios; weeklyResetAnchor is your account's weekly resets_at.",
+    "enabled": true,
+    "capacity5h": 159270000,
+    "capacity7d": 318800000,
+    "weeklyResetAnchor": "2026-07-03T08:00:00Z",
+    "weights": { "input": 1, "output": 5, "cacheCreation": 1.25, "cacheRead": 0.1 }
+  },
+  "apiKeys": {
+    "_doc": "Provide API keys for the tools you want to poll. The helper will automatically fetch their usage on each tick.",
+    "deepseek": "",
+    "heygen": "",
+    "runway": "",
+    "mistral": "",
+    "grok": "",
+    "kling": "",
+    "cursor": "",
+    "perplexity": ""
+  }
+}

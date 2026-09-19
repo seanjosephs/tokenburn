@@ -1,0 +1,32 @@
+{
+  "_note": "Real message_limit SSE event captured from claude.ai completion stream on 2026-07-01. The Claude reader parses windows.5h/7d (utilization + resets_at unix seconds). representativeClaim says which window currently binds.",
+  "type": "message_limit",
+  "message_limit": {
+    "type": "within_limit",
+    "resetsAt": null,
+    "remaining": null,
+    "perModelLimit": null,
+    "representativeClaim": "five_hour",
+    "overageDisabledReason": "org_level_disabled",
+    "overageInUse": false,
+    "windows": {
+      "5h": { "status": "within_limit", "resets_at": 1782933600, "utilization": 0.06 },
+      "7d": { "status": "within_limit", "resets_at": 1783065600, "utilization": 0.16 }
+    },
+    "resolved": {
+      "status": "ok",
+      "limit": {
+        "kind": "session",
+        "group": "session",
+        "percent": 6,
+        "severity": "normal",
+        "resets_at": "2026-07-01T19:20:00+00:00",
+        "scope": null,
+        "is_active": true
+      },
+      "spend": null,
+      "disabled_reason": "org_level_disabled",
+      "notice": null
+    }
+  }
+}

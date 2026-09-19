@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "tokenburn surfaces — IPC baseline plus popover drag-while-pinned; outbound network is CSP's job. Both webviews load from the local store's own origin, so 'remote' re-grants the IPC that Tauri withholds from non-app URLs. The trailing /* is load-bearing: these are URLPattern globs, so a bare origin matches only the root path — which silently left the popover (/compact.html) without IPC, and with it the menu-bar icon, since the popover is what calls set_tray_frames. notification:default is the notification plugin's own grant behind the notify command (TT-053).",
+  "windows": [
+    "main",
+    "popover",
+    "kiosk"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "allow-app-commands",
+    "notification:default"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:6601/*"
+    ]
+  }
+}

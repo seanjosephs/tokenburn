@@ -1,0 +1,36 @@
+-- =============================================================================
+-- Tokenburn — Migration 31: 'upgrade' joins the renewal decisions  [TT-049]
+-- =============================================================================
+-- Migration 24 gave renewal_decision four values: keep, downgrade, cancel,
+-- undecided. Every one of them is a way of spending the same or less.
+--
+-- That is a real gap, and Sean's own data is the proof. He is on Claude Max 20x
+-- at $200/mo and has bought $500 of API credit on top of it for $426.40
+-- (credit_grants, migration 27). The honest reading of that is not "keep" and
+-- certainly not "downgrade" — the plan is too SMALL, and the queue had no way
+-- to say so. A review card that can only offer keep / downgrade / cancel quietly
+-- biases every decision downward.
+--
+-- So 'upgrade' is added here rather than in TT-048. TT-049 needs it to ship a
+-- card that matches its own spec; TT-048 still owns the rest of the Tier 2
+-- schema it describes (subscription_periods, the pending_plan_id /
+-- pending_price / pending_effective_on fields, and time-weighted true cost).
+-- This migration is deliberately the one line and nothing else.
+--
+-- Semantics are unchanged from every other decision: decide_renewal_review()
+-- RECORDS the decision and settles any anchor roll that is actually due. It
+-- does not contact a provider, does not change the plan, and does not move
+-- money. 'upgrade' is a note to self, exactly like 'cancel' is.
+--
+-- Only 'keep' rolls the billing anchor (migration 24, note 2). 'upgrade' is
+-- deliberately NOT added to that rule: like 'downgrade' it bills at a price and
+-- plan this table cannot know, and it may equally have been actioned before the
+-- renewal — so it waits for Sean to restate the row rather than guessing.
+--
+-- ALTER TYPE ... ADD VALUE runs inside a transaction on PostgreSQL 12+ (this
+-- database is 17.6) provided the new value is not USED in the same transaction.
+-- Nothing here uses it, so a plain `supabase db push` applies cleanly.
+-- IF NOT EXISTS makes a re-run a no-op.
+-- =============================================================================
+
+alter type renewal_decision add value if not exists 'upgrade';
