@@ -13,8 +13,9 @@ install rather than after. These are not bugs and most are not going away.
   its own store, schema, dashboard and helper, but not a Node runtime — that
   would add roughly 110 MB to a 43 MB app, and it is an open question who that
   trade is right for.
-- **The app is ad-hoc signed, not notarized.** macOS will make you confirm the
-  first launch. Nobody has paid Apple to vouch for it.
+- **The app is ad-hoc signed, not notarized.** macOS blocks the first
+  launch of a downloaded copy until you press Open Anyway in System Settings →
+  Privacy & Security. Nobody has paid Apple to vouch for it.
 - **The extension is load-unpacked**, not in the Chrome Web Store, and Chrome
   will periodically remind you it is a developer extension. Loaded from the
   installed app's folder it follows the app's version; press the reload arrow

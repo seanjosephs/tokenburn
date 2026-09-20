@@ -3474,9 +3474,20 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
   const helperOn    = !!health?.helperInstalled;
   const hasReading  = Number(readings || 0) > 0;
   const helperDir   = health?.helperDir;
-  const cmd = helperDir ? `cd ${helperDir} && ./schedule/install.sh 300` : null;
+  // Quoted: an app kept in a folder with a space in its name would otherwise get
+  // a command that fails at `cd`.
+  const cmd = helperDir ? `cd "${helperDir}" && ./schedule/install.sh 300` : null;
 
   const extensionDir = health?.extensionDir;
+  // Only the installed app publishes the extension into Application Support, and
+  // only the app can ask Finder to show it. Anywhere else the path and its copy
+  // button are the whole offer.
+  const tauri = typeof window !== "undefined" ? window.__TAURI__ : null;
+  const invoke = (tauri && tauri.core && tauri.core.invoke) || (tauri && tauri.invoke);
+  const canReveal = typeof invoke === "function" && /\/Application Support\/Tokenburn\/extension$/.test(extensionDir || "");
+  const [revealError, setRevealError] = useState(null);
+  const reveal = () => Promise.resolve(invoke("reveal_folder", { which: "extension" }))
+    .then(() => setRevealError(null), (e) => setRevealError(String(e)));
   const copy = async (text, which) => {
     if (!text) return;
     try { await navigator.clipboard.writeText(text); setCopied(which); setTimeout(()=>setCopied(null), 1800); } catch {}
@@ -3528,12 +3539,14 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
       </li>`)}
     </ol>
     ${extensionDir ? html`<div class="setup-guide-extra">
-      <div class="setup-step-title">Paying for Gemini, Google Flow or HeyGen?</div>
+      <div class="setup-step-title">Paying for Gemini, Google Flow, HeyGen or Agent Opus?</div>
       <div class="setup-step-body">Those are read by the Chrome extension, which is not part of the three steps above. In Chrome open chrome://extensions, turn on Developer mode, press Load unpacked, then press ⌘⇧G in the file dialog and paste this folder:</div>
       <div class="setup-step-cmd">
         <code>${extensionDir}</code>
         <button class="setup-step-action" onClick=${()=>copy(extensionDir, "extension")}>${copied === "extension" ? "copied" : "copy"}</button>
+        ${canReveal ? html`<button class="setup-step-action" onClick=${reveal}>Show in Finder</button>` : null}
       </div>
+      ${revealError ? html`<div class="setup-step-body">Finder could not open it (${revealError}). The path above still works.</div>` : null}
     </div>` : null}
   </div>`;
 }

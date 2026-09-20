@@ -14,13 +14,15 @@ If you have never installed Tokenburn, skip to **2**.
 cd /path/to/tokenburn && node local/src/backup.mjs dump ~/tokenburn-backup.tar.gz
 ```
 
+With the installed app and no clone, run it from inside the app instead: `cd /Applications/Tokenburn.app/Contents/Resources/resources` first. The same goes for `restore`.
+
 Quit Tokenburn from the menu bar first — the store takes one connection, and
 the dump refuses to run while it is up rather than racing it.
 
 Then:
 
 ```bash
-cd /path/to/tokenburn/helper && ./schedule/uninstall.sh
+cd /Applications/Tokenburn.app/Contents/Resources/resources/helper && ./schedule/uninstall.sh
 rm -rf /Applications/Tokenburn.app
 ```
 
@@ -43,11 +45,24 @@ back — see step 6.
 
 ## 2. Install the app
 
-Open the DMG, drag **Tokenburn** to Applications, eject it.
+There is no download yet, so you build the disk image from the source. It needs
+Rust and the Tauri CLI (`cargo install tauri-cli --locked`), and takes a few
+minutes the first time ([INSTALL.md](INSTALL.md) has the toolchain steps):
+
+```bash
+cd /path/to/tokenburn/local && npm install
+cd ../desktop && cargo tauri build --bundles dmg
+open src-tauri/target/release/bundle/dmg
+```
+
+Open the DMG, drag **Tokenburn** to Applications, eject it. A copy you built
+yourself opens without the warning below; that is for a DMG someone sent you.
 
 First launch, macOS will refuse to open it: it is ad-hoc signed, not notarized,
-because nobody has paid Apple to vouch for it. **Right-click the app → Open →
-Open.** Once only.
+because nobody has paid Apple to vouch for it. Open it once and dismiss the
+warning, then go to **System Settings → Privacy & Security**, scroll to the
+line about Tokenburn, and press **Open Anyway**. Once only. (Before macOS 15,
+right-click the app → Open → Open does the same thing.)
 
 **You need Node 22.5+ on the machine.** The app carries its own database,
 schema, dashboard and helper, but not a Node runtime — that would add ~110 MB
@@ -121,7 +136,8 @@ than deleting it, so even the restore is undoable.
 
 **There isn't any, and that is the point.** No account, no project, no key, no
 password, no login. Your data is a Postgres database in your own home directory,
-reachable only on loopback.
+reachable only on loopback, and from a browser only by Tokenburn's own dashboard
+and extension.
 
 A hosted Supabase is a legacy escape hatch that still works if you go out of
 your way to configure it. You do not need it and should not start there.

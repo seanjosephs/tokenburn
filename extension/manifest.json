@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tokenburn",
   "version": "0.1.0",
-  "description": "Reads your Gemini, Google Flow and HeyGen usage off their own pages and saves it to Tokenburn on this Mac. Nothing is sent anywhere else.",
+  "description": "Reads your Gemini, Google Flow, HeyGen and Agent Opus usage off their own pages and saves it to Tokenburn on this Mac. Nothing is sent anywhere else.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
@@ -19,7 +19,6 @@
     "https://clip.opus.pro/*"
   ],
   "optional_host_permissions": [
-    "https://*/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],

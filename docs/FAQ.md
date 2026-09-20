@@ -18,7 +18,9 @@ password. `node local/src/server.mjs` is the whole backend.
 
 ## Where does my data go?
 
-A Postgres database in your own home directory, reachable only on loopback.
+A Postgres database in your own home directory, reachable only on loopback, and
+from a browser only by its own dashboard and the Tokenburn extension: a request
+from any other page is refused.
 Nothing is sent anywhere. See [PROVENANCE.md](PROVENANCE.md) for what is and
 is not a source.
 
@@ -107,6 +109,8 @@ about verifying the migration runner actually finished.
 ```bash
 node local/src/backup.mjs dump ~/tokenburn-backup.tar.gz
 ```
+
+With the installed app and no clone, run it from inside the app instead: `cd /Applications/Tokenburn.app/Contents/Resources/resources` first. The same goes for `restore`.
 
 Stop the store first. Restore with `restore`. Do **not** put the live data
 directory in Dropbox, iCloud or Drive — sync engines copy files mid-write and

@@ -24,8 +24,8 @@ machine, against a Postgres that lives in your own home directory.
 
 | Tier | Scope | Status |
 |---|---|---|
-| 1 | Postgres schema (tool → buckets → readings, 57 migrations) + burn-history + waste-history views + confidence-aware reading selection + the subscription/cost layer (`subscriptions` → `subscription_tools`, so a shared charge is counted once; `credit_grants` for dated top-ups that each carry their own expiry, `overage_charges` for usage billed in arrears) + the renewal queue (`renewal_reviews`, raising a 7-day and 1-day review before each renewal, plus the restate step that follows a downgrade/upgrade decision: `restate_subscription_plan`, migration 52, stamping `restated_at` once the ledger carries the new plan; and since migration 56 the generator dismisses pending, undecided, future-dated reviews left behind when a billing anchor moves, so a renewal that no longer exists never raises a mark, a banner or a badge, while an overdue review is never retired) + transactional onboarding for both a catalog preset (`onboard_subscription`) and a platform we've never heard of (`onboard_custom_subscription`, migration 44) + the notification lifecycle (migration 51: `renewal_reviews.notified_at`, `mark_review_notified`, and the `strip_alerts` view the menu-bar strip reads) | ✅ built + verified |
-| 2 | Ingestion — local helper + browser extension | 🔨 helper works end-to-end for **ChatGPT**'s Codex-fed weekly quota (local rollout logs; the 5-hour window lost its source in July 2026 and was retired, TT-062) and **Claude Code** (`measured` `get_usage` control request — 5h/weekly/Fable, no cost, TT-073 — with a statusLine fallback then a reconstructed JSONL fallback), scheduled; the [browser extension](#browser-extension) reads **Claude** (automatic), **Gemini** and **Flow** (visit-driven); chatgpt.com DOM reading is not shipped yet — the [connector kit](#build-your-own-connector) lets you wire any source yourself. Neither can feed a tool you added by hand: see [Custom tools](#custom-tools-anything-not-in-the-catalog) |
+| 1 | Postgres schema (tool → buckets → readings, 58 migrations) + burn-history + waste-history views + confidence-aware reading selection + the subscription/cost layer (`subscriptions` → `subscription_tools`, so a shared charge is counted once; `credit_grants` for dated top-ups that each carry their own expiry, `overage_charges` for usage billed in arrears) + the renewal queue (`renewal_reviews`, raising a 7-day and 1-day review before each renewal, plus the restate step that follows a downgrade/upgrade decision: `restate_subscription_plan`, migration 52, stamping `restated_at` once the ledger carries the new plan; and since migration 56 the generator dismisses pending, undecided, future-dated reviews left behind when a billing anchor moves, so a renewal that no longer exists never raises a mark, a banner or a badge, while an overdue review is never retired) + transactional onboarding for both a catalog preset (`onboard_subscription`) and a platform we've never heard of (`onboard_custom_subscription`, migration 44) + the notification lifecycle (migration 51: `renewal_reviews.notified_at`, `mark_review_notified`, and the `strip_alerts` view the menu-bar strip reads) | ✅ built + verified |
+| 2 | Ingestion — local helper + browser extension | 🔨 helper works end-to-end for **ChatGPT**'s Codex-fed weekly quota (local rollout logs; the 5-hour window lost its source in July 2026 and was retired, TT-062) and **Claude Code** (`measured` `get_usage` control request — 5h/weekly/Fable, no cost, TT-073 — with a statusLine fallback then a reconstructed JSONL fallback), scheduled; the [browser extension](#browser-extension) reads **Gemini** and **Flow** (hourly, and on a visit) and **HeyGen** and **Agent Opus** (while their page is open); Claude Code is helper-fed, not read by the extension; chatgpt.com DOM reading is not shipped yet — the [connector kit](#build-your-own-connector) lets you wire any source yourself. Neither can feed a tool you added by hand: see [Custom tools](#custom-tools-anything-not-in-the-catalog) |
 | 3 | Dashboard — no-build React instrument cluster: **Ultra** daily cockpit with window dials, prepaid pool rings, a credit rail, and focused availability + value detail, plus **Settings** for the unified ledger, plan/cost editing, credit-pool balances, re-ups, the catalog picker, and the Add-anything card | ✅ built + verified, served by the local store |
 
 What works out of the box today: start the store, pick your tools in Settings,
@@ -802,8 +802,11 @@ Current credit-pool conventions:
   The extension no longer reads the card, the bucket is inactive, and its
   readings and credit grants stay as history. So Claude's True Cost carries no
   overflow spend, and the strip's overflow flash can fire for ChatGPT only.
-- **Agent Opus** is a paid monthly pool. The current manual truth is 1,410 of
-  1,500 recurring credits left on the Max plan, with a fixed monthly expiry.
+- **Agent Opus is ONE credit number** (migration 58), the figure Opus labels
+  "Recurring credits". The catalog used to offer a daily and an annual pool that
+  match nothing on Opus's page, and the reader wrote to a third name no install
+  had, so its readings were dropped. The grant and its renewal date depend on
+  the plan; set them in Settings → Credits.
 - **HeyGen is ONE credit number** (migration 45). HeyGen's panel shows a monthly
   grant and a rollover pool as a breakdown under a combined headline —
   `13 used · 1,706 remaining` — and the headline is the only figure the content
@@ -927,8 +930,7 @@ A native shell under `desktop/` (Tauri v2, ~750 lines of Rust) wraps the same
   Stale feeds and critical dials never escalate past what the strip already
   draws. The mechanism (Rust keeps the beat, the popover paints the frames,
   the store remembers `notified_at` so a banner never repeats across restarts)
-  is in
-  [docs/superpowers/specs/2026-09-12-notification-lifecycle-design.md](docs/superpowers/specs/2026-09-12-notification-lifecycle-design.md).
+  is exercised in `local/test/notification-lifecycle.test.mjs`.
 - **Popover** — click the strip: compact per-tool rows laid out as a left-side
   drag grip, icon, window/cap information, burn bolt when applicable, and
   color-coded percentage. The row center cycles the visible window when a
@@ -1041,7 +1043,7 @@ paths inside are repo-relative, so running from a package directory gives
 
 ```bash
 node --test dashboard/test/*.test.mjs    # derive logic, Ultra, Settings, the setup guide, logos
-node --test local/test/*.test.mjs        # real PGlite, all 57 migrations + seed (~50s); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56
+node --test local/test/*.test.mjs        # real PGlite, all 58 migrations + seed (~50s); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56
 node --test extension/test/*.test.mjs
 node --test helper/test/*.test.mjs
 ```
@@ -1058,7 +1060,7 @@ scratch directory:
 TOKENBURN_DATA_DIR=/tmp/tokenburn-scratch TOKENBURN_PORT=6799 node local/src/server.mjs
 ```
 
-That's a full first-run install — 57 migrations, 26 catalog presets, zero tools
+That's a full first-run install — 58 migrations, 26 catalog presets, zero tools
 — on http://127.0.0.1:6799/, leaving your real store untouched. Delete the
 directory to start over. The helper's `--dry-run` and reader logic still read
 your **real local files** (`~/.claude/projects`, `~/.codex/sessions`) whichever
@@ -1073,7 +1075,7 @@ a full stack in Docker — free and disposable:
 git clone https://github.com/seanjosephs/tokenburn a-test-clone
 cd a-test-clone
 supabase start                       # first run pulls Docker images; can take a few minutes
-# if it finishes with fewer than 57 migrations applied (silent — see
+# if it finishes with fewer than 58 migrations applied (silent — see
 # "Optional: a hosted Supabase instead" above), fix it with:
 supabase db reset
 ```

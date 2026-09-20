@@ -9,11 +9,7 @@ between.
 | `gemini.google.com/usage` | Gemini: 5-hour window, weekly cap | Hourly, and whenever the page is open |
 | `one.google.com/ai/activity` (also `labs.google`) | Google Flow: monthly credits | Hourly, and whenever the page is open |
 | `app.heygen.com` | HeyGen: credits | Only while you have the page open |
-
-A reader for `clip.opus.pro` also ships, but it looks for an Agent Opus pool
-called `monthly credits` and Agent Opus has `daily credits` and `annual
-credits`, so its number does not reach a dial. Keep Agent Opus current from
-Settings in Tokenburn.
+| `clip.opus.pro` | Agent Opus: recurring credits | Only while you have the page open |
 
 Claude Code and ChatGPT are not read here. The helper reads those on your Mac.
 
@@ -34,7 +30,7 @@ There is no account, no key and no password.
 
 - **Connection** says whether the extension can reach Tokenburn, and what to do
   when it cannot.
-- **What it reads** lists the three sites with the latest reading taken from
+- **What it reads** lists the four sites with the latest reading taken from
   each, or how to get the first one.
 - **Hourly refresh** has the on/off toggle and one line on whether the last
   refresh worked.
@@ -48,7 +44,7 @@ Gemini and Flow publish their numbers only on a page. So once an hour the
 extension opens each page in a background tab that is never brought to the
 front, the reader takes the number as the page renders, and the tab closes
 itself about 20 seconds later. Nothing is typed, nothing is sent, no chat is
-created. HeyGen is not part of it. Turn it off on the options page if you would
+created. HeyGen and Agent Opus are not part of it. Turn it off on the options page if you would
 rather feed those dials only by visiting.
 
 ## How it is built
@@ -64,8 +60,9 @@ passive text readers, all frames  ──▶   src/background/service-worker.js  
 - **Pure modules.** Parsers, row mapping, change detection, the store client
   and the options page's wording live in `src/lib/` with no `chrome.*`, and run
   under `node --test`.
-- The store client speaks PostgREST, so the same code can write to a hosted
-  Supabase project. The options page only offers the local store.
+- The store client speaks PostgREST, the shape a hosted Supabase project also
+  speaks. The options page and the manifest's permissions only allow the local
+  store.
 
 ## What is stored where
 
@@ -110,5 +107,5 @@ passive text readers, all frames  ──▶   src/background/service-worker.js  
 
 ```sh
 cd extension
-node --test        # 56 tests: parsers (fixture-driven), rows, client, format, options page
+node --test        # 58 tests: parsers (fixture-driven), rows, client, format, options page
 ```

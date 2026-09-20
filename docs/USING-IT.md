@@ -571,7 +571,7 @@ A dial only ever shows a number that something wrote into your store. There are 
 | Gemini: 5-hour window, weekly cap | Extension, reading `gemini.google.com/usage` | The extension is installed and connected. Its hourly wake does the visit for you |
 | Google Flow, monthly credits | Extension, reading the Google One AI activity page | Same as Gemini |
 | HeyGen, credits | Extension, reading the credits panel on `app.heygen.com` | **You open that page yourself.** The hourly wake does not cover HeyGen |
-| Agent Opus: daily credits, annual credits | You, in Settings | Nothing. You type the balance. The extension's reader for `clip.opus.pro` does not reach this dial yet |
+| Agent Opus, recurring credits | Extension, reading the figure Opus labels "Recurring credits" on `clip.opus.pro` | **You open that page yourself.** The hourly wake does not cover Agent Opus. This reader has not been watched filling from a logged-in page |
 | DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | Helper, calling the provider's own API | You put an API key in the helper's config file. See "Giving the helper API keys" below |
 | GitHub Copilot, Suno, ElevenLabs, Midjourney, Luma, Recraft, Descript, OpusClip, Replit, Windsurf, v0, Supabase, Cloudflare | You, in Settings | Nothing. These are in the picker, but no reader has been written for them yet |
 | Anything you added with "Add anything" | You, in Settings | Nothing, and nothing else can ever feed it |
@@ -617,21 +617,22 @@ The extension is Chrome only, and it is not in the Chrome Web Store, so you load
 
 Then open its **options** page and press **Connect to Tokenburn on this Mac**. Chrome asks permission to reach `http://127.0.0.1:6601`; that permission is how it reaches your store and nothing else. Tokenburn.app has to be open when you press it, because the app is what runs the store.
 
-It ships four readers, one per site. Three of them can land a number:
+It ships four readers, one per site:
 
 | Site it reads | Dial it fills |
 |---|---|
 | `gemini.google.com/usage` (also inside Google One pages) | Gemini, both windows |
 | `one.google.com/ai/activity`, and `labs.google` | Google Flow, monthly credits |
 | `app.heygen.com` | HeyGen, credits |
+| `clip.opus.pro` | Agent Opus, recurring credits |
 
-The fourth reads `clip.opus.pro` for Agent Opus, and its number does not reach the dial yet: it looks for a pool called `monthly credits`, and Agent Opus has `daily credits` and `annual credits`. Keep Agent Opus current by hand, in Settings.
+If you added Agent Opus by hand with "Add anything" before it was in the picker, that copy cannot be fed. Add it from the picker to get the one the extension fills.
 
 Each reader takes the number off the page whenever that page is loaded in Chrome, whether or not you are looking at it. It changes nothing on the page and types nothing into it.
 
 **The hourly wake.** Gemini and Flow publish their numbers only on a page, and you would have to keep visiting for the dials to stay current. So once an hour the extension opens **two** URLs, the Gemini usage page and the Flow credits page, in a background tab that is never focused and closes itself about 20 seconds later. Nothing is typed, no chat is created, nothing is sent. This is on by default. The options page has the toggle ("Open brief background tabs hourly to refresh visit-fed dials") and one line saying whether the last refresh worked.
 
-HeyGen is not on that list, and neither is Agent Opus. HeyGen's dial updates when you happen to have `app.heygen.com` open, and otherwise you type the balance.
+HeyGen is not on that list, and neither is Agent Opus. Those dials update when you happen to have their page open, and otherwise you type the balance.
 
 An exclamation badge on the toolbar icon means the extension has something to tell you: not connected, or the store unreachable. Open the options page to read it. The toolbar popup's refresh button fires the wake immediately.
 
@@ -797,5 +798,5 @@ That field is the only thing deciding where a renewal sends you, so set it corre
 
 ## What does not work yet
 
-- **Gemini and Google Flow have not been watched filling from a logged-in
-  page.** Their section describes what the extension is built to do.
+- **Gemini, Google Flow and Agent Opus have not been watched filling from a
+  logged-in page.** Their section describes what the extension is built to do.

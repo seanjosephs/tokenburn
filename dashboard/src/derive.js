@@ -823,8 +823,7 @@ export function planFit(rollup, settings, outputsByTool) {
 // ============================================================================
 // Subscription scorecard — the reworked Value tab (2026-07-03 redesign).
 // Answers "is each thing I PAY FOR worth it, and where can I save," judged on
-// the subscription (the billing unit), never on rate-limit headroom. Spec:
-// docs/superpowers/specs/2026-07-03-value-tab-redesign-design.md
+// the subscription (the billing unit), never on rate-limit headroom.
 // ============================================================================
 
 const REAL_CONF = new Set(["measured", "scraped"]); // trustworthy enough to judge a tier

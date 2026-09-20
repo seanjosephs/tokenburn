@@ -133,6 +133,11 @@ scan "Projects/Tokenburn" "no private vault pointer"
 # pass straight through it and through this scan.
 scan "GitHub/$PRIVATE_SLUG" "no private checkout layout"
 scan "cd [^ ]*/$PRIVATE_SLUG\\b" "no clone path under the private name"
+# A markdown link into something EXCLUDE.txt removed is a dead link in public.
+while IFS= read -r line; do
+  case "$line" in ''|\#*) continue ;; esac
+  scan "]($line" "no link into excluded $line"
+done < "$REPO_ROOT/release/EXCLUDE.txt"
 [ "$FAILED" -eq 0 ] || { echo "REFUSING: payload carries private references." >&2; exit 1; }
 
 cat <<EOF

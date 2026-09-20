@@ -57,7 +57,7 @@ The first start creates the database and applies the schema. It takes about
 
 ```
 Tokenburn local store  ->  /Users/you/Library/Application Support/Tokenburn/pgdata
-applied 57 new migration(s)
+applied 58 new migration(s)
 API + dashboard        ->  http://127.0.0.1:6601/
 ```
 
@@ -76,10 +76,11 @@ curl -s http://127.0.0.1:6601/healthz
 ```
 
 ```json
-{"ok":true,"engine":"pglite","dataDir":"/Users/you/Library/Application Support/Tokenburn/pgdata","migrationsRun":57}
+{"ok":true,"engine":"pglite","dataDir":"/Users/you/Library/Application Support/Tokenburn/pgdata","migrationsRun":58, …}
 ```
 
-`migrationsRun` is 57 on a first start and 0 on every start after.
+The real body carries a few more fields after those (where the helper and the
+extension live). `migrationsRun` is 58 on a first start and 0 on every start after.
 
 ### Where your data lives
 
@@ -106,12 +107,12 @@ node local/src/run-sql.mjs supabase/examples/demo-stack.sql
 node local/src/server.mjs
 ```
 
-It creates four tools — ChatGPT, Google Flow, Grok and a made-up "Nimbus Render"
+It creates four tools — ChatGPT, Google Flow, Grok / xAI API and a made-up "Nimbus Render"
 by "Placeholder Labs" — with invented readings that put one dial in each state
 the instrument can show. To remove it:
 
 ```sql
-delete from tools where name in ('ChatGPT', 'Google Flow', 'Grok', 'Nimbus Render');
+delete from tools where name in ('ChatGPT', 'Google Flow', 'Grok / xAI API', 'Nimbus Render');
 ```
 
 ---
@@ -164,9 +165,11 @@ Keeping exactly one copy on disk is not fussiness. Spotlight indexes both, and
 months later you will open the wrong one and wonder why your changes are
 missing.
 
-Ad-hoc signed means macOS will ask you to confirm the first launch
-(right-click → Open). It is not notarized; nobody has paid Apple to vouch for
-it.
+Ad-hoc signed means macOS blocks the first launch of a copy you downloaded.
+Open it once, dismiss the warning, then press **Open Anyway** under System
+Settings → Privacy & Security. Before macOS 15, right-click → Open does the
+same. A copy you built yourself is not blocked. It is not notarized; nobody has
+paid Apple to vouch for it.
 
 > Never change `identifier` in `desktop/src-tauri/tauri.conf.json`. It keys the
 > webview's stored session — changing it signs you out and orphans your
@@ -303,6 +306,8 @@ Take a dump instead — one file, written once and closed, safe to put anywhere:
 node local/src/backup.mjs dump ~/Backups/tokenburn-2026-09-19.tar.gz
 ```
 
+With the installed app and no clone, run it from inside the app instead: `cd /Applications/Tokenburn.app/Contents/Resources/resources` first. The same goes for `restore`.
+
 ```
 dumped /Users/you/Library/Application Support/Tokenburn/pgdata
      -> /Users/you/Backups/tokenburn-2026-09-19.tar.gz  (5.3 MB)
@@ -325,7 +330,7 @@ commands refuse to run while the store is up, rather than racing it.
 | Check | How | Expect |
 |---|---|---|
 | store is up | `curl -s localhost:6601/healthz` | `"ok":true`, `"engine":"pglite"` |
-| schema applied | same response | `"migrationsRun":57` on a first start |
+| schema applied | same response | `"migrationsRun":58` on a first start |
 | presets loaded | `curl -s 'localhost:6601/rest/v1/tool_catalog?select=slug'` | 26 rows |
 | dashboard serves | open http://127.0.0.1:6601/ | the Tokenburn wordmark, ULTRA / SETTINGS |
 | a dial exists | add one tool in Settings | a ring or a rail number appears |

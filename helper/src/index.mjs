@@ -292,7 +292,7 @@ async function runOnce(cfg, { dry, activityBackfillDays } = {}) {
   for (const r of readings) {
     const key = readingKey(r);
     const id = map.get(key);
-    if (!id) { log(`  skip ${key} — no bucket (run --instantiate ${r.tool} first)`); continue; }
+    if (!id) { log(`  skip ${key} — nothing tracked under that name. Add the tool in Settings if you want this reading.`); continue; }
     const row = buildRow(r, id);
     if (!row) continue;
     const skey = stateKey(cfg.url, key);

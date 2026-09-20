@@ -31,7 +31,7 @@
 --
 -- TO UNDO: delete the four tools it creates. Everything else cascades.
 --   delete from tools where name in
---     ('ChatGPT', 'Google Flow', 'Grok', 'Nimbus Render');
+--     ('ChatGPT', 'Google Flow', 'Grok / xAI API', 'Nimbus Render');
 -- =============================================================================
 
 begin;

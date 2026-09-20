@@ -14,12 +14,23 @@ your AI subscriptions actually cost you over time.
 node local/src/backup.mjs dump ~/tokenburn-final.tar.gz
 ```
 
+With the installed app and no clone, run it from inside the app instead: `cd /Applications/Tokenburn.app/Contents/Resources/resources` first. The same goes for `restore`. Do this before you remove the app.
+
 ---
 
 ## 1. Stop the scheduled helper
 
+From a clone:
+
 ```bash
 cd helper && ./schedule/uninstall.sh
+```
+
+With the installed app, the same script is inside it, so run this before you
+remove the app:
+
+```bash
+cd /Applications/Tokenburn.app/Contents/Resources/resources/helper && ./schedule/uninstall.sh
 ```
 
 ```
@@ -76,7 +87,9 @@ rm -rf ~/Library/Application\ Support/Tokenburn
 ```
 
 That directory holds `pgdata` plus any `pgdata.bak-*` copies made before a
-schema change. Check what is in it before you delete it:
+schema change, the helper's state files, the copy of the extension Chrome
+loads, and `local-config.json` if you made one, which is where any API keys
+you gave the helper live. Check what is in it before you delete it:
 
 ```bash
 du -sh ~/Library/Application\ Support/Tokenburn/*

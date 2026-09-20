@@ -21,6 +21,7 @@ mkdir -p "$OUT/local" "$OUT/dashboard" "$OUT/supabase" "$OUT/helper"
 # Local store: source, manifest, and PGlite itself.
 cp -R "$REPO/local/src"          "$OUT/local/src"
 cp    "$REPO/local/package.json" "$OUT/local/package.json"
+[ -d "$REPO/local/node_modules" ] || { echo "stage-resources: local/node_modules is missing. Run: cd local && npm install" >&2; exit 1; }
 cp -R "$REPO/local/node_modules" "$OUT/local/node_modules"
 
 # Dashboard, minus the things a shipped app has no use for. local-config.js is

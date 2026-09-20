@@ -33,6 +33,7 @@ No semantic divergence was found.
 | `src/db.mjs` | Opens the store, applies migrations incrementally, seeds the catalog once |
 | `src/postgrest.mjs` | Translates the PostgREST query subset into SQL |
 | `src/server.mjs` | HTTP on loopback; serves the API, the dashboard, and a generated `local-config.js` |
+| `src/origin.mjs` | Which browser origins and Host names the server answers; everything else is 403 |
 | `src/backup.mjs` | Dumps the store to one file, and restores one back |
 | `src/run-sql.mjs` | Applies a `.sql` file to the store (there is no `psql` here) |
 | `src/import-from-supabase.mjs` | One-off import from a hosted project |
@@ -40,12 +41,12 @@ No semantic divergence was found.
 
 Reopening an existing store applies only migrations it has not seen —
 `tokenburn_schema_version` tracks them — so startup is cheap and idempotent.
-There are 57 of them, plus `seed.sql`, which is tracked by the same table under
+There are 58 of them, plus `seed.sql`, which is tracked by the same table under
 its own sentinel rather than by "is `tool_catalog` empty" — later migrations add
 catalog rows, so emptiness stopped being a reliable signal.
 
 The suites here apply the **real** migrations against a throwaway PGlite store,
-which is why they are the slowest in the repo (~30s for 144 tests) and the only
+which is why they are the slowest in the repo (~35s for 152 tests) and the only
 place a SQL change can be tested. Run them **from the repo root** — the paths inside are
 repo-relative:
 

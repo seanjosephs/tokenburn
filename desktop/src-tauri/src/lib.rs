@@ -332,6 +332,30 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Show one of Tokenburn's own folders in Finder. The page names a folder, never
+/// a path: "extension" is the copy Chrome loads, "support" is where the helper's
+/// config lives. Both sit in Application Support, which Finder hides by default,
+/// and that is the whole reason this exists.
+#[tauri::command]
+fn reveal_folder(which: String) -> Result<(), String> {
+    let home = std::env::var("HOME").map_err(|_| "no home directory".to_string())?;
+    let support = std::path::PathBuf::from(home).join("Library/Application Support/Tokenburn");
+    let target = match which.as_str() {
+        "extension" => support.join("extension"),
+        "support" => support,
+        _ => return Err("unknown folder".into()),
+    };
+    if !target.is_dir() {
+        return Err("that folder does not exist yet".into());
+    }
+    std::process::Command::new("open")
+        .arg("-R")
+        .arg(&target)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Size the popover to its content height (the webview measures scrollHeight
 /// and calls this after each render). Width fixed; height clamped so it opens
 /// only as far as there is content and never taller than the screen allows.
@@ -482,6 +506,7 @@ pub fn run() {
             set_main_window_size,
             run_helper,
             open_url,
+            reveal_folder,
             exit_kiosk,
             restart_app,
             local_store_ready,

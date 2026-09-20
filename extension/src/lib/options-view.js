@@ -8,6 +8,7 @@ export const READERS = [
   { slug: 'gemini-app',  name: 'Gemini',      page: 'gemini.google.com/usage', url: 'https://gemini.google.com/usage', hourly: true },
   { slug: 'google-flow', name: 'Google Flow', page: 'one.google.com/ai/activity', url: 'https://one.google.com/ai/activity', hourly: true },
   { slug: 'heygen',      name: 'HeyGen',      page: 'app.heygen.com', url: 'https://app.heygen.com', hourly: false },
+  { slug: 'agent-opus',  name: 'Agent Opus',  page: 'clip.opus.pro/dashboard', url: 'https://clip.opus.pro/dashboard', hourly: false },
 ];
 
 // One sentence for the state the connection is in, and what to do about it.

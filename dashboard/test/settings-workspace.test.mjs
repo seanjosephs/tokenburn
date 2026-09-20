@@ -1729,7 +1729,8 @@ test("the setup guide reports each step from real evidence, never assertion", ()
 test("the setup guide hands over a runnable command, not a path to work out", () => {
   const app = appSource();
   const guide = functionBody(app, "SetupGuide");
-  assert.match(guide, /const cmd = helperDir \? `cd \$\{helperDir\} && \.\/schedule\/install\.sh 300` : null;/);
+  assert.match(guide, /const cmd = helperDir \? `cd "\$\{helperDir\}" && \.\/schedule\/install\.sh 300` : null;/,
+    "quoted, so a folder with a space in its name still works");
   assert.match(guide, /navigator\.clipboard\.writeText\(text\)/);
   assert.match(guide, /copy\(cmd, "helper"\)/);
   // No command invented when the server could not find the helper.
@@ -1782,6 +1783,18 @@ test("stage-resources.sh stages the extension and the config example, which the 
   assert.match(srv, /extensionDir: userFiles\.extensionDir,/);
   assert.match(srv, /helperConfigPath: userFiles\.helperConfigPath,/);
   assert.match(appSource(), /health\?\.extensionDir/);
+});
+
+test("Show in Finder names a folder, never a path, and is granted to the store's origin", async () => {
+  const fs = await import("node:fs");
+  const rs = fs.readFileSync(new URL("../../desktop/src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const toml = fs.readFileSync(new URL("../../desktop/src-tauri/permissions/app-commands.toml", import.meta.url), "utf8");
+  assert.match(rs, /fn reveal_folder\(which: String\)/);
+  assert.match(rs, /_ => return Err\("unknown folder"\.into\(\)\)/);
+  assert.match(rs, /\n            reveal_folder,\n/, "registered in generate_handler");
+  // Without the grant an invoke from http://127.0.0.1:6601 fails silently.
+  assert.match(toml, /"reveal_folder",/);
+  assert.match(appSource(), /invoke\("reveal_folder", \{ which: "extension" \}\)/);
 });
 
 test("healthz reports helperDir only when schedule/install.sh is actually there", async () => {

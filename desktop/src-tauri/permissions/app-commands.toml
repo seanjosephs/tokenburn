@@ -11,7 +11,7 @@
 # itself, all with no error anywhere.
 [[permission]]
 identifier = "allow-app-commands"
-description = "Tokenburn's own IPC surface: tray icon and title, the two-frame strip push, popover geometry and pinning, main-window sizing, the helper kick, external links, kiosk exit, restart, the store-ready probe, and the renewal banner."
+description = "Tokenburn's own IPC surface: tray icon and title, the two-frame strip push, popover geometry and pinning, main-window sizing, the helper kick, external links, revealing its own two folders in Finder, kiosk exit, restart, the store-ready probe, and the renewal banner."
 commands.allow = [
   "set_tray_image",
   "set_tray_frames",
@@ -21,6 +21,7 @@ commands.allow = [
   "set_main_window_size",
   "run_helper",
   "open_url",
+  "reveal_folder",
   "exit_kiosk",
   "restart_app",
   "local_store_ready",

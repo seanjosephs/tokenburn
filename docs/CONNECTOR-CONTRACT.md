@@ -313,7 +313,10 @@ and the dashboard drew two dials for one thing.
 Against the **local store** there is no auth: the server binds to `127.0.0.1`
 only, `auth.uid()` is a constant, and `/auth/v1/*` returns an inert session
 purely so a client that still calls sign-in gets an answer instead of a
-connection error. Everything below is the **hosted Supabase** contract, and a
+connection error. No auth does not mean any caller: the store checks `Origin`
+and `Host` on every request (`local/src/origin.mjs`). A connector that is a
+program on this machine sends no `Origin` and passes. One that runs in a browser
+must be a Chrome extension; a page on any other origin gets 403. Everything below is the **hosted Supabase** contract, and a
 connector that follows it works unchanged on both.
 
 - **Writes go through PostgREST with the user's own JWT.** Headless sign-in
@@ -383,7 +386,7 @@ cd helper
 node src/index.mjs --instantiate chatgpt --plan Plus
 ```
 
-(`codex` was a catalog slug once; migration 18 merged it into `chatgpt` as the
+(`codex` was a catalog slug once; migration 16 merged it into `chatgpt` as the
 one OpenAI display name. It survives only as an internal source key the helper's
 rollout-log reader still emits, aliased back to the ChatGPT buckets in
 `bucketMap()`.)

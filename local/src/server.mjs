@@ -9,6 +9,7 @@ import { join, extname, normalize, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDb, LOCAL_USER, defaultDataDir } from './db.mjs'
 import { publishUserFiles } from './user-files.mjs'
+import { originAllowed, hostAllowed } from './origin.mjs'
 import { Schema, buildGet, buildInsert, buildPatch, buildDelete, buildRpc } from './postgrest.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -42,8 +43,10 @@ const { db, migrationsRun, dataDir } = await openDb()
 const userFiles = publishUserFiles(join(HERE, '..', '..'))
 const schema = await Schema.load(db)
 
+// Access-Control-Allow-Origin is set per request, in the handler, to the one
+// origin that asked and was allowed (origin.mjs). Never '*': with no auth, that
+// let any page in the browser read and rewrite the store.
 function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'authorization,apikey,content-type,prefer,x-client-info,range')
   res.setHeader('Access-Control-Expose-Headers', 'content-range')
@@ -98,6 +101,13 @@ async function serveStatic(req, res, urlPath) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`)
   const path = url.pathname
+
+  const origin = req.headers.origin
+  if (!hostAllowed(req.headers.host, PORT) || !originAllowed(origin, PORT)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' })
+    return res.end('Tokenburn only answers its own dashboard, its extension and programs on this machine.')
+  }
+  if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin') }
 
   if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end() }
 

@@ -18,7 +18,7 @@ insert into tool_catalog (slug, provider, name, description, default_method, def
   ('heygen',        'HeyGen',    'HeyGen',            'One running credit balance; scrape-only (no usable API)', 'browser_extension', 'scrape', 'https://docs.heygen.com'),
   ('runway',        'Runway',    'Runway',            'Dev credit wallet via API',                             'api_endpoint',      'easy',   'https://docs.dev.runwayml.com'),
   ('kling-fal',     'fal.ai',    'Kling (via fal.ai)','USD wallet powering Kling calls',                       'api_endpoint',      'easy',   'https://fal.ai/docs'),
-  ('agent-opus',    'Opus',      'Agent Opus',        'Daily + annual credits; scrape-only',                   'browser_extension', 'scrape', 'https://opus.pro/agent'),
+  ('agent-opus',    'Opus',      'Agent Opus',        'One running credit balance ("Recurring credits"); scrape-only', 'browser_extension', 'scrape', 'https://opus.pro/agent'),
   ('deepseek',      'DeepSeek',  'DeepSeek API',      'Prepaid balance endpoint',                              'api_endpoint',      'easy',   'https://api-docs.deepseek.com'),
   ('grok',          'xAI',       'Grok / xAI API',    'Prepaid balance via management API',                    'api_endpoint',      'easy',   'https://docs.x.ai'),
   ('perplexity-api','Perplexity','Perplexity API',    'Rate-limit headers; balance is dashboard-only',         'api_header',        'medium', 'https://docs.perplexity.ai'),
@@ -55,9 +55,8 @@ union all select id, 'credits', 'prepaid_balance', 'none', 'conserve', 'snapshot
 union all select id, 'API wallet', 'prepaid_balance', 'none', 'conserve', 'snapshot', 'credits', null, null, null, 'api_endpoint', 'easy', 'GET /v1/organization', 'dev wallet != consumer Pro pool' from tool_catalog where slug='runway'
 -- Kling via fal.ai: USD wallet
 union all select id, 'fal.ai balance', 'prepaid_balance', 'none', 'conserve', 'snapshot', 'usd', null, 5, null, 'api_endpoint', 'easy', 'GET /v1/account/billing?expand=credits', 'admin key' from tool_catalog where slug='kling-fal'
--- Agent Opus: daily + annual
-union all select id, 'daily credits', 'renewing_allotment', 'fixed', 'maximize', 'snapshot', 'credits', 200, null, interval '1 day', 'browser_extension', 'scrape', 'opus credits tab', null from tool_catalog where slug='agent-opus'
-union all select id, 'annual credits', 'renewing_allotment', 'fixed', 'maximize', 'snapshot', 'credits', 3600, null, interval '1 year', 'browser_extension', 'scrape', 'opus credits tab', null from tool_catalog where slug='agent-opus'
+-- Agent Opus: one running balance, the figure Opus labels "Recurring credits"
+union all select id, 'recurring credits', 'prepaid_balance', 'none', 'conserve', 'snapshot', 'credits', null, null, null, 'browser_extension', 'scrape', 'clip.opus.pro dashboard (DOM text: "Recurring credits N")', 'One running balance; the grant and renewal date depend on the plan, set them in Settings' from tool_catalog where slug='agent-opus'
 -- DeepSeek: prepaid
 union all select id, 'prepaid balance', 'prepaid_balance', 'none', 'conserve', 'snapshot', 'usd', null, 5, null, 'api_endpoint', 'easy', 'GET /user/balance', null from tool_catalog where slug='deepseek'
 -- Grok/xAI: prepaid
@@ -81,6 +80,14 @@ update catalog_bucket_templates t set purchasable = true
 -- TT-090 (migration 57): Claude Code's templates are declared browser_extension
 -- but the helper feeds them every five minutes, so they state their own cadence.
 -- Fresh-store companion to migration 57, for the same reason as the one above.
-update catalog_bucket_templates t set cadence_seconds = 300
-  from tool_catalog c
- where t.catalog_id = c.id and c.slug = 'claude-code';
+-- Guarded on the column: a test that seeds a store stopped at an older migration
+-- has no cadence_seconds yet, and the seed must still apply there.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_name = 'catalog_bucket_templates' and column_name = 'cadence_seconds') then
+    update catalog_bucket_templates t set cadence_seconds = 300
+      from tool_catalog c
+     where t.catalog_id = c.id and c.slug = 'claude-code';
+  end if;
+end $$;

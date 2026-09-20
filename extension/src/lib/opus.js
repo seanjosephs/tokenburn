@@ -1,7 +1,9 @@
 import { asText, excerptAround } from './text.js';
 
 const TOOL = 'agent-opus';
-const BUCKET_LABEL = 'monthly credits';
+// Opus labels the figure "Recurring credits"; the catalog pool carries the same
+// name (migration 58). Byte-exact, per docs/CONNECTOR-CONTRACT.md §2.
+const BUCKET_LABEL = 'recurring credits';
 
 function parseNumber(s) {
   const n = Number(String(s).replace(/,/g, ''));
