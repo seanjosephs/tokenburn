@@ -12,7 +12,8 @@ install rather than after. These are not bugs and most are not going away.
 - **Node must already be on the machine**, including for the app. The app ships
   its own store, schema, dashboard and helper, but not a Node runtime — that
   would add roughly 110 MB to a 43 MB app, and it is an open question who that
-  trade is right for.
+  trade is right for. If Node is missing the app says so on screen, with what it
+  looked for. Everything else it needs is in [REQUIREMENTS.md](REQUIREMENTS.md).
 - **The app is ad-hoc signed, not notarized.** macOS blocks the first
   launch of a downloaded copy until you press Open Anyway in System Settings →
   Privacy & Security. Nobody has paid Apple to vouch for it.

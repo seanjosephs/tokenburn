@@ -11,7 +11,7 @@ import { COLORS, brandOf, headroom, groupByTool, walletRunway, fmtDur, staleActi
          lastHeadroom, isGhostReading, settingsActivityRingModel, isCustomTool, isPoolGauge,
          mergeBucketRows, walletAwareCashEntries, walletSpendInWindow, renewalMarks,
          displayToolName, ultraPlacementByName, ultraPlacementOptions, ultraPlacementFromLayout,
-         offUltraOverBudget } from "./derive.js";
+         offUltraOverBudget, extensionNeedsSetup } from "./derive.js";
 import { logoFor } from "../vendor/logos/manifest.mjs";
 import { shouldKickHelper, HELPER_KICK_KEY } from "./compact-lib.mjs";
 import { monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
@@ -3191,7 +3191,18 @@ function UltraCreditRail({ credits, now, onRefresh, marks, onRenewal }) {
         const atRisk = daysLeft != null && daysLeft < 7 && (available != null ? available > 50 : true);
         const color = ring ? ring.color : (stale ? COLORS.stale : (atRisk ? COLORS.heat : COLORS.ready));
         const balance = formatBalance(bucket.remaining, bucket.unit);
-        const countdown = stale ? `stale · ${fmtAge(rollup.lastMeasuredAt, now)}`
+        // The bucket's own reading, never the rollup's. Staleness is TOOL-level
+        // on purpose — bucket_status documents it: "a fresh sibling vouches for
+        // the source; a never-fed bucket is stale on its own". That decides
+        // WHETHER to flag the row. It does not decide what age to print on it.
+        // rollup.lastMeasuredAt is the newest measured_at across every bucket the
+        // tool owns (derive.js:622), and this row is about exactly one of them,
+        // so a pool that has never been read was borrowing a sibling's timestamp
+        // and announcing "stale · just now" — a dial claiming a fresh age for a
+        // reading it does not have. Live on ChatGPT's usage-credits pool, whose
+        // weekly cap is fed every few minutes by the helper. fmtAge(null) is
+        // already "never", which is the true answer.
+        const countdown = stale ? `stale · ${fmtAge(bucket.measured_at, now)}`
           : bucket.reset_at && seconds != null ? `${bucket.rollover ? "resets" : "expires"} in ${fmtDur(seconds)}`
           : bucket.remaining == null ? "no reading"
           : pool && bucket.allotment != null ? `of ${formatBalance(bucket.allotment, bucket.unit)} · no expiry`
@@ -3478,16 +3489,6 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
   // a command that fails at `cd`.
   const cmd = helperDir ? `cd "${helperDir}" && ./schedule/install.sh 300` : null;
 
-  const extensionDir = health?.extensionDir;
-  // Only the installed app publishes the extension into Application Support, and
-  // only the app can ask Finder to show it. Anywhere else the path and its copy
-  // button are the whole offer.
-  const tauri = typeof window !== "undefined" ? window.__TAURI__ : null;
-  const invoke = (tauri && tauri.core && tauri.core.invoke) || (tauri && tauri.invoke);
-  const canReveal = typeof invoke === "function" && /\/Application Support\/Tokenburn\/extension$/.test(extensionDir || "");
-  const [revealError, setRevealError] = useState(null);
-  const reveal = () => Promise.resolve(invoke("reveal_folder", { which: "extension" }))
-    .then(() => setRevealError(null), (e) => setRevealError(String(e)));
   const copy = async (text, which) => {
     if (!text) return;
     try { await navigator.clipboard.writeText(text); setCopied(which); setTimeout(()=>setCopied(null), 1800); } catch {}
@@ -3538,16 +3539,46 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
         </div>
       </li>`)}
     </ol>
-    ${extensionDir ? html`<div class="setup-guide-extra">
-      <div class="setup-step-title">Paying for Gemini, Google Flow, HeyGen or Agent Opus?</div>
-      <div class="setup-step-body">Those are read by the Chrome extension, which is not part of the three steps above. In Chrome open chrome://extensions, turn on Developer mode, press Load unpacked, then press ⌘⇧G in the file dialog and paste this folder:</div>
+  </div>`;
+}
+
+// The Chrome extension is a separate feed from the three steps above, so it gets
+// its own card and its own condition (extensionNeedsSetup). It used to sit inside
+// SetupGuide, which stops rendering once those steps are done — so on a working
+// install the folder path, its copy button and Show in Finder were unreachable,
+// which is exactly when you go looking for them.
+function ExtensionCard({ health, onHide }) {
+  const [copied, setCopied] = useState(null);
+  const [revealError, setRevealError] = useState(null);
+  const extensionDir = health?.extensionDir;
+  // Only the installed app publishes the extension into Application Support, and
+  // only the app can ask Finder to show it. Anywhere else the path and its copy
+  // button are the whole offer.
+  const tauri = typeof window !== "undefined" ? window.__TAURI__ : null;
+  const invoke = (tauri && tauri.core && tauri.core.invoke) || (tauri && tauri.invoke);
+  const canReveal = typeof invoke === "function" && /\/Application Support\/Tokenburn\/extension$/.test(extensionDir || "");
+  const reveal = () => Promise.resolve(invoke("reveal_folder", { which: "extension" }))
+    .then(() => setRevealError(null), (e) => setRevealError(String(e)));
+  const copy = async (text) => {
+    if (!text) return;
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(()=>setCopied(null), 1800); } catch {}
+  };
+
+  return html`<div class="setup-guide">
+    <div class="setup-guide-head">
+      <div class="setup-guide-title">Paying for Gemini, Google Flow, HeyGen or Agent Opus?</div>
+      <button class="setup-guide-dismiss" title="Hide this. It comes back if you reload while the extension is still quiet." onClick=${onHide}>hide</button>
+    </div>
+    <div class="setup-guide-extra">
+      <div class="setup-step-body">Those are read by the Chrome extension, and nothing in this store has had a reading from it in the last day. In Chrome open chrome://extensions, turn on Developer mode, press Load unpacked, then press ⌘⇧G in the file dialog and paste this folder:</div>
       <div class="setup-step-cmd">
         <code>${extensionDir}</code>
-        <button class="setup-step-action" onClick=${()=>copy(extensionDir, "extension")}>${copied === "extension" ? "copied" : "copy"}</button>
+        <button class="setup-step-action" onClick=${()=>copy(extensionDir)}>${copied ? "copied" : "copy"}</button>
         ${canReveal ? html`<button class="setup-step-action" onClick=${reveal}>Show in Finder</button>` : null}
       </div>
+      <div class="setup-step-body">Already loaded it? Press the reload arrow on its card in chrome://extensions — an app update replaces the folder, and Chrome keeps running the copy it read last.</div>
       ${revealError ? html`<div class="setup-step-body">Finder could not open it (${revealError}). The path above still works.</div>` : null}
-    </div>` : null}
+    </div>
   </div>`;
 }
 
@@ -3558,6 +3589,7 @@ function App(){
   // every early return in this component — React counts them per render.
   const [health, setHealth] = useState(null);
   const [guideHidden, setGuideHidden] = useState(false);
+  const [extensionCardHidden, setExtensionCardHidden] = useState(false);
   useEffect(() => {
     let alive = true;
     const read = () => fetch("/healthz").then(r => r.ok ? r.json() : null)
@@ -3745,6 +3777,15 @@ function App(){
       const r = await c.from("credit_grants").select("*");
       creditGrants = r.error ? null : (r.data || []);
     } catch { creditGrants = null; }
+    // ingestion_sources: which feed each pool expects. The only thing that knows
+    // a bucket is the extension's to fill, so it is what decides whether the
+    // extension card has anything to say. null = not readable; [] = readable and
+    // empty. Neither is evidence the extension is wanted, so both stay silent.
+    let ingestionSources = null;
+    try {
+      const r = await c.from("ingestion_sources").select("bucket_id,method");
+      ingestionSources = r.error ? null : (r.data || []);
+    } catch { ingestionSources = null; }
     // ultra_placement (migration 54, TT-079): which tools Ultra shows, where, in
     // what order. null = the table isn't there; [] = no list saved. Both mean
     // Ultra keeps its automatic layout.
@@ -3755,7 +3796,7 @@ function App(){
     } catch { ultraPlacement = null; }
     // A retired bucket is not a live one — see mergeBucketRows in derive.js.
     const bsx = mergeBucketRows(bs, lb, tl);
-    setData({ buckets:bsx, tools:tl||[], settings:ts||[], outputs:os||[], summary:sm||[], burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionPeriods, subscriptionWindowCost, renewals, creditGrants, ultraPlacement });
+    setData({ buckets:bsx, tools:tl||[], settings:ts||[], outputs:os||[], summary:sm||[], burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionPeriods, subscriptionWindowCost, renewals, creditGrants, ultraPlacement, ingestionSources });
     setLoadErr("");
     // Self-healing: stale helper-fed dials -> kick the local helper NOW instead
     // of waiting for the LaunchAgent tick (in-app only; rate-limited; the limit
@@ -3856,6 +3897,14 @@ function App(){
   const readingCount = (data.buckets || []).filter(b => b.measured_at != null).length;
   const setupDone = (data.tools || []).length > 0 && !!health?.helperInstalled && readingCount > 0;
   const showGuide = !guideHidden && !setupDone;
+  // Independent of showGuide on purpose: the extension is a separate feed, and
+  // the three steps being done says nothing about whether it is installed.
+  const showExtensionCard = !extensionCardHidden && extensionNeedsSetup({
+    extensionDir: health?.extensionDir,
+    buckets: data.buckets,
+    ingestionSources: data.ingestionSources,
+    nowMs: now.getTime(),
+  });
   return html`<div ref=${wrapRef} class=${`tokenburn-shell ${tab==="ultra"?"is-ultra":"is-settings"}`}>
     <header class="tokenburn-header">
       <img src="./vendor/brand/tokenburn-wordmark.png" alt="Tokenburn" class="tokenburn-wordmark"/>
@@ -3869,6 +3918,8 @@ function App(){
         Data refresh failed: ${loadErr} — showing the last loaded snapshot. Check your connection / session.</div>`:null}
       ${showGuide ? html`<${SetupGuide} tools=${data.tools} readings=${readingCount} health=${health}
         onGoSettings=${()=>setTab("settings")} onDismiss=${()=>setGuideHidden(true)}/>` : null}
+      ${showExtensionCard ? html`<${ExtensionCard} health=${health}
+        onHide=${()=>setExtensionCardHidden(true)}/>` : null}
       ${tab==="ultra" ? html`<${UltraView}
         tools=${data.tools} settings=${data.settings} rollups=${rollups}
         burn=${data.burn} cycleWaste=${data.cycleWaste} activity=${data.activity}

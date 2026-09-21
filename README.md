@@ -37,6 +37,9 @@ planned, not built.
 
 ## Setup
 
+Everything Tokenburn needs, to run, per dial, and to build, is listed in
+[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+
 You need Node 22.5+ and, on macOS, nothing else. (That's the floor this is
 developed and tested against. `helper/package.json` declares `>=18`, and the
 store's only dependency — PGlite — declares no engine range at all, so lower may
@@ -993,8 +996,12 @@ The bundle also carries the browser extension and the helper's config example.
 Chrome cannot load an extension from inside an app, so on every start the store
 copies the extension to `~/Library/Application Support/Tokenburn/extension`
 (`local/src/user-files.mjs`), which keeps a loaded extension in step with the
-app. `/healthz` reports that folder as `extensionDir`, and the setup guide
-hands it over with a copy button.
+app. `/healthz` reports that folder as `extensionDir`, and the dashboard hands it
+over with a copy button — on its own card, not inside the three-step setup
+guide, which stops rendering once those steps are done. The card appears when
+some pool in the store expects a `browser_extension` feed and none of them has
+had a reading from it in the last day, and it goes away again as soon as one
+does.
 
 Both webviews load **from** the running store (`http://127.0.0.1:6601`) rather
 than from embedded assets. WKWebView treats the `tauri://localhost` origin as a
@@ -1168,6 +1175,8 @@ MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Sean Josephs.
 
 ## More
 
+- **[What it needs](docs/REQUIREMENTS.md)** — one page: to run, per dial, and to
+  build. Check it first.
 - **[Start to finish](docs/QUICKSTART.md)** — ten minutes, from removing an old
   copy to a filling dial. Read this one.
 - **[Install, step by step](docs/INSTALL.md)** — the long version: all four

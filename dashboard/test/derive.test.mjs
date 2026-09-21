@@ -1861,3 +1861,108 @@ test("ultraPlacementFromLayout: the starting list is what the automatic layout s
     rail: ["Agent Opus", "Claude API"],
   });
 });
+
+// ---- TT-090: the extension card decides for itself when to appear ---------
+//
+// It used to live inside SetupGuide, which stops rendering the moment the three
+// steps are done — so the folder path, its copy button and Show in Finder were
+// unreachable on exactly the installs whose owners go looking for them.
+
+const NOW = Date.parse("2026-09-21T09:40:00Z");
+const ago = (ms) => new Date(NOW - ms).toISOString();
+const EXT_DIR = "/Users/x/Library/Application Support/Tokenburn/extension";
+const SRC = [
+  { bucket_id: "gem", method: "browser_extension" },
+  { bucket_id: "cc", method: "local_file" },
+];
+
+test("the extension card stays quiet while the extension is feeding", () => {
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: SRC,
+    buckets: [{ bucket_id: "gem", via: "browser_extension", measured_at: ago(2 * 3600_000) }],
+    nowMs: NOW,
+  }), false);
+});
+
+test("the extension card appears once the extension has been quiet for a day", () => {
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: SRC,
+    buckets: [{ bucket_id: "gem", via: "browser_extension", measured_at: ago(25 * 3600_000) }],
+    nowMs: NOW,
+  }), true);
+});
+
+test("a pool the extension expects but has never filled shows the card", () => {
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: SRC,
+    buckets: [{ bucket_id: "gem", via: null, measured_at: null }],
+    nowMs: NOW,
+  }), true);
+});
+
+test("one working reader is enough — an unaddressable pool cannot hold the card open", () => {
+  // A hand-added tool has no catalog slug, so the extension can never address
+  // its pool however healthy the extension is. Requiring every extension-fed
+  // pool to be fresh would pin the card open forever on a working install.
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: [...SRC, { bucket_id: "opus", method: "browser_extension" }],
+    buckets: [
+      { bucket_id: "gem", via: "browser_extension", measured_at: ago(60_000) },
+      { bucket_id: "opus", via: "manual", measured_at: ago(7 * 86400_000) },
+    ],
+    nowMs: NOW,
+  }), false);
+});
+
+test("a store with no extension-fed pool is never nagged about the extension", () => {
+  // Only ChatGPT and Claude Code: both helper-fed. The extension is irrelevant
+  // here and must never ask to be installed.
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: [{ bucket_id: "cc", method: "local_file" }],
+    buckets: [{ bucket_id: "cc", via: "local_file", measured_at: ago(60_000) }],
+    nowMs: NOW,
+  }), false);
+});
+
+test("a checkout publishes no extension folder, so there is nothing to point at", () => {
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: null,
+    ingestionSources: SRC,
+    buckets: [{ bucket_id: "gem", via: null, measured_at: null }],
+    nowMs: NOW,
+  }), false);
+});
+
+test("an unreadable ingestion_sources is not evidence the extension is wanted", () => {
+  for (const sources of [null, undefined, []]) {
+    assert.equal(derive.extensionNeedsSetup({
+      extensionDir: EXT_DIR, ingestionSources: sources,
+      buckets: [{ bucket_id: "gem", via: null, measured_at: null }], nowMs: NOW,
+    }), false, `sources=${JSON.stringify(sources)}`);
+  }
+});
+
+test("a reading that is not the extension's does not count as the extension feeding", () => {
+  // Typing a balance into Settings fills the pool but proves nothing about the
+  // extension, which is what the card is asking about.
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: SRC,
+    buckets: [{ bucket_id: "gem", via: "manual", measured_at: ago(60_000) }],
+    nowMs: NOW,
+  }), true);
+});
+
+test("an unparseable measured_at never reads as fresh", () => {
+  assert.equal(derive.extensionNeedsSetup({
+    extensionDir: EXT_DIR,
+    ingestionSources: SRC,
+    buckets: [{ bucket_id: "gem", via: "browser_extension", measured_at: "not a date" }],
+    nowMs: NOW,
+  }), true);
+});

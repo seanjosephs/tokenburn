@@ -613,7 +613,7 @@ Refresh does two things on the spot: it runs the helper, and it opens that tool'
 
 ### The browser extension
 
-The extension is Chrome only, and it is not in the Chrome Web Store, so you load it yourself. The app keeps a copy at `~/Library/Application Support/Tokenburn/extension`. In Chrome: `chrome://extensions` → Developer mode → Load unpacked, then press ⌘⇧G in the file dialog, paste that path, and choose the folder. The "Set up Tokenburn" card shows the same path with a **copy** button. After you update the app, press the reload arrow on the extension's card in `chrome://extensions`.
+The extension is Chrome only, and it is not in the Chrome Web Store, so you load it yourself. The app keeps a copy at `~/Library/Application Support/Tokenburn/extension`. In Chrome: `chrome://extensions` → Developer mode → Load unpacked, then press ⌘⇧G in the file dialog, paste that path, and choose the folder. The dashboard shows the same path with a **copy** button, on a card of its own headed "Paying for Gemini, Google Flow, HeyGen or Agent Opus?" — it is not part of the three-step "Set up Tokenburn" card, and it does not disappear when those steps are done. It appears whenever a pool that expects the extension has gone a day without a reading from it, and hides itself once one lands. After you update the app, press the reload arrow on the extension's card in `chrome://extensions`: the update replaces the folder, and Chrome keeps running the copy it read last.
 
 Then open its **options** page and press **Connect to Tokenburn on this Mac**. Chrome asks permission to reach `http://127.0.0.1:6601`; that permission is how it reaches your store and nothing else. Tokenburn.app has to be open when you press it, because the app is what runs the store.
 

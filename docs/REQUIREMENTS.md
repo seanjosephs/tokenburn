@@ -1,0 +1,66 @@
+# What Tokenburn needs
+
+Everything, in one place. If something here is missing, the app tells you on
+screen rather than sitting blank; this page is so you can check first.
+
+## To run it
+
+| Need | Why | Check |
+|---|---|---|
+| **A Mac.** Built and tested on macOS 26, Apple silicon | The app is a `.app` and the helper's schedule is a LaunchAgent. The store and dashboard are plain Node and a browser, but nothing else is tested | |
+| **Node 22.5 or newer** | The database (Postgres compiled to WebAssembly) runs on it. The app does not carry its own Node | `node --version` |
+| **Port 6601 free** on this machine | The store, the API and the dashboard are served there, on loopback only | `lsof -i tcp:6601` prints nothing |
+| About 45 MB for the app, plus your data | | |
+
+No account, no API key, no password, no Docker, no hosted service.
+
+Install Node with `brew install node`, or from nodejs.org. If Node is somewhere
+unusual, set `TOKENBURN_NODE` to its full path.
+
+**If Node is missing or too old**, the app opens a screen that says so, with
+what it found and where it looked. If Node is fine and the database still does
+not start, the same screen points you at its log:
+
+```bash
+tail -40 ~/Library/Logs/Tokenburn-store.log
+```
+
+## For each dial you want filled automatically
+
+Every dial works without any of these: you type the number in Settings. These
+are what let a dial fill itself.
+
+| Dial | Needs |
+|---|---|
+| Claude Code (5-hour, weekly, weekly · Fable) | The `claude` command-line tool installed and signed in on this Mac, and the helper scheduled |
+| ChatGPT weekly cap | Codex used on this Mac (it reads Codex's own session logs), and the helper scheduled |
+| Gemini, Google Flow | Chrome 116 or newer, the Tokenburn extension loaded, and you signed in to Google in that Chrome profile |
+| HeyGen, Agent Opus | The same extension, and their page open in Chrome when you want a reading |
+| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | An API key for that provider in the helper's `local-config.json` |
+| Everything else in the picker, and anything you add by hand | Nothing. These are typed in |
+
+The extension is Chrome only and is loaded unpacked; it is not in the Chrome
+Web Store.
+
+## To build the app yourself
+
+There is no download yet, so today this is how you get the app.
+
+| Need | Get it |
+|---|---|
+| Xcode command-line tools | `xcode-select --install` |
+| Rust | `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
+| Tauri CLI, version 2 | `cargo install tauri-cli --locked` |
+| The store's dependencies | `cd local && npm install`, before the first build |
+
+Then `cd desktop && cargo tauri build`. The first build takes several minutes.
+
+A copy you build yourself opens normally. A copy someone sent you is blocked by
+macOS on first launch because it is not notarized: open it once, then allow it
+under System Settings → Privacy & Security → Open Anyway.
+
+## To run it without the app
+
+Only Node. `cd local && npm install && node src/server.mjs`, then open
+`http://127.0.0.1:6601/`. You lose the menu-bar strip and notifications, and
+nothing else.

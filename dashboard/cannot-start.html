@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tokenburn cannot start</title>
+<!-- Shown by the app when its own store never came up (desktop/src-tauri/src/lib.rs).
+     It is served from the app's embedded files, not from the store, because the
+     store not running is the whole reason it is on screen. No scripts from the
+     dashboard are loaded, and nothing here needs the network. -->
+<style>
+  :root{--bg:#09090b;--line:#27272a;--text:#e4e4e7;--dim:#a1a1aa;--faint:#71717a;--orange:#FC8000;--purple:#C084FC}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.6}
+  main{max-width:600px;margin:72px auto;padding:0 24px}
+  .wordmark{display:block;width:168px;height:auto;margin-bottom:40px}
+  h1{font-size:22px;font-weight:600;margin:0 0 10px}
+  p{margin:0 0 14px;color:var(--dim)} p.lead{color:var(--text)}
+  code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:13px;color:var(--text);background:#101013;border:1px solid var(--line);border-radius:5px;padding:2px 7px}
+  ol{margin:0 0 20px;padding-left:20px;color:var(--dim)} li{margin-bottom:8px}
+  .found{border-top:1px solid var(--line);margin-top:28px;padding-top:16px;font-size:13px;color:var(--faint)}
+  .found b{color:var(--dim);font-weight:500}
+  button{background:var(--orange);border:0;border-radius:6px;color:#09090b;font:inherit;font-weight:600;padding:9px 18px;cursor:pointer}
+  button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <img src="./vendor/brand/tokenburn-wordmark.png" alt="Tokenburn" class="wordmark">
+  <h1 id="title">Tokenburn needs Node to run</h1>
+  <p id="lead" class="lead">Tokenburn keeps your data in a small database on this Mac, and that database runs on Node. No Node was found, so there is nothing to show yet.</p>
+  <ol id="steps">
+    <li>Install Node 22.5 or newer. With Homebrew: <code>brew install node</code>. Or download it from nodejs.org.</li>
+    <li>Check it: <code>node --version</code> in Terminal should print v22.5 or higher.</li>
+    <li>Press Try again.</li>
+  </ol>
+  <button id="retry" type="button">Try again</button>
+  <div class="found" id="found"></div>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  const reason = q.get("reason") || "no-node";
+  const node = q.get("node") || "", path = q.get("path") || "", log = q.get("log") || "";
+  const $ = (id) => document.getElementById(id);
+  if (reason === "no-start") {
+    $("title").textContent = "Tokenburn's database did not start";
+    $("lead").textContent = "Node was found, but the database it runs did not come up within 30 seconds.";
+    // Compared as numbers, part by part: v22.10 is newer than v22.5.
+    const m = node.match(/^v(\d+)\.(\d+)/);
+    const tooOld = !!m && (+m[1] < 22 || (+m[1] === 22 && +m[2] < 5));
+    $("steps").innerHTML = "";
+    const add = (html) => { const li = document.createElement("li"); li.innerHTML = html; $("steps").append(li); };
+    if (tooOld) add("The Node that was found is older than Tokenburn is tested with. Install 22.5 or newer: <code>brew install node</code>.");
+    add("If you started the store by hand in Terminal, stop it. Only one process can hold the database at a time.");
+    add("The reason is usually in the log. In Terminal: <code>tail -40 ~/Library/Logs/Tokenburn-store.log</code>");
+    add("Press Try again.");
+  }
+  const bits = [];
+  if (node) bits.push("<b>Node found:</b> " + node.replace(/[<>&]/g, ""));
+  if (path) bits.push("<b>at</b> " + path.replace(/[<>&]/g, ""));
+  if (reason === "no-node") bits.push("Looked in /opt/homebrew/bin, /usr/local/bin, /usr/bin, /opt/local/bin, the fnm, nvm, asdf and volta folders, and your login shell. If Node lives somewhere else, set TOKENBURN_NODE to its full path.");
+  if (log && reason !== "no-node") bits.push("<b>Log:</b> " + log.replace(/[<>&]/g, ""));
+  $("found").innerHTML = bits.join(" &nbsp;·&nbsp; ");
+  $("retry").addEventListener("click", () => {
+    const t = window.__TAURI__;
+    const inv = (t && t.core && t.core.invoke) || (t && t.invoke);
+    if (typeof inv === "function") Promise.resolve(inv("restart_app")).catch(() => location.reload());
+    else location.reload();
+  });
+</script>
+</body>
+</html>

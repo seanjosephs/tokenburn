@@ -252,6 +252,54 @@ fn node_binary() -> Option<std::ffi::OsString> {
     (!path.is_empty() && PathBuf::from(&path).exists()).then(|| path.into())
 }
 
+/// Why the store is not running, for the window to say so.
+struct StartProblem {
+    reason: &'static str,
+    node: String,
+    path: String,
+}
+static START_PROBLEM: std::sync::OnceLock<StartProblem> = std::sync::OnceLock::new();
+static NODE_FOUND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn store_log_path() -> Option<std::path::PathBuf> {
+    let home = std::env::var("HOME").ok()?;
+    let dir = std::path::PathBuf::from(home).join("Library/Logs");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("Tokenburn-store.log"))
+}
+
+/// Percent-encode a query value. Only what a path or a version string can hold.
+fn query_escape(v: &str) -> String {
+    v.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The embedded page that explains a store that is not running. It comes from
+/// the app's own files (frontendDist), because the store is what is missing.
+fn cannot_start_url(p: &StartProblem) -> String {
+    format!(
+        "tauri://localhost/cannot-start.html?reason={}&node={}&path={}&log={}",
+        p.reason,
+        query_escape(&p.node),
+        query_escape(&p.path),
+        query_escape("~/Library/Logs/Tokenburn-store.log"),
+    )
+}
+
+fn show_cannot_start(handle: &AppHandle, p: &StartProblem) {
+    if let Some(win) = handle.get_webview_window("main") {
+        if let Ok(url) = cannot_start_url(p).parse() {
+            let _ = win.navigate(url);
+        }
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
 /// The local store's HTTP port. The app owns this process: Tokenburn is a
 /// standalone application, so launching it must be the only step.
 const LOCAL_PORT: u16 = 6601;
@@ -278,20 +326,28 @@ fn ensure_local_server(app: &AppHandle, state: &LocalServer) {
         return; // no store to run: an externally configured backend still works
     };
     let Some(node) = node_binary() else {
-        // Nothing to run it with. The window will fail to load rather than show
-        // a stale shell, which is the honest outcome — but it is also the whole
-        // reason node resolution above tries as hard as it does.
+        // Nothing to run it with. The window says so (cannot-start.html) rather
+        // than sitting blank: stderr from a double-clicked app goes nowhere.
         eprintln!("[store] no node runtime found; set TOKENBURN_NODE to its path");
+        let _ = START_PROBLEM.set(StartProblem { reason: "no-node", node: String::new(), path: String::new() });
         return;
     };
+    let _ = NODE_FOUND.set(node.to_string_lossy().into_owned());
     // --exit-with-parent: macOS reparents orphans to launchd instead of signalling
     // them, so a crash or force-quit would strand the store. The child watches for
     // us disappearing and exits on its own.
-    if let Ok(child) = std::process::Command::new(node)
-        .arg(path)
-        .arg("--exit-with-parent")
-        .spawn()
-    {
+    // The store's own output used to go nowhere. It is the only place a failed
+    // start explains itself, so it is kept, one run at a time.
+    let mut cmd = std::process::Command::new(node);
+    cmd.arg(path).arg("--exit-with-parent");
+    if let Some(log) = store_log_path() {
+        if let Ok(out) = std::fs::File::create(&log) {
+            if let Ok(err) = out.try_clone() {
+                cmd.stdout(out).stderr(err);
+            }
+        }
+    }
+    if let Ok(child) = cmd.spawn() {
         if let Ok(mut slot) = state.0.lock() {
             *slot = Some(child);
         }
@@ -528,6 +584,12 @@ pub fn run() {
             {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
+                    if let Some(problem) = START_PROBLEM.get() {
+                        // Known before the wait starts: there is no node to run it.
+                        std::thread::sleep(std::time::Duration::from_millis(600));
+                        show_cannot_start(&handle, problem);
+                        return;
+                    }
                     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
                     while std::time::Instant::now() < deadline {
                         if local_server_up() {
@@ -540,7 +602,15 @@ pub fn run() {
                         }
                         std::thread::sleep(std::time::Duration::from_millis(250));
                     }
-                    eprintln!("[store] never came up on {LOCAL_PORT}; the window will stay blank");
+                    eprintln!("[store] never came up on {LOCAL_PORT}");
+                    let path = NODE_FOUND.get().cloned().unwrap_or_default();
+                    let node = std::process::Command::new(&path)
+                        .arg("--version")
+                        .output()
+                        .ok()
+                        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                        .unwrap_or_default();
+                    show_cannot_start(&handle, &StartProblem { reason: "no-start", node, path });
                 });
             }
 
@@ -815,4 +885,27 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cannot_start_url_carries_the_reason_and_escapes_the_path() {
+        let url = cannot_start_url(&StartProblem {
+            reason: "no-start",
+            node: "v18.20.4".into(),
+            path: "/Users/some one/.nvm/versions/node/v18.20.4/bin/node".into(),
+        });
+        assert!(url.starts_with("tauri://localhost/cannot-start.html?reason=no-start&node=v18.20.4&path="));
+        assert!(url.contains("/Users/some%20one/.nvm"));
+        assert!(!url.contains(' '));
+        assert!(url.parse::<tauri::Url>().is_ok());
+    }
+
+    #[test]
+    fn query_escape_leaves_nothing_that_could_break_out_of_the_value() {
+        assert_eq!(query_escape("a&b=c#d\"e<f>"), "a%26b%3Dc%23d%22e%3Cf%3E");
+    }
 }

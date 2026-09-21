@@ -1991,3 +1991,40 @@ export function engagementByTool(activityRows, rollups, nowMs = null, { days = 3
   }
   return Object.fromEntries(Object.entries(byTool).map(([k, v]) => [k, { activeDays: v.activeDays.size }]));
 }
+
+// Does this store need to be told how to install the Chrome extension?
+//
+// The path, its copy button and Show in Finder used to live inside SetupGuide,
+// which stops rendering the moment the three steps are done — so on a finished
+// install they were unreachable, which is precisely when you go looking for
+// them. The extension is a separate feed from those three steps (its own copy
+// says so), so it gets its own condition:
+//
+//   * the app publishes an extension folder (a checkout has nothing to point at);
+//   * some bucket in this store is fed by a browser_extension source — otherwise
+//     the extension is irrelevant here and must never nag;
+//   * and NONE of those buckets has been fed by the extension recently.
+//
+// "Some fed recently", not "all": one working reader proves the extension is
+// installed, connected and permitted. A pool the extension cannot address —
+// a hand-added tool has no catalog slug, so nothing can address it — would
+// otherwise hold the card open forever on a healthy install.
+export const EXTENSION_QUIET_MS = 24 * 60 * 60 * 1000;
+
+export function extensionNeedsSetup({ extensionDir, buckets, ingestionSources, nowMs } = {}) {
+  if (!extensionDir) return false;
+  // null = the table was not readable; [] = readable and empty. Neither is
+  // evidence that the extension is wanted, so both stay silent.
+  if (!Array.isArray(ingestionSources) || !ingestionSources.length) return false;
+  const fedByExtension = new Set(
+    ingestionSources.filter((s) => s?.method === "browser_extension").map((s) => s?.bucket_id),
+  );
+  if (!fedByExtension.size) return false;
+  const fresh = (buckets || []).some((b) => {
+    if (!fedByExtension.has(b?.bucket_id)) return false;
+    if (b?.via !== "browser_extension" || !b?.measured_at) return false;
+    const at = new Date(b.measured_at).getTime();
+    return Number.isFinite(at) && nowMs - at < EXTENSION_QUIET_MS;
+  });
+  return !fresh;
+}

@@ -49,6 +49,7 @@ might still want:
 
 ```bash
 rm -f ~/Library/Logs/token-tool-helper.log
+rm -f ~/Library/Logs/Tokenburn-store.log    # the app's own store log, one run at a time
 ```
 
 ## 2. Quit and remove the app

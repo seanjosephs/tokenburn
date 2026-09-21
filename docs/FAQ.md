@@ -146,6 +146,14 @@ staleness rules, every registration path, and a definition-of-done checklist.
 you would rather not read it. Every dial is just rows in *your* table, so
 anything that can measure a quota can feed one.
 
+## The app opened and says it cannot start.
+
+It needs Node 22.5 or newer and did not find one, or found one and the database
+still did not come up. The screen says which, and what it looked for. The whole
+list of what Tokenburn needs is in [REQUIREMENTS.md](REQUIREMENTS.md). When Node
+is present and it still fails, the reason is in
+`~/Library/Logs/Tokenburn-store.log`.
+
 ## Will this work on Windows or Linux?
 
 The store, the dashboard and the helper are plain Node and a browser, so nothing

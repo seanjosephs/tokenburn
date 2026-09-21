@@ -1560,8 +1560,20 @@ test("a renewal mark's click lands in the subscription's drawer (TT-083)", () =>
 function functionBody(source, name) {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `${name} is defined`);
-  // Skip the destructured props: the body opens at the first "){" after the name.
-  let i = source.indexOf("){", start) + 1, depth = 0;
+  // Walk the parameter list by paren depth, then brace-match from the "{" that
+  // opens the body. The old version anchored on the first `){` after the name —
+  // which a destructured signature (`function F({ a, b }) {`) never contains, so
+  // it matched one deep inside the body and returned far more than the function.
+  // Every negative assertion against it was vacuously true; that is how the
+  // extension card's own tests were able to pass while it sat in SetupGuide.
+  let i = source.indexOf("(", start), parens = 0;
+  for (; i < source.length; i++) {
+    if (source[i] === "(") parens++;
+    else if (source[i] === ")" && --parens === 0) break;
+  }
+  i = source.indexOf("{", i);
+  assert.ok(i > start, `${name} has a body`);
+  let depth = 0;
   for (; i < source.length; i++) {
     if (source[i] === "{") depth++;
     else if (source[i] === "}" && --depth === 0) break;
@@ -1895,3 +1907,63 @@ test("documents that state the current preset total state the real one", async (
   }
 });
 
+
+// ---- TT-090: the extension card is not the setup guide's to hide ----------
+//
+// Found by installing the build on a finished store, not by reading the diff.
+// The folder path, its copy button and Show in Finder sat inside SetupGuide,
+// which renders only while `!setupDone`. On any install with a tool, the helper
+// scheduled and one reading — which is every working install — the card was
+// unreachable, and that is exactly when someone goes looking for the folder.
+
+test("the extension card is no longer inside the setup guide", () => {
+  const guide = functionBody(appSource(), "SetupGuide");
+  assert.ok(!/extensionDir/.test(guide),
+    "SetupGuide must not decide whether the extension folder is reachable");
+  assert.ok(!/reveal_folder/.test(guide),
+    "Show in Finder belongs to the extension card, not the three steps");
+});
+
+test("the extension card renders on its own condition, never gated on showGuide", () => {
+  const app = appSource();
+  // Its own visibility, from its own evidence.
+  assert.match(app, /const showExtensionCard = !extensionCardHidden && extensionNeedsSetup\(\{/);
+  assert.match(app, /extensionDir: health\?\.extensionDir,/);
+  assert.match(app, /ingestionSources: data\.ingestionSources,/);
+  // Rendered as a sibling of the guide, in its own ternary — if these ever share
+  // one condition again, the card goes back to being unreachable.
+  const guideSlot = app.indexOf("${showGuide ? html`<${SetupGuide}");
+  const cardSlot = app.indexOf("${showExtensionCard ? html`<${ExtensionCard}");
+  assert.ok(guideSlot > 0 && cardSlot > guideSlot, "both are mounted, the card after the guide");
+  assert.ok(!/showGuide[^\n]*ExtensionCard/.test(app), "the card is never inside the guide's ternary");
+});
+
+test("the loader reads ingestion_sources defensively and hands it to the card", () => {
+  const app = appSource();
+  assert.match(app, /c\.from\("ingestion_sources"\)\.select\("bucket_id,method"\)/);
+  // null = not readable, [] = readable and empty. Both must stay tellable apart,
+  // and neither may be read as "the extension is wanted here".
+  assert.match(app, /ingestionSources = r\.error \? null : \(r\.data \|\| \[\]\);/);
+  assert.match(app, /\} catch \{ ingestionSources = null; \}/);
+  assert.match(app, /ultraPlacement, ingestionSources \}\);/);
+});
+
+test("the extension card's hook sits above every early return in App (React #310)", () => {
+  const app = appSource();
+  const appStart = app.indexOf("function App(){");
+  const hook = app.indexOf("const [extensionCardHidden, setExtensionCardHidden] = useState(false);", appStart);
+  const firstEarlyReturn = app.indexOf('if (!data) return html`', appStart);
+  assert.ok(hook > appStart && hook < firstEarlyReturn,
+    "or React miscounts hooks on the render where the card appears");
+});
+
+test("the extension card says how to update a copy Chrome is already running", () => {
+  const card = functionBody(appSource(), "ExtensionCard");
+  // An app update replaces the published folder; Chrome keeps running what it
+  // read last, so the reload arrow is the whole point of coming back here.
+  assert.match(card, /reload arrow on its card in chrome:\/\/extensions/);
+  assert.match(card, /navigator\.clipboard\.writeText\(text\)/);
+  // Only the installed app can ask Finder, and only for its own published copy.
+  assert.match(card, /invoke\("reveal_folder", \{ which: "extension" \}\)/);
+  assert.match(card, /Application Support\\\/Tokenburn\\\/extension\$/);
+});

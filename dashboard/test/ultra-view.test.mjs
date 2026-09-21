@@ -745,3 +745,28 @@ test("the loader reads ultra_placement defensively and both views receive it", (
   assert.match(app, /<\$\{UltraPlacementSettings\} tools=\$\{tools\} rollups=\$\{rollups\} ultraPlacement=\$\{ultraPlacement\}/);
   assert.match(app, /sb\.rpc\("set_ultra_placement", \{ p_entries: entries \}\)/);
 });
+
+test("a rail row ages its own reading, never a sibling bucket's", () => {
+  const source = appSource();
+  const rail = source.slice(source.indexOf("function UltraCreditRail("), source.indexOf("function UltraAvailabilityBars("));
+  // rollup.lastMeasuredAt is the NEWEST measured_at across every bucket a tool
+  // owns (derive.js). A rail row is about ONE of them, so a pool that had never
+  // been read borrowed a fresh sibling's timestamp and rendered "stale · just
+  // now" — found live on ChatGPT's usage-credits dial, whose weekly cap had been
+  // read minutes earlier. fmtAge(null) is already "never".
+  assert.match(rail, /stale · \$\{fmtAge\(bucket\.measured_at, now\)\}/);
+  assert.doesNotMatch(rail, /fmtAge\(rollup\.lastMeasuredAt/);
+});
+
+test("the tool-level card header still ages the tool, because that is what it is about", () => {
+  // The fix above is about scope, not about fmtAge. A card that names one tool
+  // and summarises all its pools is correctly aged by the tool's newest reading.
+  const source = appSource();
+  assert.match(source, /stale · updated \$\{fmtAge\(g\.lastMeasuredAt, now\)\}/);
+});
+
+test("fmtAge answers a missing reading with never, not a number", () => {
+  const source = appSource();
+  const fn = source.slice(source.indexOf("function fmtAge(iso, now){"));
+  assert.match(fn.slice(0, 200), /if \(!iso\) return "never";/);
+});

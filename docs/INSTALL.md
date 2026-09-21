@@ -25,6 +25,9 @@ optional path that has any credentials at all.
 
 ## Before you start
 
+The full list of what Tokenburn needs, per dial and for building, is in
+[REQUIREMENTS.md](REQUIREMENTS.md). The two that stop you at the door:
+
 **macOS.** Pieces 2 and 4 are macOS-specific (a `.app` bundle and a
 LaunchAgent). Piece 1 and the dashboard are plain Node and a browser, so they
 are not, but nothing else is tested.
@@ -195,7 +198,7 @@ Then:
 3. **Load unpacked** → select the extension folder. From a clone that is
    `extension/`. With the installed app it is
    `~/Library/Application Support/Tokenburn/extension`: press ⌘⇧G in the file
-   dialog and paste that path. The setup guide in the app has it with a copy
+   dialog and paste that path. The app has it with a copy
    button
 4. Open the extension's **options page** and press **Connect to Tokenburn on
    this Mac**, with Tokenburn.app open

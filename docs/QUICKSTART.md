@@ -4,6 +4,10 @@ Ten minutes. Everything below was run on a real Mac, not asserted.
 
 If you have never installed Tokenburn, skip to **2**.
 
+**What you need:** a Mac, Node 22.5 or newer, and port 6601 free. Building the
+app also needs Rust and the Tauri CLI. The whole list, including what each dial
+needs to fill itself, is in [REQUIREMENTS.md](REQUIREMENTS.md).
+
 ---
 
 ## 1. Remove what you have
@@ -66,7 +70,8 @@ right-click the app → Open → Open does the same thing.)
 
 **You need Node 22.5+ on the machine.** The app carries its own database,
 schema, dashboard and helper, but not a Node runtime — that would add ~110 MB
-to a 43 MB app. Check with `node --version`; install with `brew install node`
+to a 43 MB app. Without it the app opens a screen telling you so, rather than
+a blank window. Check with `node --version`; install with `brew install node`
 or from [nodejs.org](https://nodejs.org).
 
 ---
@@ -155,7 +160,7 @@ Everything else is the helper or typed in by hand.
 3. **Load unpacked** → select the extension folder. From a clone that is
    `extension/`. With the installed app it is
    `~/Library/Application Support/Tokenburn/extension`: press ⌘⇧G in the file
-   dialog and paste that path. The setup guide in the app has it with a copy
+   dialog and paste that path. The app has it with a copy
    button
 4. Chrome shows the extension. Click **Details → Extension options**
 5. On that page, press **Connect to Tokenburn on this Mac**
