@@ -1,7 +1,7 @@
 a5092215cd4d3a74dc6dd36a7a3f86035de74b1210741296ada4c951f1844efc  ./.gitignore
 3c68d6cd5f2237dd5d5cc1e79cb5880adea77090bbc71422e081208c4eb17828  ./LICENSE
-bf999eba6ca9e87abc2eca8b18f5ac12d8641e25aada38e17f4c383eef141f53  ./README.md
-87133b99077256e17e0fb72ce443c25d3a94375ab24a5a550cf9019212c9cf78  ./SOURCE-REVISION
+92d0a0f9c65ac8594ed2dda42251ddc5b0a34fb422016ef657ddc145e154cae0  ./README.md
+eea36a20a83863df27a439187065c42c5e2c917fb3c04c52a26cf5f99ca86563  ./SOURCE-REVISION
 a2b92f338f4e3e647d66521aeaf7ff1adf59662615e64f2852a62918448afd1e  ./brand/tokenburn-app-icon-1024.png
 1840305b0bd40041af09b362e59b01cc3edfbfa6c059ec358d3028f73a992de3  ./brand/tokenburn-mark-flat-1024.png
 0cbbb9e7858372752669a91406929bbba584e70d26d37ad7f4c6cecd7ed343f4  ./brand/tokenburn-wordmark-readme.png
@@ -339,9 +339,12 @@ ada95c331e9a2f7072c1bd2872a49d960942edc9ba82a2c55e9bf5bfe0049422  ./prompts/capt
 fa7e5da734ead5bfc81f3ed5b7d6667588f509609860783cfabefcc1ec9523fa  ./prompts/new-api-poller.md
 9016b8ca86be88757ae362ab49dae9997d2e0ac4dde3eed5f7932f95090fe5da  ./prompts/new-connector.md
 bcfb9ae586f81f6137c92a8e65603ad7b2566d33dbfbeadaddea1a6b62a871a0  ./prompts/new-local-file-reader.md
-bcd9afba242049b94701ae10492582235ef98d540ac02c265309ff7673ca1dd2  ./release/EVIDENCE.md
+dcfc75bb96f43ab7ca26ac71cd9712adf756b1b937d9ce1025adeb146d2eb26d  ./release/EVIDENCE.md
 a1c21d0cb591dd4e738514b63d7ae53f1874d27378d7868f118506257b931382  ./release/EXCLUDE.txt
+f2f0cc49ed84a2feb11eeade7a593180db3a96d054b9a763f8f8bfbf4f6bb081  ./release/README.md
 e6f472848691a3fc50cb15d582236b294344aeea22b72c4313028422294f58dd  ./release/make-public-bundle.sh
+965bf89a00868e54c353359b2591f6aa044208ef6acb99d9c1fa7f8192292ca8  ./release/publish-payload.sh
+6e5d1ee09e0867d2bf81e26d0c6c050c916af129309f6cb494b7e991e74c0a1d  ./release/test/publish-payload.test.mjs
 927b24a656ac8376ed23af76ce7e3aa27fedb45056f3b64bf51247b9e636eb80  ./release/vm-test/README.md
 0e9b328e5ab73cb3c26598e92fb7659b79974765ad94f8c57a65846ad98f21f5  ./release/vm-test/clean-install.sh
 9c8d7a463250c45ab05814d37a745c4d5ad7d9feee781d09057492007d672002  ./release/vm-test/no-node.sh

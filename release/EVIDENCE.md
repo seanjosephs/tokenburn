@@ -19,12 +19,23 @@ at, so on a machine with Tokenburn open the rows that use them could not be
 reproduced at all. They now refuse only when the directory they are about to
 open is the one already held.
 
-**Revision:** `964d634` — the tree everything below was run against. The payload
-is cut from a later commit, because the run changed things that live in this
-repo: this document, and the harness it describes, which the run proved wrong
-about how it reaches the guest. Diff `SOURCE-REVISION` in the payload against
-`964d634` and the only changes are this file, `release/vm-test/`, and
-`.gitignore` — no product code. Previous passes: `14a731b`, `494a852`.
+**Revision:** `964d634` — the tree everything below was run against.
+
+The payload is cut from a later commit, and always will be: this document, the
+harness it describes and the release tooling all live in the repo, so recording
+a run necessarily commits after the run. Rather than list what changed — a list
+that has gone stale three times — here is the claim that matters, and how to
+check it:
+
+```sh
+git diff --name-only 964d634 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+  | grep -E '^(local|dashboard|extension|helper|desktop|supabase)/'
+```
+
+That prints nothing. **No product code differs between the verified tree and
+the payload** — only this document, `release/`, `README.md` and `.gitignore`.
+
+Previous passes: `14a731b`, `494a852`.
 **Date:** 2026-09-24 · **macOS** 25.6.0 (Darwin) · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 

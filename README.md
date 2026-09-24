@@ -1053,12 +1053,18 @@ node --test dashboard/test/*.test.mjs    # derive logic, Ultra, Settings, the se
 node --test local/test/*.test.mjs        # real PGlite, all 58 migrations + seed (~50s); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56
 node --test extension/test/*.test.mjs
 node --test helper/test/*.test.mjs
+node --test release/test/*.test.mjs      # the publish step, incl. the stale-file regression
 ```
 
 `local/test/` is the only suite that applies the real migrations: it boots a
 throwaway PGlite store, stubs `auth.uid()`, applies `supabase/migrations/*` in
 filename order and then `seed.sql`. Copy that `before()` block for any new SQL
 test — the `pglite` package resolves only from `local/`, so SQL tests live there.
+
+Cutting and publishing a release is its own procedure, written down in
+`release/README.md` — including why the publish step is a script rather than an
+`rsync`, which once shipped a payload whose `SOURCE-REVISION` named the previous
+release.
 
 None of that exercises a clean *machine*. Your Mac has Node, a helper
 LaunchAgent and a store with history, so it cannot show what someone else's
