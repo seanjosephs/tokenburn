@@ -11,7 +11,8 @@
 // Honors TOKENBURN_DATA_DIR and TOKENBURN_PORT, same as the server.
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { openDb } from './db.mjs'
+import { openDb, defaultDataDir } from './db.mjs'
+import { readLock, sameDataDir } from './store-lock.mjs'
 
 const PORT = Number(process.env.TOKENBURN_PORT || 6601)
 const file = process.argv[2]
@@ -26,13 +27,25 @@ if (!existsSync(path)) {
   process.exit(1)
 }
 
+// Refuse only when THIS directory is already open. Refusing on "something
+// answers on PORT" meant a machine with Tokenburn running could not apply a
+// file to any other store, including a scratch one.
+const target = defaultDataDir()
+const lock = readLock(target)
+if (lock) {
+  console.error(`the store at ${target} is open${lock.port ? ` (serving port ${lock.port})` : ''}.`)
+  console.error('Quit Tokenburn (or stop that server) and run this again.')
+  process.exit(1)
+}
 try {
   const res = await fetch(`http://127.0.0.1:${PORT}/healthz`, { signal: AbortSignal.timeout(1500) })
   if (res.ok) {
     const { dataDir } = await res.json()
-    console.error(`the store is running on port ${PORT} (${dataDir}).`)
-    console.error('Quit Tokenburn (or stop the server) and run this again.')
-    process.exit(1)
+    if (sameDataDir(dataDir, target)) {
+      console.error(`the store at ${dataDir} is running on port ${PORT}.`)
+      console.error('Quit Tokenburn (or stop the server) and run this again.')
+      process.exit(1)
+    }
   }
 } catch { /* nothing listening: the store is ours to open */ }
 

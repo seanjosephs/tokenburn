@@ -12,18 +12,20 @@ Sections re-run at the revision below carry its figures; sections carried over
 from an earlier pass say which one, and why they were not re-run. A figure with
 no such note was produced at the revision below.
 
-Re-run any of it yourself. That is the point of writing it down — with one
-caveat worth knowing before you try: `local/src/backup.mjs` and
-`local/src/run-sql.mjs` refuse while anything is serving port 6601, whatever
-store you point them at. On a machine where Tokenburn is open they exit 1 and
-name the live data directory, so the rows that use them cannot be reproduced
-without quitting the app first.
+Re-run any of it yourself. That is the point of writing it down, and as of this
+revision there is nothing stopping you: `backup.mjs` and `run-sql.mjs` used to
+refuse whenever anything answered on port 6601, whatever store you pointed them
+at, so on a machine with Tokenburn open the rows that use them could not be
+reproduced at all. They now refuse only when the directory they are about to
+open is the one already held.
 
-**Revision:** `14a731b` — the tree everything below was run against. The payload
-is cut from a later commit because this document is itself in the repo and had
-to be written down; check `SOURCE-REVISION` in the payload and diff it against
-`14a731b` to see that nothing but this file changed. Previous pass: `494a852`.
-**Date:** 2026-09-21 · **macOS** 25.6.0 (Darwin) · **Node** v24.17.0 · **npm** 11.13.0
+**Revision:** `964d634` — the tree everything below was run against. The payload
+is cut from a later commit, because the run changed things that live in this
+repo: this document, and the harness it describes, which the run proved wrong
+about how it reaches the guest. Diff `SOURCE-REVISION` in the payload against
+`964d634` and the only changes are this file, `release/vm-test/`, and
+`.gitignore` — no product code. Previous passes: `14a731b`, `494a852`.
+**Date:** 2026-09-24 · **macOS** 25.6.0 (Darwin) · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
@@ -44,48 +46,55 @@ to be written down; check `SOURCE-REVISION` in the payload and diff it against
 
 ## Onboarding, readings, staleness
 
-Carried over from the `494a852` pass; not re-run at `14a731b`. The schema these
-rows exercise moved twice since (migrations 57 and 58), though neither touched
-the RPCs below.
+Re-run at `964d634` against a fresh store.
 
 | Check | Result |
 |---|---|
-| `onboard_subscription` (catalog preset) | tool + subscription created |
-| `onboard_custom_subscription` (invented tool) | tool + subscription + bucket created |
+| `onboard_subscription` (catalog preset) | tools 0 → 1, subscriptions 0 → 1 |
+| `onboard_custom_subscription` (invented tool) | tools 1 → 2, subscriptions 1 → 2, buckets 2 → 3 |
 | dated non-rolling custom shape | `renewing_allotment`/`fixed`, **no opening reading** — as documented |
-| manual reading typed in | 320/500 → 36% used, `alert_level: ok` |
+| manual reading typed in | 320/500 → **36.00% used**, `remaining 320` |
+| …and its `alert_level` | `warning` here, `ok` in the earlier pass. **Neither is wrong**: the bucket's intent is `maximize`, which warns on elapsed time rather than on usage. This run landed with the window 77.6% gone and only 36% used, against a `warn_percent` of 75. The row below records a field that depends on the day you run it. |
 | a custom tool in `bucket_slugs` | **absent** — confirms a custom dial is unaddressable, not merely unfed |
 | fresh `measured` reading, window open | 63% used, not stale, 259,199s left |
 | non-manual reading, pipeline last checked 10 days ago | `is_stale: true`, last number still shown |
-| manual reading backdated 7 weeks | `is_stale: false` — **manual never rots**, as documented |
+| manual reading backdated 7 weeks | `is_stale: false` — **manual never rots**, as documented; re-confirmed at `964d634` with a reading dated 2026-08-06 |
 
 ## Backup and restore
 
-The refusal was re-run from this revision's payload. The rest of this table is
-carried over from the `494a852` pass and is marked so: the guard keys on port
-6601 whatever store it is pointed at, so the full round trip cannot be run on a
-machine where Tokenburn is open, and it was not re-run here.
+Re-run at this revision against two real stores, after the guard was corrected
+to key on the directory rather than on port 6601.
 
 | Check | Result |
 |---|---|
-| dump while the store is running | **refused**, exit 1, names the live data dir — *re-run at `14a731b`* |
-| dump with the store stopped | 5.3 MB tarball — *`494a852`* |
+| dump the store that is open | **refused**, exit 1, names that directory and its port |
+| dump a *different* store while one is open | **succeeded**, 5.3 MB tarball — this is what the old guard made impossible |
+| `run-sql` against a different store while one is open | **applied** |
+| `run-sql` against the open store | **refused**, exit 1 |
+| a store killed with `SIGKILL` (lock left behind) | next dump **succeeded** — a stale lock is not a held store |
 | restore over an occupied store without `--force` | **refused**, exit 1 — *`494a852`* |
-| store directory moved away (simulated total loss) | — |
 | restore from the dump | 57 schema entries (56 migrations + seed sentinel) — *`494a852`, so 56* |
 | restart and re-read | **all 5 dials and 4 readings intact**, including the custom tool — *`494a852`* |
 
 ## Helper and its LaunchAgent
 
-Verified with `HOME` redirected to a scratch directory and `launchctl` replaced
-by a recording stub, so the real user's agent was never touched. The emitted
-plist was then loaded into launchd **for real** under a throwaway label with
-`/usr/bin/true` as its program, to prove the shape is loadable.
+Re-run at `964d634` on the throwaway VM, with no stubs at all: a clean machine
+with no agent of its own, real `launchctl`, and the **exact command the setup
+guide hands you**. The earlier pass had to redirect `HOME` and stub `launchctl`
+because it ran on a machine whose real agent was in service.
 
 | Check | Result |
 |---|---|
-All of it carried over from the `494a852` pass; not re-run at `14a731b`, because
-it manipulates a LaunchAgent on a machine whose real one is in service.
+| before | no plist; `/healthz` reports `helperInstalled: false` |
+| `cd "/Applications/Tokenburn.app/.../helper" && ./schedule/install.sh 300` | exit 0, "loaded com.tokentool.helper — runs every 300s and at login" |
+| `plutil -lint` | OK |
+| node path baked into the plist | `/opt/homebrew/opt/node@24/bin/node` — a **stable** path, not the ephemeral version-manager one |
+| `StartInterval` | 300, as asked |
+| `launchctl list` | `1147  0  com.tokentool.helper` |
+| `/healthz` after | `helperInstalled: true` — so the setup guide's step 2 ticks itself |
+| `./schedule/uninstall.sh` | unloaded and removed; plist gone, not in `launchctl list` |
+
+Carried over from the `494a852` pass, on a stubbed machine:
 
 | `install.sh 900` run unmodified | wrote the plist, called `launchctl unload` then `load` |
 | Node path chosen | a **stable** path, not the ephemeral version-manager one — the guard works |
@@ -134,11 +143,12 @@ Re-run after every change in this release: same counts, still 0 failures.
 
 ## The shipped example
 
-Carried over from the `494a852` pass. It could not be re-run at `14a731b`:
-`run-sql.mjs` refuses while port 6601 is served, and this machine had Tokenburn
-open.
+Re-run at `964d634`, **while Tokenburn was running on the same machine** — the
+operation the old port-scoped guard made impossible. 5 dials, ChatGPT weekly cap
+41% `underutilized`, Grok prepaid `warning`, Flow and the custom tool `ok`, 4
+subscriptions: identical to the numbers below.
 
-`supabase/examples/demo-stack.sql` was **found broken** during that pass — it
+`supabase/examples/demo-stack.sql` was **found broken** during the `494a852` pass — it
 referenced a catalog slug that migration 16 folded into another one, so it
 failed on the first statement against any current store. It was rewritten
 against the live schema and re-verified:
@@ -211,16 +221,53 @@ build, one store with two years of readings in it, on macOS 25.6.0.
 The live scrape and the Chrome load-unpacked are what the previous pass listed
 as unverified. They are verified now.
 
+## On a machine that had never seen it
+
+A macOS 15.7.7 VM, cloned from `ghcr.io/cirruslabs/macos-sequoia-base`, driven
+from the host over the VM's own framebuffer with a shared directory for results.
+Nothing about this machine had ever run Tokenburn, which is the one thing a
+developer's Mac can never be.
+
+| Check | Result |
+|---|---|
+| install from the `.dmg` | mounted, copied to `/Applications`, ejected; **signature valid**; 58 migrations bundled |
+| first launch, no data | `applied 58 new migration(s)`; `/healthz` ok; app alive |
+| `helperInstalled` on a machine that never scheduled it | **`false`** — the true first-run value, which a developer's Mac cannot show |
+| the setup guide on a real first run | **0 of 3**, every step unticked, with a runnable helper command pointing inside the installed `.app` |
+| the extension card on a store with no tools | **absent** — nothing expects a `browser_extension` feed yet, so there is nothing to ask for |
+| **every Node on the machine removed, app relaunched** | the **`no-node`** screen, in the app's own window: "Tokenburn needs Node to run", the install steps, and the list of places it looked |
+| Node restored, **Try again** pressed | recovered straight to the dashboard |
+| menu bar strip | present |
+| the store's lock while running | names the **host** pid and port; the pid is alive |
+| `backup.mjs` against the held directory | **refused**, exit 1 |
+| `run-sql.mjs` against a different store while that one is held | **applied**, exit 0 |
+| **Quit** | lock cleared, 6601 down, store process gone |
+| backup of the released store, straight after quitting | **succeeded**, 5.3 MB |
+
+The `no-node` branch had never been seen, on any machine, since the screen was
+written. It needed a Mac with no Node, and this is one.
+
+Re-run on a **pristine** clone at this revision, which is the only way it means
+anything: a VM that has already been tested on is not a first run.
+
+That re-run found two faults the previous pass had missed, one in the product
+and one in the harness. Quitting the app left the store's lock behind, because
+the app sent SIGKILL and nothing could clear it. And the harness had never sent
+the shift modifier, so every command it typed arrived lowercased — invisible
+until now, because macOS paths are case-insensitive and the scripts ran anyway.
+Both are fixed and both are in the table above.
+
+The harness is in this payload at `release/vm-test/`, including why it drives
+the guest's framebuffer instead of SSH, and why raising a window means clicking
+it. Re-run it yourself; a fresh VM clones from the base image in under a
+second.
+
 ## What was not verified
 
 Stated so the tables above are not read as more than they are.
 
-- **The `no-node` branch of the cannot-start screen.** Only `no-start` was seen
-  in the app window. Both render the same page through the same code path, and
-  the `no-node` copy was read in a browser, but a Mac with no Node at all was
-  not available.
-- **The menu-bar strip, the popover and the notification path.** The app was
-  launched and its main window exercised; these were not.
+- **The popover and the notification path.** The menu bar strip is present and
+  the main window was exercised on both machines; these two were not.
 - **The HeyGen and Agent Opus readers.** Both read only while their page is
   open, and neither page was visited. Agent Opus additionally cannot be fed on
   a store where it was added by hand rather than from the catalog — such a tool

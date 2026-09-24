@@ -1060,6 +1060,13 @@ throwaway PGlite store, stubs `auth.uid()`, applies `supabase/migrations/*` in
 filename order and then `seed.sql`. Copy that `before()` block for any new SQL
 test — the `pglite` package resolves only from `local/`, so SQL tests live there.
 
+None of that exercises a clean *machine*. Your Mac has Node, a helper
+LaunchAgent and a store with history, so it cannot show what someone else's
+first run looks like, and it cannot show the "no Node" screen at all.
+`release/vm-test/` drives a throwaway macOS VM for that: install from the
+`.dmg`, first launch against an empty store, and the cannot-start screen with
+every Node on the machine moved aside. See `release/vm-test/README.md`.
+
 For an end-to-end run against a store that isn't yours, point the store at a
 scratch directory:
 

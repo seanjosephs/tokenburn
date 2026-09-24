@@ -360,6 +360,26 @@ fn ensure_local_server(app: &AppHandle, state: &LocalServer) {
 fn stop_local_server(state: &LocalServer) {
     if let Ok(mut slot) = state.0.lock() {
         if let Some(mut child) = slot.take() {
+            // Ask first. Child::kill() is SIGKILL, which runs no handler: the
+            // store never closed its listener gracefully and, since the store
+            // began recording which process holds its data directory, never
+            // cleared that record either. A stale record is safe — the reader
+            // checks whether the pid is alive — but it is a lie on disk, and a
+            // reused pid would make it a blocking one.
+            let pid = child.id();
+            let _ = std::process::Command::new("/bin/kill")
+                .arg("-TERM")
+                .arg(pid.to_string())
+                .status();
+            // Give it a moment to go on its own, then insist. try_wait() so a
+            // store that ignores SIGTERM cannot hang the app's own exit.
+            for _ in 0..20 {
+                match child.try_wait() {
+                    Ok(Some(_)) => return,
+                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                    Err(_) => break,
+                }
+            }
             let _ = child.kill();
             let _ = child.wait();
         }

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { openDb, LOCAL_USER, defaultDataDir } from './db.mjs'
 import { publishUserFiles } from './user-files.mjs'
 import { originAllowed, hostAllowed } from './origin.mjs'
+import { writeLock, clearLock } from './store-lock.mjs'
 import { Schema, buildGet, buildInsert, buildPatch, buildDelete, buildRpc } from './postgrest.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -39,6 +40,16 @@ let chain = Promise.resolve()
 const serial = fn => (chain = chain.then(fn, fn))
 
 const { db, migrationsRun, dataDir } = await openDb()
+// Say which host process holds this directory, and where to reach it. The tools
+// that must not open a store twice (backup.mjs, run-sql.mjs) read this instead
+// of assuming the only store on the machine is the one on 6601.
+writeLock(dataDir, PORT)
+// 'exit' only. The first draft also registered SIGINT/SIGTERM handlers here, and
+// because they were registered first they ran before the graceful shutdown lower
+// in this file — calling process.exit(0) immediately, so server.close() never
+// got its chance. Every path that ends this process normally reaches 'exit',
+// including those handlers, so this is enough and shadows nothing.
+process.on('exit', () => clearLock(dataDir))
 // Once per start, not per request: inside the app this copies the extension out.
 const userFiles = publishUserFiles(join(HERE, '..', '..'))
 const schema = await Schema.load(db)

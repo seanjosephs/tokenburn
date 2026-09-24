@@ -19,17 +19,27 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { readFileSync, writeFileSync, existsSync, readdirSync, renameSync, mkdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { defaultDataDir } from './db.mjs'
+import { readLock, sameDataDir } from './store-lock.mjs'
 
 const PORT = Number(process.env.TOKENBURN_PORT || 6601)
 
-// A running store owns the directory. Ask its own health endpoint rather than
-// guessing from a lock file — the answer also tells us which dir it has open.
-async function runningStore() {
+// A running store owns its directory — and only its own. This used to refuse
+// whenever anything answered on PORT, whatever directory that store held, so on
+// a machine with Tokenburn open no second store could be dumped or restored at
+// all. What matters is whether THIS directory is held.
+async function holderOf(dataDir) {
+  // The directory's own lock is authoritative and port-independent: a store on
+  // any port, started by anyone, records itself there.
+  const lock = readLock(dataDir)
+  if (lock) return { dataDir, port: lock.port, pid: lock.pid }
+  // Older stores, and any that died without clearing, leave nothing behind. Fall
+  // back to asking the configured port — but believe it only if it names THIS
+  // directory.
   try {
-    const res = await fetch(`http://127.0.0.1:${PORT}/healthz`, {
-      signal: AbortSignal.timeout(1500),
-    })
-    return res.ok ? await res.json() : null
+    const res = await fetch(`http://127.0.0.1:${PORT}/healthz`, { signal: AbortSignal.timeout(1500) })
+    if (!res.ok) return null
+    const live = await res.json()
+    return sameDataDir(live.dataDir, dataDir) ? { dataDir: live.dataDir, port: PORT, pid: null } : null
   } catch { return null }
 }
 
@@ -97,10 +107,11 @@ if (cmd !== 'dump' && cmd !== 'restore') {
   process.exit(2)
 }
 
-const live = await runningStore()
-if (live) {
-  console.error(`the store is running on port ${PORT} (${live.dataDir}).`)
-  console.error('Quit Tokenburn (or stop the server) and run this again.')
+const target = defaultDataDir()
+const held = await holderOf(target)
+if (held) {
+  console.error(`the store at ${target} is open${held.port ? ` (serving port ${held.port})` : ''}.`)
+  console.error('Quit Tokenburn (or stop that server) and run this again.')
   process.exit(1)
 }
 
