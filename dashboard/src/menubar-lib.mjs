@@ -45,6 +45,19 @@ function stripStateKey(bucket, hr) {
     || (hr != null ? headroomVerdict(hr) : "stale");
 }
 
+// The bucket behind rollup.effective: the lowest headroom, first on a tie —
+// the same rule derive.toolRollup uses to pick its bottleneck. Real rollups
+// carry every bucket; bare ones (tests, older callers) offer their named slots.
+function bottleneckBucket(rollup) {
+  const pool = rollup.buckets || [rollup.five, rollup.week, rollup.weekFable, rollup.monthly];
+  let best = null, bestHr = null;
+  for (const b of pool) {
+    const hr = b ? headroom(b) : null;
+    if (hr != null && (bestHr == null || hr < bestHr)) { best = b; bestHr = hr; }
+  }
+  return best;
+}
+
 // The %, state, color, and glyph the strip should paint for one fresh rollup,
 // honoring the per-tool window setting. Falls back to the tool's effective
 // (bottleneck) headroom when the chosen window is absent OR currently has no
@@ -62,9 +75,12 @@ export function stripMetric(rollup, settings) {
       return { pct: Math.round(hr), state: key, color: meta.color, glyph: meta.glyph, window: win };
     }
   }
-  // effective / no such window: the tool's own bottleneck headroom on the ladder
+  // effective / no such window: the tool's bottleneck, rated on the same ladder.
+  // When that bottleneck is a clocked window it gets its pace (ChatGPT's weekly
+  // cap has no 5-hour sibling since TT-062, so it lands here by default); only
+  // a no-clock pool falls back to the balance-only verdict.
   const pct = rollup.effective == null ? null : Math.round(rollup.effective);
-  const key = pct == null ? "stale" : headroomVerdict(pct);
+  const key = pct == null ? "stale" : stripStateKey(bottleneckBucket(rollup), pct);
   const meta = STATE_META[key] || STATE_META.stale;
   return { pct, state: key, color: meta.color, glyph: meta.glyph, window: "effective" };
 }

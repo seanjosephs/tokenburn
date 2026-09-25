@@ -101,10 +101,10 @@ yourself opens without the four steps above.
 
 ## 3. First launch
 
-A flame appears in your menu bar. Click it, then **Open dashboard**.
-
-The dashboard opens on a **Set up Tokenburn** panel with three steps and live
-checkmarks. It tracks itself — you do not have to remember where you are.
+The Tokenburn mark appears in your menu bar and the app's window opens on a
+**Set up Tokenburn** panel with three steps and live checkmarks. Later, to
+bring the window back, right-click the menu bar item and choose **Open
+dashboard**; a left click opens the popover. It tracks itself — you do not have to remember where you are.
 
 Nothing else in this document is a surprise: the panel walks you through it.
 

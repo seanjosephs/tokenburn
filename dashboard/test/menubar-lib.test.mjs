@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stripMetric, windowPrefFor, stripHidden, STRIP_WINDOWS } from '../src/menubar-lib.mjs';
+import { groupByTool, cardVerdict } from '../src/derive.js';
+import { rowModel } from '../src/compact-lib.mjs';
 
 // rollup shape from derive.toolRollup: five/week buckets carry used_percent.
 const R = (extra = {}) => ({
@@ -31,7 +33,16 @@ test('most-constrained shows the tool bottleneck on the ladder', () => {
   const m = stripMetric(R(), { stripWindow: { 'Codex': 'effective' } });
   assert.equal(m.window, 'effective');
   assert.equal(m.pct, 32);
-  assert.equal(m.state, 'healthy'); // no elapsed clock: honest balance-only fallback
+  assert.equal(m.state, 'healthy'); // the weekly bottleneck: 68% used vs 50% elapsed, inside the deadband
+});
+
+test('most-constrained rates the bottleneck window on its pace, not its balance', () => {
+  // 5-hour has room and is behind; the weekly binds and is burning too fast
+  const r = R({ effective: 10, week: { reset_kind: 'rolling', used_percent: 90, pct_window_elapsed: 50 } });
+  const m = stripMetric(r, { stripWindow: { 'Codex': 'effective' } });
+  assert.equal(m.pct, 10);
+  assert.equal(m.state, 'danger');
+  assert.equal(m.glyph, '⚠︎');
 });
 
 test('falls back to effective when the chosen window is absent', () => {
@@ -69,5 +80,31 @@ test('falls back to effective when the chosen window has no current data (idle 5
   const m = stripMetric(idle, {});
   assert.equal(m.window, 'effective');
   assert.equal(m.pct, 32);
-  assert.equal(m.state, 'healthy'); // balance-only fallback does not invent pace
+  assert.equal(m.state, 'healthy'); // the weekly it falls back to is paced: inside the deadband
+});
+
+// ChatGPT since TT-062: a weekly cap and a usd wallet, no 5-hour. The default
+// 5-hour preference falls back to the weekly bottleneck, and the strip must
+// rate it exactly as the popover row and the desktop card do. Seen 2026-09-25
+// on demo-stack.sql: 41% used at 92% elapsed drew "59% ✓" green on the strip,
+// "⚠ 59%" orange in the popover, and the flame on the dashboard.
+test('fallback to a clocked bottleneck agrees with the popover and desktop (ChatGPT, demo stack)', () => {
+  const rows = [
+    { tool_name: 'ChatGPT', label: 'weekly cap', unit: 'percent', reset_kind: 'rolling',
+      used_percent: '41.000', remaining: '59.0000', allotment: '100.0000',
+      pct_window_elapsed: '91.7', seconds_left: 50309, is_stale: false, is_active: true },
+    { tool_name: 'ChatGPT', label: 'usage credits', unit: 'usd', reset_kind: 'none',
+      used_percent: null, remaining: '6.2500', allotment: null,
+      pct_window_elapsed: null, seconds_left: null, is_stale: false, is_active: true },
+  ];
+  const r = groupByTool(rows).find((x) => x.tool === 'ChatGPT');
+  const m = stripMetric(r, {});
+  const row = rowModel(r, Date.now());
+  assert.equal(m.window, 'effective');
+  assert.equal(m.pct, 59);
+  assert.equal(m.state, 'wasting');
+  assert.equal(row.pct, m.pct);
+  assert.equal(row.glyph, m.glyph);
+  assert.equal(row.color, m.color);
+  assert.equal(cardVerdict(r).state, m.state);
 });

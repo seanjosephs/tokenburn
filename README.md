@@ -1,22 +1,183 @@
 ![Tokenburn](brand/tokenburn-wordmark-readme.png)
 
+**A Mac menu bar app that shows how much of each AI plan you have left, and how
+long until it resets.**
+
+![Tokenburn's dashboard on fictional data. Left, Claude Code's 5-hour, weekly and Fable windows in one dial, marked on pace. Right, ChatGPT's weekly cap under a flame: 59% left with 14 hours to go. Beside them, three balances: Google Flow credits, a Grok prepaid balance, and a custom tool.](docs/images/dashboard-ultra.png)
+
+**[Download for Mac (Apple silicon)](https://github.com/seanjosephs/tokenburn/releases/latest)**
+· [Install in three steps](#install) · [What was tested](release/EVIDENCE.md) ·
+MIT licensed · Free, no account
+
+*Every screenshot on this page is of made-up data: the demo stack in
+[`db/examples/demo-stack.sql`](db/examples/demo-stack.sql).*
+
+## The problem
+
+Most AI plans give you capacity on a clock. Claude has a 5-hour window and a
+weekly cap. ChatGPT has a weekly cap. Google Flow grants monthly credits that
+do not roll over, and HeyGen's roll over only once. Whatever is left when the
+clock runs out is gone, and none of these tools tells you beforehand that a
+window is about to close with plenty still in it. Finding out means opening
+each tool's usage page, one at a time.
+
+Tokenburn puts all of those clocks in one place. Each window gets a dial: how
+much is left, when it resets, and a pace marker showing where you would be if
+you spread your use evenly. The state it exists to catch is the one that is
+easy to miss: **plenty left, not much time.** That dial gets a flame, so you
+know to reach for the bigger model or the longer job while it still counts.
+
+## Who it is for
+
+- You pay for more than one AI subscription or credit pack, and some of them
+  reset.
+- You use a Mac with Apple silicon.
+- You would rather glance at the menu bar than open five usage pages.
+- You are fine pasting one command into Terminal during setup.
+
+It is a tool for one person: your accounts, on your Mac. There is no team mode
+and no sync between machines.
+
+## What it looks like
+
+<img src="docs/images/menu-bar-popover.png" width="400" alt="The menu bar and its popover on macOS 26, on fictional data. The strip shows ChatGPT at 59% with an orange warning and Claude Code at 42% with a check. The popover lists ChatGPT's weekly cap at 59% with 13 hours 58 minutes left, Claude Code's 5-hour window at 42%, Google Flow at 820 credits, a custom tool at 320 credits, and a Grok balance of $4.00.">
+
+**The menu bar** carries a mark for each tool you have a dial for, with the
+percentage left and the same pace glyph the dashboard uses: a check when you
+are on pace, an orange warning when a window has plenty left and little time.
+Click it for the popover: one row per tool, when each window resets, and a
+refresh button that runs the helper and re-reads the store now.
+
+**Click a dial for the detail.** Here ChatGPT's week is 92% gone and only 41%
+used, so 59% of it is still available for the next 14 hours:
+
+![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, 13 hours 56 minutes left.](docs/images/dashboard-chatgpt-focus.png)
+
+**One plan, several clocks.** Claude Code's 5-hour, weekly and Fable windows
+share one dial, and each gets its own line against its own pace:
+
+![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker.](docs/images/dashboard-claude-focus.png)
+
+## What fills itself
+
+26 plans ship as presets, and **Add anything** in Settings covers a tool that is
+not on the list in seven questions. Every dial can be typed in by hand. These
+fill themselves:
+
+| Dial | How Tokenburn reads it |
+|---|---|
+| Claude Code: 5-hour, weekly, weekly · Fable | The helper asks the `claude` command-line tool you already use, every 5 minutes. It sends no prompt and costs nothing. |
+| ChatGPT weekly cap | The helper reads Codex's own session logs on your Mac. |
+| Gemini, Google Flow, HeyGen, Agent Opus | The optional Chrome extension reads the usage page you would otherwise open yourself. |
+| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | The helper asks that provider's API, with a key you give it. |
+
+chatgpt.com itself is not read, so ChatGPT's wallet is typed in. The full
+picture, source by source, is in [What feeds each dial](#what-feeds-each-dial).
+
+## Why you can trust it with your accounts
+
+- **It has no server and no account.** No sign-up, no password, no key to
+  paste. Your data is a Postgres database in your own home folder, served only
+  to your own Mac on `127.0.0.1:6601`.
+- **It sends nothing to us, and there is no "us" to send it to.** The dashboard
+  loads nothing from the internet: every script, font and logo ships inside it.
+  The readers only talk to tools you already use: the `claude` CLI, those
+  tools' own usage pages in your Chrome, and, if you add a key, that provider's
+  own API.
+- **It only watches.** It never cancels, changes, renews or pays for anything.
+  Before a renewal it names the price and shows what the plan cost and how
+  much you used it; the decision stays yours.
+- **All of the source is here**, under the MIT license, and the app you
+  download is built from this repository by
+  [`release/build-dmg.sh`](release/build-dmg.sh).
+- **What was tested is written down.** [release/EVIDENCE.md](release/EVIDENCE.md)
+  records what was run before each release, on what, and what came back,
+  including a stranger's install on a fresh macOS 26 machine. It also lists
+  what was not tested.
+
+## Install
+
+1. **Download** `Tokenburn_<version>_aarch64.dmg` from the
+   [latest release](https://github.com/seanjosephs/tokenburn/releases/latest),
+   open it, and drag **Tokenburn** to Applications.
+2. **Allow the first launch.** The app is not notarized by Apple, so macOS
+   blocks the first launch of each download until you say otherwise. On
+   macOS 26 that takes four steps, once:
+   1. Double-click **Tokenburn**. When macOS says **"Tokenburn" Not Opened**,
+      press **Done** (not Move to Trash).
+   2. Open **System Settings → Privacy & Security**, scroll to **Security**, and
+      press **Open Anyway** beside "Tokenburn" was blocked.
+   3. macOS asks **Open "Tokenburn"?** Press **Open Anyway** again.
+   4. Enter your Mac's administrator name and password.
+3. **Follow the setup panel.** Tokenburn opens its window on a panel with
+   three live checkmarks that walks you through the rest: tell it what you pay
+   for, install the helper (one command, with a copy button), and watch a dial
+   fill.
+
+Updating later means downloading again, and macOS asks for the four steps
+again. The long version, with backup and restore, is
+[docs/QUICKSTART.md](docs/QUICKSTART.md).
+
+### What you need
+
+- **A Mac with Apple silicon.** Tested on macOS 26. An Intel Mac can build the
+  app from source; that has not been tested.
+- **Node 22.5 or newer.** The app carries its own database, dashboard and
+  helper but not Node. If Node is missing, the app opens a screen that says so.
+  Get it from [nodejs.org](https://nodejs.org/en/download) or with
+  `brew install node`, then press **Try again**.
+- **Port 6601 free** on your Mac.
+- **Chrome**, only if you want the extension's dials (Gemini, Flow, HeyGen,
+  Agent Opus).
+
+Everything, dial by dial, is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+
+## Questions
+
+**Does it spend my usage to read it?** No. The Claude reader asks the CLI for
+its usage figures without sending a message, and the CLI reports a cost of
+zero. The other readers read logs, pages or balances.
+
+**Why does macOS block it the first time?** macOS opens a downloaded app
+without asking only when Apple has notarized it, which takes a paid Apple
+developer account. This one is not notarized. The four steps above are Apple's
+own way to open it anyway, and a copy you build from source opens without
+them.
+
+**Why does it need Node?** The database is Postgres compiled to WebAssembly,
+and it runs on Node. Bundling Node would add about 110 MB, more than twice
+the size of the app itself.
+
+**My tool is not in the list.** Settings → **Add anything**: seven questions,
+and the answers are shown back to you before anything is saved. A tool you add
+yourself is typed in by hand; it cannot be read automatically.
+
+**Where is my data, and how do I back it up?** In
+`~/Library/Application Support/Tokenburn`. Quit Tokenburn and run the one-line
+backup in the [FAQ](docs/FAQ.md#how-do-i-back-it-up); it writes a single file you
+can keep anywhere.
+
+**Does it work on Windows or Linux?** Not as an app. The store, dashboard and
+helper are plain Node and a browser, but only macOS is tested.
+
+**How do I remove it?** [docs/UNINSTALL.md](docs/UNINSTALL.md). It is short, and
+nothing is left behind.
+
+More in [docs/FAQ.md](docs/FAQ.md), and everything it cannot do, up front, in
+[docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md).
+
+---
+
+## Reference
+
+Everything below is the full manual: how it works, what feeds each dial, the
+dashboard, privacy in detail, the desktop app, and what is next.
+
 (A few internal names still say `tokentool`: the dashboard's stored-settings
 keys, the extension's message names, and the helper's LaunchAgent label and log
 file. Renaming them would orphan settings and schedules on machines that already
 run Tokenburn, so they stay. The app's bundle identifier did change once, to
 `com.seanjosephs.tokenburn`; the desktop section below says why.)
-
-A live **AI burn-rate dashboard**. It puts a dial on every "use-it-or-lose-it"
-usage pool across your AI tools — the 5-hour and weekly reset windows on Claude
-and ChatGPT, monthly credit pools on Google Flow and HeyGen, prepaid balances on
-DeepSeek and others — so you can see at a glance how much you have left and how
-long until it resets. Twenty-six platforms ship as presets, and anything else you
-pay for you can add yourself in seven answers. The point: stop letting prepaid
-capacity expire unused, and reach for the best model you can afford before the
-clock resets.
-
-**No servers. Nothing centralized. No account.** It runs entirely on your own
-machine, against a Postgres that lives in your own home directory.
 
 > This README is the canonical, always-current guide to what Tokenburn is, how to
 > install and use it, and what's next. If it's out of date, that's a bug.
@@ -42,12 +203,9 @@ planned, not built.
 Everything Tokenburn needs, to run, per dial, and to build, is listed in
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
-**The app** (a menu-bar strip and a window, Macs with Apple silicon): download
-`Tokenburn_<version>_aarch64.dmg` from the
-[latest release](https://github.com/seanjosephs/tokenburn/releases/latest) and
-follow [docs/QUICKSTART.md](docs/QUICKSTART.md) from step 2. Its first launch
-takes four one-time steps, because it is not notarized. It still needs
-Node 22.5+ on the machine, and says so on screen if it is missing.
+**The app** (a menu-bar strip and a window, Macs with Apple silicon): see
+[Install](#install) above, or [docs/QUICKSTART.md](docs/QUICKSTART.md) for the
+long version.
 
 **Without the app**, or to work on it, run the store from a clone:
 
@@ -897,8 +1055,13 @@ A native shell under `desktop/` (Tauri v2, ~750 lines of Rust) wraps the same
 
 - **Window** — the full dashboard as a real app.
 - **Menu bar** — a live strip next to the clock: each tool's mark in bright
-  white (like every other menu-bar icon), % left, status dot, and ⚡ when a
-  use-it-or-lose-it push window is open. Stale tools keep a full-brightness
+  white (like every other menu-bar icon), % left, and a state glyph on the
+  same pace ladder the popover and the window use: ✓ on pace, ⚡ behind,
+  purple ⚠ over pace, orange ⚠ use it or lose it, ✕ empty. When the strip
+  falls back to a tool's most constrained reading (ChatGPT has had no 5-hour
+  window since TT-062, so it always does), that window keeps its pace, so the
+  strip and the popover never disagree about it; only a no-clock pool is
+  rated on balance alone. Stale tools keep a full-brightness
   mark; it's the last-known percentage that dims, next to a hollow ring.
   With nothing to show (no tools yet, only prepaid pools, or every tool
   hidden) it is the Tokenburn mark alone, so there is always something to

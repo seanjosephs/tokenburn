@@ -3,8 +3,10 @@
 -- up. It exists so you can see a populated dashboard before you have typed in
 -- anything real, and so a connector you are writing has something to aim at.
 --
--- It exercises four shapes end to end:
+-- It exercises five shapes end to end:
 --   * a renewing percent window (a weekly cap) — draws a ring
+--   * three concurrent windows on one tool (5-hour, weekly, weekly · Fable)
+--     — one dial, three rings
 --   * a prepaid dollar balance     — reads as a number on the credit rail
 --   * a renewing credit allotment  — the use-it-or-lose-it shape
 --   * a hand-fed custom tool with no catalog entry at all
@@ -22,7 +24,7 @@
 --
 -- TO UNDO: delete the four tools it creates. Everything else cascades.
 --   delete from tools where name in
---     ('ChatGPT', 'Google Flow', 'Grok / xAI API', 'Nimbus Render');
+--     ('ChatGPT', 'Claude Code', 'Google Flow', 'Grok / xAI API', 'Nimbus Render');
 -- =============================================================================
 
 begin;
@@ -30,6 +32,7 @@ begin;
 do $$
 declare
   chatgpt_tool uuid; chatgpt_week uuid; chatgpt_wallet uuid;
+  claude_tool  uuid;
   flow_tool    uuid; flow_bucket  uuid;
   grok_tool    uuid; grok_bucket  uuid;
   custom_tool  uuid; custom_bucket uuid;
@@ -38,12 +41,15 @@ begin
   insert into projects (name, vector) values ('Sample Video Project',  'video asset')  returning id into proj_a;
   insert into projects (name, vector) values ('Sample Design Project', 'design asset') returning id into proj_b;
 
-  -- --- three catalog presets, each with a fictional charge --------------------
+  -- --- four catalog presets, each with a fictional charge ---------------------
   -- onboard_subscription writes the tool, its buckets, and the charge in one
   -- transaction. This is what the Settings picker calls.
   select o.tool_id into chatgpt_tool from onboard_subscription(
     'chatgpt', 'ChatGPT Plus', 'monthly', 20.00, null, null,
     current_date - 12, 'provider_direct') o;
+  select o.tool_id into claude_tool from onboard_subscription(
+    'claude-code', 'Claude Max 5x', 'monthly', 100.00, null, null,
+    current_date - 20, 'provider_direct') o;
   select o.tool_id into flow_tool from onboard_subscription(
     'google-flow', 'Google AI Pro', 'monthly', 19.99, null, null,
     current_date - 5, 'provider_direct') o;
@@ -71,6 +77,21 @@ begin
   -- instrument exists to show you.
   insert into readings (bucket_id, used_percent, resets_at, via, confidence)
     values (chatgpt_week, 41.0, now() + interval '14 hours', 'local_file', 'measured');
+
+  -- Claude Code: three windows at three paces, the way the helper reports
+  -- them. 5-hour: 58% used with 2h10m of 5h left, on pace. Weekly: 64% used
+  -- with 2d9h left, on pace. The Fable weekly cap: 91% used with the same
+  -- 2d9h left, ahead of the clock, which for a window meant to be used up is
+  -- fine rather than a warning.
+  insert into readings (bucket_id, used_percent, resets_at, via, confidence)
+    select id, 58.0, now() + interval '2 hours 10 minutes', 'api_endpoint', 'measured'
+    from limit_buckets where tool_id = claude_tool and label = '5-hour window';
+  insert into readings (bucket_id, used_percent, resets_at, via, confidence)
+    select id, 64.0, now() + interval '2 days 9 hours', 'api_endpoint', 'measured'
+    from limit_buckets where tool_id = claude_tool and label = 'weekly cap';
+  insert into readings (bucket_id, used_percent, resets_at, via, confidence)
+    select id, 91.0, now() + interval '2 days 9 hours', 'api_endpoint', 'measured'
+    from limit_buckets where tool_id = claude_tool and label = 'weekly cap · Fable';
 
   -- Overflow wallet: pay-as-you-go money, drawn only past the plan cap. It
   -- renders nowhere as a balance by design; what counts is money actually spent.
