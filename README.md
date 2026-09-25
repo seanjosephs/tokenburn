@@ -1,9 +1,24 @@
-![Tokenburn](brand/tokenburn-wordmark-readme.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/tokenburn-wordmark-readme-dark.png">
+  <img src="brand/tokenburn-wordmark-readme.png" alt="Tokenburn" width="480">
+</picture>
 
-**A Mac menu bar app that shows how much of each AI plan you have left, and how
-long until it resets.**
+**A Mac menu bar app that tracks every AI plan you pay for: how much is left,
+when it resets, and what it is costing you.**
 
-![Tokenburn's dashboard on fictional data. Left, Claude Code's 5-hour, weekly and Fable windows in one dial, marked on pace. Right, ChatGPT's weekly cap under a flame: 59% left with 14 hours to go. Beside them, three balances: Google Flow credits, a Grok prepaid balance, and a custom tool.](docs/images/dashboard-ultra.png)
+<p><img src="docs/images/menu-bar-popover.png" width="32%" alt="The menu bar and its popover on macOS 26, on fictional data. The strip shows ChatGPT at 59% with an orange warning and Claude Code at 42% with a check. The popover lists ChatGPT's weekly cap, Claude Code's 5-hour window, Google Flow at 820 credits, a custom tool at 320 credits, and a Grok balance of $4.00."><img src="docs/images/dashboard-ultra.png" width="66%" alt="Tokenburn's dashboard on fictional data. Left, Claude Code's 5-hour, weekly and Fable windows in one dial, marked on pace, with a small orange mark for a renewal coming up. Right, ChatGPT's weekly cap under a flame: 59% left with 14 hours to go. Beside them, three balances: Google Flow credits, a Grok prepaid balance, and a custom tool."></p>
+
+The menu bar is what you see all day; click it for the popover, or open the
+dashboard for the whole picture. Tokenburn tracks three things:
+
+- **Windows.** One dial per tool, one ring per window (5-hour, weekly, and so
+  on): how much is left, when it resets, and a pace marker. A check means you
+  are on pace. A flame means plenty is left and not much time.
+- **Balances.** Prepaid credits and dollars as plain numbers on the rail beside
+  the dials, with when they expire.
+- **Money.** What each plan costs, how many of the last 30 days you used it,
+  and a review a week and a day before each renewal, with a macOS notification
+  when one comes due.
 
 **[Download for Mac (Apple silicon)](https://github.com/seanjosephs/tokenburn/releases/latest)**
 · [Install in three steps](#install) · [What was tested](release/EVIDENCE.md) ·
@@ -21,11 +36,16 @@ clock runs out is gone, and none of these tools tells you beforehand that a
 window is about to close with plenty still in it. Finding out means opening
 each tool's usage page, one at a time.
 
+The plans themselves renew on their own, month after month, and a billing page
+shows the price but not how much you actually used what you paid for.
+
 Tokenburn puts all of those clocks in one place. Each window gets a dial: how
 much is left, when it resets, and a pace marker showing where you would be if
 you spread your use evenly. The state it exists to catch is the one that is
 easy to miss: **plenty left, not much time.** That dial gets a flame, so you
 know to reach for the bigger model or the longer job while it still counts.
+Alongside the dials it keeps what each plan costs next to how much you used
+it, and asks you before each renewal whether to keep it.
 
 ## Who it is for
 
@@ -40,23 +60,29 @@ and no sync between machines.
 
 ## What it looks like
 
-<img src="docs/images/menu-bar-popover.png" width="400" alt="The menu bar and its popover on macOS 26, on fictional data. The strip shows ChatGPT at 59% with an orange warning and Claude Code at 42% with a check. The popover lists ChatGPT's weekly cap at 59% with 13 hours 58 minutes left, Claude Code's 5-hour window at 42%, Google Flow at 820 credits, a custom tool at 320 credits, and a Grok balance of $4.00.">
+**Plenty left, not much time.** Click a dial for the detail. Here ChatGPT's
+week is 92% gone and only 41% used, so 59% of it is still available for the
+next 14 hours:
 
-**The menu bar** carries a mark for each tool you have a dial for, with the
-percentage left and the same pace glyph the dashboard uses: a check when you
-are on pace, an orange warning when a window has plenty left and little time.
-Click it for the popover: one row per tool, when each window resets, and a
-refresh button that runs the helper and re-reads the store now.
-
-**Click a dial for the detail.** Here ChatGPT's week is 92% gone and only 41%
-used, so 59% of it is still available for the next 14 hours:
-
-![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, 13 hours 56 minutes left.](docs/images/dashboard-chatgpt-focus.png)
+![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, about 14 hours left. Below, its last 30 days: 3.4 hours over 6 days, True Cost $5.88 an hour.](docs/images/dashboard-chatgpt-focus.png)
 
 **One plan, several clocks.** Claude Code's 5-hour, weekly and Fable windows
 share one dial, and each gets its own line against its own pace:
 
-![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker.](docs/images/dashboard-claude-focus.png)
+![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker. Below, its last 30 days: 51.3 hours, True Cost $1.95 an hour, and a small orange mark for the renewal coming up.](docs/images/dashboard-claude-focus.png)
+
+**What each plan is worth to you.** Settings keeps one row per plan: the last
+30 days of use, how many of those days you used it, and, where Tokenburn can
+see hands-on hours, what the plan cost you per hour. Five days before Claude Code renews, its review
+lays out the numbers and asks Keep, Upgrade, Downgrade or Cancel. Tokenburn
+records your answer and never contacts the provider; you change the plan
+where you bought it.
+
+![Claude Code's row in Settings on fictional data: renews Sep 30, 30 days of hands-on bars totalling 51.3 hours, 22 of 30 days used, True Cost $1.94 an hour, and a renewal review with Keep, Upgrade, Downgrade and Cancel.](docs/images/settings-renewal.png)
+
+**Renewals reach you.** When a review comes due, macOS shows one notification:
+
+<img src="docs/images/renewal-notification.png" width="348" alt="A macOS notification from Tokenburn: Claude Max 5x renews Sep 30, $100.00. Decide in Tokenburn. Nothing is sent to Anthropic.">
 
 ## What fills itself
 
@@ -71,8 +97,11 @@ fill themselves:
 | Gemini, Google Flow, HeyGen, Agent Opus | The optional Chrome extension reads the usage page you would otherwise open yourself. |
 | DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | The helper asks that provider's API, with a key you give it. |
 
-chatgpt.com itself is not read, so ChatGPT's wallet is typed in. The full
-picture, source by source, is in [What feeds each dial](#what-feeds-each-dial).
+chatgpt.com itself is not read, so ChatGPT's wallet is typed in. The hours
+behind True Cost come from the same local session logs, for Claude Code and
+ChatGPT (through Codex); Gemini gets days used, from its usage readings, but
+no hours. The full picture, source by source, is in
+[What feeds each dial](#what-feeds-each-dial).
 
 ## Why you can trust it with your accounts
 
@@ -1036,8 +1065,10 @@ header glyph in the dashboard and popup (`dashboard/vendor/brand/`,
 mark `brand/tokenburn-mark-flat-1024.png` (cropped from the wordmark) on a
 dark rounded plate so the white arc survives a light Dock. The Chrome
 extension's icons are the same flat mark, unplated. `brand/` holds only those
-two sources plus this README's header image — the earlier coin render and its
-variants are gone, along with the unused wordmark crops.
+two sources plus this README's header image and its dark-theme copy (the same
+image with the lettering light, as the app's own dark header draws it) — the
+earlier coin render and its variants are gone, along with the unused wordmark
+crops.
 
 The extension is capture-only: it sees only what the pages you visit already
 show you, sends nothing anywhere except your own store, and `service_role`

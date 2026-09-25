@@ -11,7 +11,10 @@
 --   * a renewing credit allotment  — the use-it-or-lose-it shape
 --   * a hand-fed custom tool with no catalog entry at all
 -- plus the cost layer: each one carries a charge, so True Cost has something
--- to integrate.
+-- to integrate; 30 days of hands-on activity for Claude Code and ChatGPT, so
+-- the Settings rows show days used, hours and True Cost per hour instead of
+-- "collecting"; and a Claude Code renewal 5 days out, so its 7-day review is
+-- raised the first time the dashboard loads.
 --
 -- HOW TO RUN IT
 --
@@ -22,9 +25,13 @@
 -- Re-running errors on the tools natural key rather than silently duplicating
 -- your stack. Remove the demo tools first if you want a clean second run.
 --
--- TO UNDO: delete the four tools it creates. Everything else cascades.
+-- TO UNDO: delete the five tools it creates. Everything else cascades except
+-- the activity rows, which are keyed by catalog slug rather than by tool:
 --   delete from tools where name in
 --     ('ChatGPT', 'Claude Code', 'Google Flow', 'Grok / xAI API', 'Nimbus Render');
+--   delete from activity where tool_slug in ('claude-code', 'codex');
+-- Run that second line only on a store you used just for the demo: it also
+-- removes any real activity the helper recorded for those tools.
 -- =============================================================================
 
 begin;
@@ -49,7 +56,7 @@ begin
     current_date - 12, 'provider_direct') o;
   select o.tool_id into claude_tool from onboard_subscription(
     'claude-code', 'Claude Max 5x', 'monthly', 100.00, null, null,
-    current_date - 20, 'provider_direct') o;
+    current_date - 25, 'provider_direct') o;
   select o.tool_id into flow_tool from onboard_subscription(
     'google-flow', 'Google AI Pro', 'monthly', 19.99, null, null,
     current_date - 5, 'provider_direct') o;
@@ -118,5 +125,22 @@ begin
   insert into transactions (bucket_id, project_id, asset_type, unit_cost, quantity, description)
     values (flow_bucket, proj_b, 'image', 5,  12, 'sample image generations');
 end $$;
+
+-- --- 30 days of hands-on activity: all illustrative, all fake ----------------
+-- What the helper's activity reader would record from local session logs, one
+-- row per tool per day. Claude Code: every weekday, 1 to 3.5 hours. ChatGPT,
+-- through Codex: every fifth day, under an hour. A day that already has a row
+-- is left alone, so this never overwrites real activity.
+insert into activity (tool_slug, day, sessions, turns, active_minutes, projects)
+  select 'claude-code', current_date - d, 2 + d % 3, 40 + (d * 17) % 60,
+         60 + (d * 37) % 150, 1 + d % 2
+  from generate_series(0, 29) d
+  where extract(isodow from current_date - d) < 6
+  on conflict (user_id, tool_slug, day) do nothing;
+insert into activity (tool_slug, day, sessions, turns, active_minutes, projects)
+  select 'codex', current_date - d, 1, 6 + d % 5, 20 + (d * 13) % 35, 1
+  from generate_series(0, 29) d
+  where d % 5 = 2
+  on conflict (user_id, tool_slug, day) do nothing;
 
 commit;

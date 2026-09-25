@@ -1,9 +1,10 @@
 ff007643b4d9172f91ace487f20b6052983d634b09d52c0a9d1d064cffd8a86e  ./.gitignore
 3c68d6cd5f2237dd5d5cc1e79cb5880adea77090bbc71422e081208c4eb17828  ./LICENSE
-fffe2356c3f16f60d0475cef7d67a1485143a5c77a7668bef71c87a386ebc793  ./README.md
-680573d6c11b59e2dd726c9fe6016dc11c962bef3223da7b4a0fc835e8d1b3e0  ./SOURCE-REVISION
+fc0e951f2d72256b4046bb5e951ebb9b117cd95caf8dcc7e412e4ddcbf085fb4  ./README.md
+34e8310894e58c82b8248bd9fd42a76019794a37572ace68705c4701eb4e8baf  ./SOURCE-REVISION
 a2b92f338f4e3e647d66521aeaf7ff1adf59662615e64f2852a62918448afd1e  ./brand/tokenburn-app-icon-1024.png
 1840305b0bd40041af09b362e59b01cc3edfbfa6c059ec358d3028f73a992de3  ./brand/tokenburn-mark-flat-1024.png
+fd99a446dcb52b601320a63344df25edb98b0c45c98ed23649db8cd024b9799c  ./brand/tokenburn-wordmark-readme-dark.png
 0cbbb9e7858372752669a91406929bbba584e70d26d37ad7f4c6cecd7ed343f4  ./brand/tokenburn-wordmark-readme.png
 d39b4e62ef8c794dd35c685909edf91f264023baf8962f40ec88237087b89ed8  ./dashboard/cannot-start.html
 11c069453584fbbe4eb48d18aabc92726daa89578183fec6075d99e5299f6067  ./dashboard/compact.html
@@ -189,7 +190,7 @@ ab0471072cb891455dfe50784a6e1b42b0041a15d91335024878165f8dea0ba9  ./dashboard/ve
 7afa0afd2536044695e7e674298bc0dda9af94475e4e07d0575feccfa796c74f  ./dashboard/vendor/tailwind-play.js
 be4f53f40d442174b9b4f2774192e366f418d8ab2a7b369beb75453d924ba029  ./dashboard/vendor/update.mjs
 fcb0ce8535a964041d246280c984aecac552f05c38e5fe0dd06d443cdc640881  ./db/README.md
-053c5ddb0752a6a62b2ee9d685df4995284b6fa7378a550e45dfebc638860df5  ./db/examples/demo-stack.sql
+cf3f50940c4c1658fb70f839922feeda0ffa82dad1917833b8cd7880e00f90e9  ./db/examples/demo-stack.sql
 2d2838815d15c617fd05a5ecf65fc5c29cc0056c0c2b5df1a309f14eb766e4f6  ./db/migrations/20260701000001_foundation.sql
 177bc043d5c7dca83b30bb50c3027ea2cfb0192324f8fd922630bbd89714fc02  ./db/migrations/20260701000002_logic.sql
 7100a0ca6c5109d6b2bb9b845a977bf8f3853f5782975c3d6f61ad994044bd19  ./db/migrations/20260701000003_views.sql
@@ -278,10 +279,12 @@ fd5440b8f7b8089d83bc1317ca32cc0d3cb13aa43af077804d9c2c74941ce1ee  ./docs/UNINSTA
 36f7ac6c9c545c50e3f448e139f31cf19789f0d8869d9b8fab98487d8b0892e7  ./docs/USING-IT.md
 6199d6f391ff834aa8ad91b30e192dd82c3fc9751f1820e9450657d2da7f8057  ./docs/claude-usage-snapshot.md
 c6a36024eec44d318a74f39d964f6c2a06e428377bdc4d033b44733d660d326e  ./docs/codex-hover-usage.md
-1289b34b34f5fe34a30d8993b59b7ce04abf28250f4584cbb9dbd6829b638998  ./docs/images/dashboard-chatgpt-focus.png
-0abd139a487437d2d6c3f2d3bd029aafc4791812af92d3f87a8d544da30169f8  ./docs/images/dashboard-claude-focus.png
-e34e8b9c7466fbc15c3f727e529cec68b3917697f39a0840422d922ee8ad3f72  ./docs/images/dashboard-ultra.png
-caf44211f640bbadc7564e497907c010e68808ef69671aaf04d574a0ab3f3c3c  ./docs/images/menu-bar-popover.png
+ab8ed2e8cf5baf05decafa28d44d835dad564d6db3af8be1a3bcfe52ebfc1f68  ./docs/images/dashboard-chatgpt-focus.png
+8ea1c4ec50c9c88dc80df27159ea86e4fc8b66ea3edfe144aa325f1f63d42fbc  ./docs/images/dashboard-claude-focus.png
+331688a02c1ca2548e96ef6548540506baa5bf629cb3f83c8c053ce3dda8638e  ./docs/images/dashboard-ultra.png
+ae4eb88e42a786a34196f872f851c49e89b5cfb0d65d10a03a7a17791be2a3ed  ./docs/images/menu-bar-popover.png
+64ea5ce87396f48e1fba4a01339fa25efefc6c6d04decd96241853d46f33785c  ./docs/images/renewal-notification.png
+deadf1ace8fa7e1e0443a39b0f3207ddb8f413200a04845408b20a018a1d9a9d  ./docs/images/settings-renewal.png
 3fea38c9b71330f23a9de7415b2fa63c0b82a208ca9430fbd1dbdb2fb1678001  ./docs/provider-billing-matrix-expanded.md
 4e2bfa8bf988fcfaf78b243802ee7b069ba66454e88568216d4e3a754b4ab16e  ./docs/provider-billing-matrix.md
 88e7a590f2140193c103eb9650a4e1eb22447009fcb91f9aedca7a7610f82f16  ./docs/subscription-state-schema.md
@@ -406,7 +409,7 @@ ada95c331e9a2f7072c1bd2872a49d960942edc9ba82a2c55e9bf5bfe0049422  ./prompts/capt
 966b5df35ee273ea43e7efd00ea5885718a97e678821a9c401da6e0d024391e8  ./prompts/new-api-poller.md
 eacae1ca5da979b9e55e27a816d0ad6918180d674bc7d25859de8b311eb10b40  ./prompts/new-connector.md
 bcfb9ae586f81f6137c92a8e65603ad7b2566d33dbfbeadaddea1a6b62a871a0  ./prompts/new-local-file-reader.md
-dd5044d47174078909eba5dc24d2c43a6fb6ed05cbb5aed9cc01e0b357c51d4a  ./release/EVIDENCE.md
+aa3a10526689b215de24d5c058ae5cec32ee65fc147bbe2f15cf42d7ca636b0e  ./release/EVIDENCE.md
 a1c21d0cb591dd4e738514b63d7ae53f1874d27378d7868f118506257b931382  ./release/EXCLUDE.txt
 04eb3ade5ebc391319d31297cf2a08ad6cc3ab54171f24b90a2d1dbed1e238c4  ./release/README.md
 44341bc630c29079294e8bc1956a162b6b542124a74927e034358d6c99237bc6  ./release/build-dmg.sh
