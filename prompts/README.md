@@ -16,9 +16,8 @@ up a new tool correctly on the first pass.
 
 **How to use:** open the repo in your agent, fill the `<<…>>` blanks in
 new-connector.md, paste it (plus the matching variant add-on), and let the
-agent work. Everything runs against **your own** Supabase with **your own**
-JWT — nothing is sent to the Tokenburn author, and `service_role` is never
-used.
+agent work. Everything runs against **your own** store on this Mac — nothing
+is sent to the Tokenburn author, and there is no account or key involved.
 
 **Review what the agent built.** It ran with your database credentials. The
 "Definition of done" checklist at the end of new-connector.md is also your

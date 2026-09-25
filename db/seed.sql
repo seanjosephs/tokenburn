@@ -3,13 +3,13 @@
 -- research). Idempotent: safe to run any number of times.
 --
 -- No personal data lives here. A genericized sample stack (run as YOUR user)
--- lives in supabase/examples/demo-stack.sql; your real stack belongs in a
--- gitignored supabase/seed.personal.sql if you want one for rebuilds.
+-- lives in db/examples/demo-stack.sql; your real stack belongs in a
+-- gitignored db/seed.personal.sql if you want one for rebuilds.
 -- =============================================================================
 
 -- --- tool_catalog -----------------------------------------------------------
 insert into tool_catalog (slug, provider, name, description, default_method, default_feasibility, docs_url) values
-  ('claude-code',   'Anthropic', 'Claude Code',      'Claude Max 5h + weekly pool; true remaining from claude.ai message_limit SSE event (local JSONL fallback)', 'browser_extension', 'easy', 'https://platform.claude.com/docs/en/api/rate-limits'),
+  ('claude-code',   'Anthropic', 'Claude Code',      'Claude Max 5h + weekly pool; read by the helper through the claude-agent-sdk get_usage control request', 'api_endpoint', 'easy', 'https://platform.claude.com/docs/en/api/rate-limits'),
   ('chatgpt',       'OpenAI',    'ChatGPT',           'Web app; rolling message window',                       'browser_extension', 'scrape', null),
   ('google-flow',   'Google',    'Google Flow',       'Veo/Imagen credits; monthly, scrape-only counter',      'browser_extension', 'scrape', 'https://one.google.com/ai/activity?utm_source=flow&utm_medium=web&utm_campaign=flow_ai_credits_page&dm=1&g1_landing_page=0'),
   ('gemini-app',    'Google',    'Gemini',            'Compute-based 5h/weekly usage',                         'browser_extension', 'scrape', null),
@@ -30,9 +30,9 @@ on conflict (slug) do nothing;
 -- floor; credit wallets vary too much per plan to default (null).
 insert into catalog_bucket_templates (catalog_id, label, kind, reset_kind, intent, feed_style, unit, default_allotment, default_low_balance_threshold, reset_interval, method, feasibility, source_locator, notes)
 -- Claude Code: 5h + weekly rolling windows (reconstructed from local JSONL)
-select id, '5-hour window', 'renewing_allotment'::bucket_kind, 'rolling'::reset_kind, 'maximize'::bucket_intent, 'snapshot'::feed_style, 'percent'::usage_unit, null::numeric, null::numeric, interval '5 hours', 'browser_extension'::ingest_method, 'easy'::feasibility, 'claude.ai completion stream: message_limit.windows.5h (utilization + resets_at)', 'confirmed 2026-07-01; CLI alt = anthropic-ratelimit-unified-5h-* headers; local JSONL fallback' from tool_catalog where slug='claude-code'
-union all select id, 'weekly cap', 'renewing_allotment', 'rolling', 'maximize', 'snapshot', 'percent', null, null, interval '7 days', 'browser_extension', 'easy', 'claude.ai completion stream: message_limit.windows.7d (utilization + resets_at)', 'confirmed 2026-07-01' from tool_catalog where slug='claude-code'
-union all select id, 'weekly cap · Fable', 'renewing_allotment', 'rolling', 'maximize', 'snapshot', 'percent', null, null, interval '7 days', 'browser_extension', 'easy', 'claude.ai usage panel (DOM text, Fable card)', 'Fable model weekly cap, distinct from the all-models weekly pool; confirmed 2026-07-05 (migration 14, TT-023)' from tool_catalog where slug='claude-code'
+select id, '5-hour window', 'renewing_allotment'::bucket_kind, 'rolling'::reset_kind, 'maximize'::bucket_intent, 'snapshot'::feed_style, 'percent'::usage_unit, null::numeric, null::numeric, interval '5 hours', 'api_endpoint'::ingest_method, 'easy'::feasibility, 'claude.ai completion stream: message_limit.windows.5h (utilization + resets_at)', 'confirmed 2026-07-01; CLI alt = anthropic-ratelimit-unified-5h-* headers; local JSONL fallback' from tool_catalog where slug='claude-code'
+union all select id, 'weekly cap', 'renewing_allotment', 'rolling', 'maximize', 'snapshot', 'percent', null, null, interval '7 days', 'api_endpoint', 'easy', 'claude.ai completion stream: message_limit.windows.7d (utilization + resets_at)', 'confirmed 2026-07-01' from tool_catalog where slug='claude-code'
+union all select id, 'weekly cap · Fable', 'renewing_allotment', 'rolling', 'maximize', 'snapshot', 'percent', null, null, interval '7 days', 'api_endpoint', 'easy', 'claude.ai usage panel (DOM text, Fable card)', 'Fable model weekly cap, distinct from the all-models weekly pool; confirmed 2026-07-05 (migration 14, TT-023)' from tool_catalog where slug='claude-code'
 -- Codex limits (now mapped to ChatGPT): 5h + weekly, live used_percent + resets_at on disk (the star)
 union all select id, 'weekly cap', 'renewing_allotment', 'rolling', 'maximize', 'snapshot', 'percent', 100, null, interval '7 days', 'local_file', 'easy', '~/.codex/sessions/**/rollout-*.jsonl', 'rate_limits.secondary' from tool_catalog where slug='chatgpt'
 -- ChatGPT: rolling 3h message window (scrape/extension)

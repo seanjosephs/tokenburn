@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { Schema, buildGet, buildRpc } from '../src/postgrest.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const MIG = join(REPO, 'supabase', 'migrations')
+const MIG = join(REPO, 'db', 'migrations')
 const UID = '00000000-0000-4000-8000-000000000001'
 const MIGRATION_51 = '20260701000051_notification_lifecycle.sql'
 
@@ -56,7 +56,7 @@ async function newStore(files) {
     end $$;`)
   await apply(db, files)
   await db.query(`insert into auth.users(id,email) values ($1,'t@local') on conflict do nothing`, [UID])
-  await db.exec(readFileSync(join(REPO, 'supabase', 'seed.sql'), 'utf8'))
+  await db.exec(readFileSync(join(REPO, 'db', 'seed.sql'), 'utf8'))
   return db
 }
 
@@ -358,8 +358,8 @@ describe('strip_alerts: overflow', () => {
 // those paths. A select the builder rejects is swallowed by the popover on
 // purpose (an older store is not an error there), which would mean no banner
 // ever posts and nothing anywhere says why. The strings below are what
-// supabase-js 2.110 emits for the calls in compact.js (read off the vendored
-// bundle, 2026-09-12).
+// dashboard/src/store-client.mjs emits for the calls in compact.js;
+// dashboard/test/store-client.test.mjs pins the same string from the client side.
 describe('the wire form compact.js puts on the local API', () => {
   let db, schema
 

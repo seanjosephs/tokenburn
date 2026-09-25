@@ -19,7 +19,7 @@ prompts/new-connector.md and @docs/CONNECTOR-CONTRACT.md:
   `helper/src/index.mjs`. The `readers[]` entry receives the loaded config —
   take the key from there, do not re-read the file yourself.
 - The key is sent ONLY to the vendor's own API host, over HTTPS, in the header
-  the vendor documents. It never goes to Supabase, never into a fixture, never
+  the vendor documents. It never goes to the store, never into a fixture, never
   into any committed file, never into logs.
 - If the key is missing, the reader returns `[]` after one clear log line —
   it must not throw the whole pipeline down (other readers still run;

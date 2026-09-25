@@ -1,7 +1,6 @@
 // Tokenburn local store — Postgres (PGlite/WASM) against a single on-disk directory.
 //
-// The schema is the SAME schema the hosted Supabase project runs; migrations are
-// applied unmodified. A differential test (PGlite 18.3 vs Postgres 17.6, 14 relations,
+// Migrations in db/migrations are applied in filename order. A differential test (PGlite 18.3 vs Postgres 17.6, 14 relations,
 // interleaved runs) found no semantic divergence, so nothing here forks the SQL.
 //
 // Single user, single connection: there is no auth server and no tenancy. The auth
@@ -16,8 +15,8 @@ import { homedir } from 'node:os'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = join(HERE, '..', '..')
-const MIGRATIONS = join(REPO, 'supabase', 'migrations')
-const SEED = join(REPO, 'supabase', 'seed.sql')
+const MIGRATIONS = join(REPO, 'db', 'migrations')
+const SEED = join(REPO, 'db', 'seed.sql')
 
 export const LOCAL_USER = '00000000-0000-4000-8000-000000000001'
 

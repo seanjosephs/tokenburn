@@ -64,11 +64,15 @@ The app leaves the usual per-app macOS state behind. None of it is yours and all
 of it is safe to delete:
 
 ```bash
-rm -rf ~/Library/WebKit/com.seanjosephs.tokentool
-rm -rf ~/Library/Caches/com.seanjosephs.tokentool
-rm -f  ~/Library/Preferences/com.seanjosephs.tokentool.plist
-rm -rf "$HOME/Library/Saved Application State/com.seanjosephs.tokentool.savedState"
+rm -rf ~/Library/WebKit/com.seanjosephs.tokenburn ~/Library/WebKit/com.seanjosephs.tokentool
+rm -rf ~/Library/Caches/com.seanjosephs.tokenburn ~/Library/Caches/com.seanjosephs.tokentool
+rm -f  ~/Library/Preferences/com.seanjosephs.tokenburn.plist ~/Library/Preferences/com.seanjosephs.tokentool.plist
+rm -rf "$HOME/Library/Saved Application State/com.seanjosephs.tokenburn.savedState" \
+       "$HOME/Library/Saved Application State/com.seanjosephs.tokentool.savedState"
 ```
+
+The app ID was `com.seanjosephs.tokentool` before it became
+`com.seanjosephs.tokenburn`, so an upgraded Mac can have both.
 
 (The last two may not exist. `rm -f` and `rm -rf` are quiet about that.)
 
@@ -115,14 +119,15 @@ Then delete the file it wrote:
 rm -f ~/.claude/rate_limits.json
 ```
 
-## 6. Remove the Keychain entry *(only if you used a hosted Supabase)*
+## 6. Remove the Keychain entry *(only if an older version left one)*
 
 ```bash
 security delete-generic-password -s "tokenburn-supabase"
 ```
 
-Deleting your Supabase *project* is a separate thing, in Supabase's own
-dashboard. Tokenburn never had access to that.
+Current versions never create this: there is no account and no password
+anywhere in Tokenburn. It is here for anyone upgrading from a version that
+could point at a hosted project.
 
 ## 7. Delete the clone
 

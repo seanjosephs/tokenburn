@@ -17,8 +17,7 @@
 { "imports": {
   "react": "./vendor/esm/react@18.3.1/es2022/react.bundle.mjs",
   "react-dom/client": "./vendor/esm/react-dom@18.3.1/X-ZXJlYWN0/es2022/client.bundle.mjs",
-  "htm": "./vendor/esm/htm@3.1.1/es2022/htm.bundle.mjs",
-  "@supabase/supabase-js": "./vendor/esm/@supabase/supabase-js@2.110.0/es2022/supabase-js.bundle.mjs"
+  "htm": "./vendor/esm/htm@3.1.1/es2022/htm.bundle.mjs"
 } }
 </script>
 <style>
@@ -355,6 +354,9 @@
   .ultra-stage-note-line{margin:0;color:#a1a1aa}
   input,select{background:#09090b;border:1px solid #3f3f46;color:#e4e4e7;padding:8px 12px;font-family:"JetBrains Mono",monospace;font-size:13px;border-radius:6px}
   input:focus,select:focus{outline:2px solid #00E5FF;outline-offset:1px;border-color:transparent}
+  /* WebKit paints today's date into an empty date field, nearly as bright as a
+     real one. Dimmed, empty reads as empty. */
+  input[type=date].is-empty{color:#52525b}
   :focus-visible{outline:2px solid #00E5FF;outline-offset:2px}
   @media (max-width:1200px){
     .tokenburn-shell.is-ultra,.tokenburn-ultra-page{height:auto;overflow:visible}
@@ -422,7 +424,6 @@
 </head>
 <body>
 <div id="root" class="relative" style="z-index:1"></div>
-<script src="local-config.js" onerror="void 0"></script>
 <script type="module" src="./src/app.js"></script>
 </body>
 </html>

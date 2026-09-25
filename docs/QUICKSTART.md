@@ -4,9 +4,10 @@ Ten minutes. Everything below was run on a real Mac, not asserted.
 
 If you have never installed Tokenburn, skip to **2**.
 
-**What you need:** a Mac, Node 22.5 or newer, and port 6601 free. Building the
-app also needs Rust and the Tauri CLI. The whole list, including what each dial
-needs to fill itself, is in [REQUIREMENTS.md](REQUIREMENTS.md).
+**What you need:** a Mac with Apple silicon, Node 22.5 or newer, and port 6601
+free. Building the app yourself also needs Rust and the Tauri CLI. The whole
+list, including what each dial needs to fill itself, is in
+[REQUIREMENTS.md](REQUIREMENTS.md).
 
 ---
 
@@ -37,9 +38,9 @@ Only if you want a genuinely blank first run, also clear the app's own state:
 
 ```bash
 rm -rf ~/Library/Application\ Support/Tokenburn
-rm -rf ~/Library/WebKit/com.seanjosephs.tokentool
-rm -rf ~/Library/Caches/com.seanjosephs.tokentool
-rm -f  ~/Library/Preferences/com.seanjosephs.tokentool.plist
+rm -rf ~/Library/WebKit/com.seanjosephs.tokenburn ~/Library/WebKit/com.seanjosephs.tokentool
+rm -rf ~/Library/Caches/com.seanjosephs.tokenburn ~/Library/Caches/com.seanjosephs.tokentool
+rm -f  ~/Library/Preferences/com.seanjosephs.tokenburn.plist ~/Library/Preferences/com.seanjosephs.tokentool.plist
 ```
 
 The first line deletes your usage history. The dump above is how you get it
@@ -49,9 +50,43 @@ back — see step 6.
 
 ## 2. Install the app
 
-There is no download yet, so you build the disk image from the source. It needs
-Rust and the Tauri CLI (`cargo install tauri-cli --locked`), and takes a few
-minutes the first time ([INSTALL.md](INSTALL.md) has the toolchain steps):
+Download `Tokenburn_<version>_aarch64.dmg` from the latest release:
+[github.com/seanjosephs/tokenburn/releases/latest](https://github.com/seanjosephs/tokenburn/releases/latest).
+It is built for Macs with Apple silicon.
+
+Open the DMG, drag **Tokenburn** to Applications, eject it.
+
+The first launch takes four steps, once per download: an update you download
+later takes them again. The app is ad-hoc signed and not notarized, because
+nobody has paid Apple to vouch for it, so macOS stops it until you say
+otherwise. On macOS 26:
+
+1. Double-click **Tokenburn**. macOS says **"Tokenburn" Not Opened**. Press
+   **Done**, not Move to Trash.
+2. Open **System Settings → Privacy & Security** and scroll down to
+   **Security**. Beside **"Tokenburn" was blocked to protect your Mac**, press
+   **Open Anyway**.
+3. macOS asks **Open "Tokenburn"?** Press **Open Anyway** again.
+4. Enter an administrator's name and password.
+
+If you cancel at step 4, the Open Anyway line disappears from Privacy &
+Security; double-click Tokenburn again and it comes back. On macOS 14 and
+earlier, right-click the app → Open → Open is Apple's documented route; it has
+not been run here.
+
+**You need Node 22.5+ on the machine.** The app carries its own database,
+schema, dashboard and helper, but not a Node runtime — that would add ~110 MB
+to a 43 MB app. Without it the app opens a screen telling you so, rather than
+a blank window. Get Node from [nodejs.org/en/download](https://nodejs.org/en/download):
+the page leads with a Terminal script that installs it through nvm, and has a
+**macOS Installer (.pkg)** further down. Either works, and so does
+`brew install node`. Then press **Try again** on that screen.
+
+### Or build it yourself
+
+For an Intel Mac (untested), or to build from source. It needs Rust and the
+Tauri CLI (`cargo install tauri-cli --locked`), and takes a few minutes the
+first time ([INSTALL.md](INSTALL.md) has the toolchain steps):
 
 ```bash
 cd /path/to/tokenburn/local && npm install
@@ -60,19 +95,7 @@ open src-tauri/target/release/bundle/dmg
 ```
 
 Open the DMG, drag **Tokenburn** to Applications, eject it. A copy you built
-yourself opens without the warning below; that is for a DMG someone sent you.
-
-First launch, macOS will refuse to open it: it is ad-hoc signed, not notarized,
-because nobody has paid Apple to vouch for it. Open it once and dismiss the
-warning, then go to **System Settings → Privacy & Security**, scroll to the
-line about Tokenburn, and press **Open Anyway**. Once only. (Before macOS 15,
-right-click the app → Open → Open does the same thing.)
-
-**You need Node 22.5+ on the machine.** The app carries its own database,
-schema, dashboard and helper, but not a Node runtime — that would add ~110 MB
-to a 43 MB app. Without it the app opens a screen telling you so, rather than
-a blank window. Check with `node --version`; install with `brew install node`
-or from [nodejs.org](https://nodejs.org).
+yourself opens without the four steps above.
 
 ---
 
@@ -94,7 +117,8 @@ themselves when the store was created, seconds earlier. There is no template to
 load and no import step.
 
 Pick a tool, pick your plan, confirm the price, set the date it last charged
-you, say where it is billed. **Add.**
+you (or tick **don't know**), say where it is billed. **Add.** The button waits
+until both are answered, and says what is still needed.
 
 Add only what you actually pay for. A preset you do not pay for is a dial that
 can never carry data.
@@ -122,6 +146,16 @@ on this machine. No browser, nothing sent anywhere, no cost.
 
 The setup panel ticks step 2 within 15 seconds. You do not need to reload.
 
+macOS then posts **App Background Activity**, naming whoever signed your Node
+rather than Tokenburn: with Node from the nodejs.org installer it reads
+"Software from Node.js Foundation can run in the background". That is this
+helper, because it runs on Node. It is listed under System Settings → General →
+Login Items & Extensions.
+
+If you later remove the Node it was scheduled with, the setup panel un-ticks
+step 2, says which Node went missing, and shows the command again. Running it
+again schedules the helper with the Node you have now.
+
 To stop it later: `./schedule/uninstall.sh` in the same folder.
 
 ---
@@ -137,15 +171,12 @@ than deleting it, so even the restore is undoable.
 
 ---
 
-## What about Supabase?
+## What about an account or a server?
 
 **There isn't any, and that is the point.** No account, no project, no key, no
 password, no login. Your data is a Postgres database in your own home directory,
 reachable only on loopback, and from a browser only by Tokenburn's own dashboard
-and extension.
-
-A hosted Supabase is a legacy escape hatch that still works if you go out of
-your way to configure it. You do not need it and should not start there.
+and extension. There is no hosted option.
 
 ---
 

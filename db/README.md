@@ -1,6 +1,7 @@
-# Tokenburn — Tier 1 database (revised)
+# Tokenburn — the database
 
-Supabase (PostgreSQL) backend for the live AI burn-rate dashboard. Rebuilt from a
+The PostgreSQL schema behind the live AI burn-rate dashboard, applied to the
+store on your own machine by `local/src/db.mjs`. Rebuilt from a
 single-balance model into a **tool → buckets → readings** model after research
 into how each provider's usage is actually readable. See the [root
 README](../README.md) for install/usage, and
@@ -56,13 +57,13 @@ sourced and graded.
 | `..._removal_semantics.sql` | `cancel_subscription()` + `retire_tool()` — soft removal for anything carrying cost; the keep-last-period guard now checks coverage, so deleting a middle period can't leave a hole |
 | `..._custom_onboarding.sql` | `onboard_custom_subscription()` — a tool that is **not** in the catalog, plus `tools_user_custom_name_key` |
 
-44 files, applied in filename order. The local store (`local/src/db.mjs`) applies
-them at startup and tracks what it has seen in `tokenburn_schema_version`; a
-hosted Supabase applies them with `supabase db push --linked`.
+59 files, applied in filename order. The store (`local/src/db.mjs`) applies them
+at startup and tracks what it has seen in `tokenburn_schema_version`, keyed by
+filename.
 
 ## Seeding
 
-- **`seed.sql`** (what `config.toml` points at) — the shared preset catalog +
+- **`seed.sql`** — the shared preset catalog +
   bucket templates ONLY: 14 presets here, with migration 40 adding twelve more
   for 26 in a fully migrated store. Idempotent (`on conflict do nothing`); safe
   to re-run. Contains no personal data. The local store tracks it under its own
@@ -70,14 +71,11 @@ hosted Supabase applies them with `supabase db push --linked`.
   empty", because later migrations add catalog rows and emptiness stopped being
   a reliable signal.
 - **`examples/demo-stack.sql`** — optional genericized sample stack (fake
-  balances, sample projects) that exercises every feed path. It must run **as
-  your user**: `user_id` is `NOT NULL DEFAULT auth.uid()`, so replace
-  `YOUR-USER-ID` with your `auth.users` id and run the whole file (the
-  `set_config` line makes `auth.uid()` resolve to you), or insert through an
-  authenticated client. A bare superuser/SQL-editor run fails loudly by design —
-  before this guard, such rows were silently invisible under RLS.
+  balances, sample projects) that exercises every feed path. Quit Tokenburn and
+  apply it with `node local/src/run-sql.mjs db/examples/demo-stack.sql`;
+  `user_id` fills itself from `auth.uid()`, a constant on the local store.
 - **`seed.personal.sql`** — gitignored; your real stack for database rebuilds,
-  same run-as-your-user rules.
+  applied the same way.
 
 ## The model
 
@@ -322,32 +320,21 @@ drifting to the 28th) and decade-old anchors resolve without iterating once per
 elapsed period. Rolling windows take their reset from the source
 (`readings.resets_at`) when available and still in the future.
 
-## Security + hosting (locked)
+## Security + hosting
 
-RLS is on and owner-scoped; the shared catalog is read-only. `user_id` is
-`NOT NULL DEFAULT auth.uid()` on every owner table, so a superuser/SQL-editor
-insert without a user context fails immediately instead of creating rows no
-client can ever see (NULL never matches `user_id = auth.uid()`). Migration 6
-backfills pre-existing NULL rows to the sole auth user when exactly one exists;
-otherwise it leaves them, warns, and still blocks new NULL rows via a
-`NOT VALID` check.
+The store runs on the user's own machine: Postgres (PGlite) in their home
+directory, applied by `local/src/db.mjs`, with its API bound to loopback and no
+login at all (see [`local/README.md`](../local/README.md)). Every byte lives on
+that machine and nothing is centralized.
 
-Two decisions are locked:
+`user_id` is `NOT NULL DEFAULT auth.uid()` on every owner table, and
+`auth.uid()` is a constant there. The RLS policies from migration 4 are still in
+place and evaluate nothing; the migrations are left as they were written rather
+than edited after the fact.
 
-- **Auth (Decision #3): Option A.** Both clients — the browser extension and the
-  local helper — write via the user's Supabase JWT, never the `service_role` key.
-  The extension reads web tools first-party (DOM + response headers); the local
-  helper reads local files and polls APIs with keys stored on the user's machine.
-  `screen_ocr` is the fallback, `manual` the floor.
-- **Hosting (Decision #5, revised): local-first, Supabase optional.** Tokenburn
-  runs no backend, and the default now needs no project either: these migrations
-  are applied unmodified to a **PGlite** store in the user's own home directory
-  by `local/src/db.mjs`, with the API bound to loopback and no login at all (see
-  [`local/README.md`](../local/README.md)). Bring-your-own Supabase is still
-  fully supported and still wins when configured — which is why the RLS policies
-  stay in place, unused, on the local path rather than being deleted. Either way
-  every byte lives in the user's own infra and nothing is centralized. This
-  README describes the SCHEMA, and the schema is identical on both.
+The extension reads web tools first-party (page text); the local helper reads
+local files and polls APIs with keys stored on the user's machine. `screen_ocr`
+is the fallback, `manual` the floor. Neither sends a credential to the store.
 
 ## Verification
 

@@ -1,24 +1,20 @@
 #!/usr/bin/env node
 // Tokenburn local helper (Tier 2).
-// Reads local-file dials and writes readings to the user's own Supabase over
-// PostgREST, authenticated with the user's JWT (Decision #3, Option A).
+// Reads local-file dials and polls APIs, and writes readings to Tokenburn's
+// store on this machine over loopback. Nothing to sign in to.
 //
-// Config (env wins over file ../local-config.json):
-//   TOKENTOOL_SUPABASE_URL, TOKENTOOL_SUPABASE_ANON_KEY, TOKENTOOL_EMAIL,
-//   TOKENTOOL_PASSWORD   (or TOKENTOOL_ACCESS_TOKEN to skip sign-in)
+// Config: local-config.json (helper/ in a clone, Application Support in the app).
 // Flags:
 //   --dry-run                 read + print, never write
-//   --activity-backfill[=30]   re-emit 30 days of activity into Supabase
-//   --activity-backfill-days N re-emit N days of activity into Supabase
+//   --activity-backfill[=30]   re-emit 30 days of activity into the store
+//   --activity-backfill-days N re-emit N days of activity into the store
 //   --import-token-usage [path]
 //                             upsert manual token-volume rows into token_usage
 //                             (Codex's daily volume is read automatically each run)
 //   --watch[=secs]            loop forever (default 300s); otherwise run once and exit
 //   --list-catalog            print the tool_catalog slugs --instantiate accepts
 //   --instantiate <slug> [--plan <plan>]
-//                             create the tool + buckets via rpc instantiate_tool,
-//                             as the signed-in user (the RLS-safe alternative to
-//                             the SQL editor, whose superuser rows are invisible)
+//                             create the tool + buckets via rpc instantiate_tool
 
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 
@@ -26,10 +22,7 @@ import { readFileSync, existsSync, mkdirSync } from "node:fs";
 const LOCAL_URL = "http://127.0.0.1:6601";
 const isLoopback = (u) => {
   try {
-    // URL.hostname keeps the brackets on an IPv6 literal — "[::1]", never "::1",
-    // so the bare comparison never matched and an IPv6 loopback URL was treated
-    // as hosted: the helper then tried a password sign-in against a store that
-    // has no auth server at all.
+    // URL.hostname keeps the brackets on an IPv6 literal — "[::1]", never "::1".
     const h = new URL(u).hostname.replace(/^\[|\]$/g, "");
     return h === "127.0.0.1" || h === "localhost" || h === "::1";
   } catch { return false; }
@@ -46,7 +39,7 @@ import { readGeminiActivity } from "./readers/gemini-activity.mjs";
 import { readApiPollers } from "./readers/api-pollers.mjs";
 import { readCodexTokenUsage } from "./readers/codex-tokens.mjs";
 import { loadTokenUsageFile } from "./token-usage.mjs";
-import { signIn, rpc, bucketMap, bucketIdsBySlug, recentReadings, insertReadings, upsertActivity, upsertTokenUsage, listCatalog, toolWithBuckets, jwtExp } from "./supabase.mjs";
+import { rpc, bucketMap, bucketIdsBySlug, recentReadings, insertReadings, upsertActivity, upsertTokenUsage, listCatalog, toolWithBuckets } from "./store.mjs";
 import { buildRow, readingKey, shouldWrite, stateKey, preferByKey } from "./rows.mjs";
 import { loadState, saveState } from "./state.mjs";
 import { helperPaths } from "./paths.mjs";
@@ -80,24 +73,16 @@ function loadConfig() {
   const p = CONFIG_PATH;
   if (existsSync(p)) { try { file = JSON.parse(readFileSync(p, "utf8")); } catch (e) { log("bad local-config.json:", e.message); } }
   
-  const email = process.env.TOKENTOOL_EMAIL || file.email;
-  let password = process.env.TOKENTOOL_PASSWORD || file.password;
-  if (!password && email) {
-    try {
-      password = execSync(`security find-generic-password -s "tokenburn-supabase" -a "${email}" -w`, { encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }).trim();
-    } catch (e) {}
+  // The store is on this machine. `url` may name a different loopback port -- a
+  // scratch store on 6699, say -- but nothing else: a remote target would mean
+  // an account, a key and a password, and Tokenburn has none of those.
+  const url = file.url || LOCAL_URL;
+  if (!isLoopback(url)) {
+    throw new Error(`local-config.json "url" must be on this machine (127.0.0.1 or localhost); got ${url}`);
   }
-
-  // Default target is the local store on this machine. A hosted Supabase project
-  // is still supported — set url/anonKey (or the env vars) and it takes over.
-  const url = process.env.TOKENTOOL_SUPABASE_URL || file.url || LOCAL_URL;
   return {
     url,
-    isLocal: isLoopback(url),
-    anonKey:  process.env.TOKENTOOL_SUPABASE_ANON_KEY || file.anonKey || 'local',
-    email,
-    password,
-    accessToken: process.env.TOKENTOOL_ACCESS_TOKEN   || null,
+    isLocal: true,
     watchSeconds: Number(file.watchSeconds) || 300,
     heartbeatSeconds: Number(file.heartbeatSeconds) || HEARTBEAT_SECONDS,
     claude: file.claude && typeof file.claude === "object" ? file.claude : {},
@@ -109,47 +94,9 @@ function loadConfig() {
   };
 }
 
-// --- auth: one cached session across ticks; re-sign-in before the JWT expires ---
-// Local mode has no auth server: the store is reachable only over loopback, so
-// there is no identity to prove and nothing to sign in to.
-let session = null; // { token, exp }
+// There is no auth: the store is reachable only over loopback on this
+// machine, so there is no identity to prove and nothing to sign in to.
 
-async function freshToken(cfg) {
-  if (cfg.isLocal) { session = { token: 'local-no-auth', exp: null }; return session.token; }
-  const token = await signIn(cfg);
-  session = { token, exp: jwtExp(token) };
-  return token;
-}
-
-async function getToken(cfg) {
-  if (cfg.isLocal) return 'local-no-auth';
-  const nowS = Math.floor(Date.now() / 1000);
-  if (session && (session.exp == null || session.exp - 60 > nowS)) return session.token;
-  if (cfg.accessToken) {
-    const exp = jwtExp(cfg.accessToken);
-    if (exp == null || exp - 60 > nowS) { session = { token: cfg.accessToken, exp }; return cfg.accessToken; }
-    if (cfg.email && cfg.password) {
-      log("TOKENTOOL_ACCESS_TOKEN expired — re-signing in with email/password");
-      return freshToken(cfg);
-    }
-    throw new Error(`TOKENTOOL_ACCESS_TOKEN expired ${new Date(exp * 1000).toISOString()} — set TOKENTOOL_EMAIL/TOKENTOOL_PASSWORD so the helper can re-sign-in`);
-  }
-  if (!cfg.email || !cfg.password) {
-    throw new Error(`no credentials: set TOKENTOOL_EMAIL + TOKENTOOL_PASSWORD (or a valid TOKENTOOL_ACCESS_TOKEN).\nTo secure your password in the macOS Keychain, run:\n  security add-generic-password -s "tokenburn-supabase" -a "${cfg.email || '<your-email>'}" -w`);
-  }
-  return freshToken(cfg);
-}
-
-// Run fn with a valid token; on 401, drop the session and retry once.
-async function withAuth(cfg, fn) {
-  try { return await fn({ ...cfg, accessToken: await getToken(cfg) }); }
-  catch (e) {
-    if (e.status !== 401) throw e;
-    session = null;
-    if (!cfg.email || !cfg.password) throw e; // static token, nothing to refresh with
-    return fn({ ...cfg, accessToken: await freshToken(cfg) });
-  }
-}
 
 // --- readers: async, config-aware; each returns rows of
 // { tool, bucketLabel, used_amount?, remaining_amount?, used_percent?,
@@ -204,11 +151,11 @@ async function syncActivity(cfg, { dry, activityBackfillDays } = {}) {
     : cfg.activity;
   const rows = await readActivity({ statePath: STATE_PATH, config: activityConfig });
   // Gemini has no local log; its activity is DERIVED from the extension's
-  // scraped readings already in Supabase (TT-057). Needs auth, so dry runs
-  // skip it; a failure here must never block the session-log rows.
+  // scraped readings already in the store (TT-057). It reads the store, so dry
+  // runs skip it; a failure here must never block the session-log rows.
   if (!dry && cfg.url && cfg.activity?.gemini !== false) {
     try {
-      const derived = await withAuth(cfg, (a) => readGeminiActivity(a, { bucketIdsBySlug, recentReadings }, cfg.activity?.geminiOptions || {}));
+      const derived = await readGeminiActivity(cfg, { bucketIdsBySlug, recentReadings }, cfg.activity?.geminiOptions || {});
       rows.push(...derived);
     } catch (e) { log("gemini activity skipped:", e.message.slice(0, 140)); }
   }
@@ -227,7 +174,7 @@ async function syncActivity(cfg, { dry, activityBackfillDays } = {}) {
     return true;
   });
   if (!changed.length) return;
-  await withAuth(cfg, (a) => upsertActivity(a, changed));
+  await upsertActivity(cfg, changed);
   saveState(STATE_PATH, state);
   log(`activity: upserted ${changed.length} day-row(s)`);
 }
@@ -253,7 +200,7 @@ async function syncTokenUsage(cfg, { dry } = {}) {
     return true;
   });
   if (!changed.length) return;
-  await withAuth(cfg, (a) => upsertTokenUsage(a, changed));
+  await upsertTokenUsage(cfg, changed);
   saveState(STATE_PATH, state);
   log(`token_usage: upserted ${changed.length} day-row(s)`);
 }
@@ -267,7 +214,7 @@ async function importTokenUsage(cfg, { dry, path = TOKEN_USAGE_PATH } = {}) {
     }
     return;
   }
-  await withAuth(cfg, (a) => upsertTokenUsage(a, rows));
+  await upsertTokenUsage(cfg, rows);
   log(`token_usage: upserted ${rows.length} row(s)`);
 }
 
@@ -282,7 +229,7 @@ async function runOnce(cfg, { dry, activityBackfillDays } = {}) {
     for (const r of readings) log(`  ${r.tool} · ${r.bucketLabel}: ${fmtReading(r)} @ ${r.measured_at} (${r.via})`);
     return 0;
   }
-  const map = await withAuth(cfg, (a) => bucketMap(a));
+  const map = await bucketMap(cfg);
   const state = loadState(STATE_PATH);
   const nowMs = Date.now();
   const heartbeatMs = cfg.heartbeatSeconds * 1000;
@@ -301,7 +248,7 @@ async function runOnce(cfg, { dry, activityBackfillDays } = {}) {
     keys.push(skey);
   }
   if (!rows.length) { log(`nothing to write${unchanged ? ` (${unchanged} unchanged)` : ""}`); return 0; }
-  const inserted = await withAuth(cfg, (a) => insertReadings(a, rows));
+  const inserted = await insertReadings(cfg, rows);
   rows.forEach((row, i) => {
     state.lastWritten[keys[i]] = {
       used_amount: row.used_amount ?? null,
@@ -335,31 +282,31 @@ const activityBackfillDays = (() => {
   if (Number.isFinite(n) && n > 0) return n;
   return argv.includes("--activity-backfill") ? 30 : null;
 })();
-const requireSupabase = () => {
-  if (!cfg.url || !cfg.anonKey) die(new Error("set TOKENTOOL_SUPABASE_URL + TOKENTOOL_SUPABASE_ANON_KEY (or helper/local-config.json)"));
+const requireStore = () => {
+  if (!cfg.url) die(new Error("no store url — check helper/local-config.json"));
 };
 
 if (argv.includes("--list-catalog")) {
-  requireSupabase();
-  await withAuth(cfg, async (a) => {
-    const cat = await listCatalog(a);
-    if (!cat.length) return log("tool_catalog is empty — apply supabase/seed.sql first");
+  requireStore();
+  await (async () => {
+    const cat = await listCatalog(cfg);
+    if (!cat.length) return log("tool_catalog is empty — apply db/seed.sql first");
     for (const c of cat) console.log(`  ${c.slug.padEnd(20)} ${c.provider} · ${c.name}`);
-  }).catch(die);
+  })().catch(die);
 } else if (argv.includes("--instantiate")) {
   const slug = argValue("--instantiate");
   if (!slug) die(new Error("usage: node src/index.mjs --instantiate <catalog-slug> [--plan <plan>]"));
-  requireSupabase();
-  await withAuth(cfg, async (a) => {
-    const toolId = await rpc(a, "instantiate_tool", { p_slug: slug, p_plan: argValue("--plan") });
-    const tool = await toolWithBuckets(a, toolId);
+  requireStore();
+  await (async () => {
+    const toolId = await rpc(cfg, "instantiate_tool", { p_slug: slug, p_plan: argValue("--plan") });
+    const tool = await toolWithBuckets(cfg, toolId);
     log(`instantiated '${slug}' -> tool ${toolId}${tool?.plan ? ` (plan: ${tool.plan})` : ""}`);
     for (const b of tool?.limit_buckets ?? []) {
       log(`  bucket: ${b.label} · ${b.kind} · ${b.unit}${b.allotment != null ? ` · allotment ${b.allotment}` : ""}`);
     }
-  }).catch(die);
+  })().catch(die);
 } else if (argv.includes("--import-token-usage")) {
-  requireSupabase();
+  requireStore();
   await importTokenUsage(cfg, { dry, path: argValue("--import-token-usage") || TOKEN_USAGE_PATH }).catch(die);
 } else if (watchArg) {
   const secs = Number(watchArg.split("=")[1]) || cfg.watchSeconds;

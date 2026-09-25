@@ -18,7 +18,7 @@ export function connectionView(s) {
     return { tone: 'ok', title: 'Connected to Tokenburn on this Mac', detail: 'Readings from the pages below are saved as you visit them.', connected: true };
   }
   if (state === 'error') {
-    return { tone: 'bad', title: 'Tokenburn is not answering', detail: 'Open Tokenburn.app. The extension reconnects by itself once it is running.', connected: Boolean(s?.signedIn) };
+    return { tone: 'bad', title: 'Tokenburn is not answering', detail: 'Open Tokenburn.app. The extension reconnects by itself once it is running.', connected: Boolean(s?.connected) };
   }
   return { tone: 'idle', title: 'Not connected yet', detail: 'Open Tokenburn.app, then press Connect.', connected: false };
 }

@@ -1,20 +1,18 @@
 # Tokenburn — Connector Contract
 
 The exact spec for building a connector: a reader that observes one AI tool's
-quota state and lands it as rows in **your own** store — the local Postgres in
-your home directory, or a hosted Supabase if you've configured one — where the
-dashboard turns it into a dial. This document is sourced from the code as
+quota state and lands it as rows in **your own** store — the Postgres in your home
+directory — where the dashboard turns it into a dial. This document is sourced from the code as
 committed — `helper/src/rows.mjs`, `helper/src/index.mjs`,
-`helper/src/supabase.mjs`, `helper/src/readers/codex.mjs`,
-`supabase/migrations/*.sql` (§1 and §5 read through migration 8,
+`helper/src/store.mjs`, `helper/src/readers/codex.mjs`,
+`db/migrations/*.sql` (§1 and §5 read through migration 8,
 `20260701000008_confidence.sql`; §2 and §4 are current to migration 44,
-`20260701000044_custom_onboarding.sql`), and `supabase/examples/demo-stack.sql`.
+`20260701000044_custom_onboarding.sql`), and `db/examples/demo-stack.sql`.
 When in doubt, the code wins; if the code and this doc disagree, that is a bug
 worth reporting.
 
-The API is a PostgREST subset either way, and `supabase-js` talks to both
-unchanged, so a connector written against one works against the other. See
-[`local/README.md`](../local/README.md) for what the local store supports.
+The API is a PostgREST subset. See [`local/README.md`](../local/README.md) for
+exactly what the store supports.
 
 Audience: a human or a coding agent wiring up a new tool. The reference
 implementation is `helper/src/readers/codex.mjs` (local-file reader) plus its
@@ -29,7 +27,7 @@ routed through a port of `rows.mjs`.
 ## 1. What a reading is
 
 A reading is one observation of one bucket's state at one moment. The table
-(`supabase/migrations/20260701000001_foundation.sql`):
+(`db/migrations/20260701000001_foundation.sql`):
 
 ```sql
 create table readings (
@@ -54,7 +52,7 @@ create table readings (
 ```
 
 Plus (migration 4/6): `user_id uuid NOT NULL DEFAULT auth.uid()`. You never set
-it — the column default fills it from your JWT.
+it — the column default fills it from `auth.uid()`, a constant here.
 
 ### The reader row contract (what your code emits)
 
@@ -240,20 +238,16 @@ export function readingKey(reading) {
 ```
 
 The map it matches against is built by `bucketMap()` in
-`helper/src/supabase.mjs`, off the `bucket_slugs` view (migration 37):
+`helper/src/store.mjs`, off the `bucket_slugs` view (migration 37):
 
 ```js
 const res = await fetch(`${cfg.url}/rest/v1/bucket_slugs?select=bucket_id,label,slug`, ...);
-for (const b of await res.json()) add(map, b.slug, b.label, b.bucket_id);
+for (const b of await res.json()) if (b.slug) map.set(`${b.slug}::${b.label}`, b.bucket_id);
 ```
 
 The view expresses the tool → catalog join in SQL, so clients need no PostgREST
-resource embedding and work against any backend. If the backend answers
-404/`PGRST205` for it — a hosted project that hasn't applied migration 37 — the
-helper falls back once to the embedded query it replaced
-(`select=id,label,tools!inner(tool_catalog!inner(slug))`) and remembers the
-answer for the rest of the process. The extension does the same lookup against
-the same view.
+resource embedding, which the store does not support. The extension does the
+same lookup against the same view.
 
 Consequences, exactly as the code behaves today:
 
@@ -310,39 +304,27 @@ and the dashboard drew two dials for one thing.
 
 ## 3. Auth — hard constraints
 
-Against the **local store** there is no auth: the server binds to `127.0.0.1`
-only, `auth.uid()` is a constant, and `/auth/v1/*` returns an inert session
-purely so a client that still calls sign-in gets an answer instead of a
-connection error. No auth does not mean any caller: the store checks `Origin`
-and `Host` on every request (`local/src/origin.mjs`). A connector that is a
-program on this machine sends no `Origin` and passes. One that runs in a browser
-must be a Chrome extension; a page on any other origin gets 403. Everything below is the **hosted Supabase** contract, and a
-connector that follows it works unchanged on both.
+There is no auth. The store binds to `127.0.0.1` only, `auth.uid()` is a
+constant, and there is nothing to sign in to: no `/auth/v1`, no anon key, no
+JWT. A connector sends its request with `Content-Type` (and `Prefer` on a
+write) and nothing else; `helper/src/store.mjs` and `extension/src/lib/store.js`
+are the two reference clients.
 
-- **Writes go through PostgREST with the user's own JWT.** Headless sign-in
-  (`helper/src/supabase.mjs signIn()`):
+No auth does not mean any caller: the store checks `Origin` and `Host` on every
+request (`local/src/origin.mjs`). A connector that is a program on this machine
+sends no `Origin` and passes. One that runs in a browser must be a Chrome
+extension; a page on any other origin gets 403.
 
-  ```js
-  const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: cfg.anonKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ email: cfg.email, password: cfg.password }),
-  });
-  ```
-
-  Every subsequent request carries `apikey: <anon key>` and
-  `Authorization: Bearer <access_token>`. The helper caches the session and
-  re-signs-in before the JWT's `exp` (see `jwtExp()` / `withAuth()`); a
-  static `TOKENTOOL_ACCESS_TOKEN` is accepted as an alternative.
-- **`service_role` never ships and is never used by a connector.** RLS
-  (migration 4) owner-scopes every user table; `user_id` defaults to
-  `auth.uid()` from the JWT. There is no legitimate connector reason to hold
-  the service key.
+- **Writes go to the store on this machine and nowhere else.** The helper and
+  the extension both refuse a store address that is not loopback.
+- **`user_id` is never yours to set.** It defaults to `auth.uid()`, a
+  constant on the local store. The schema's RLS policies are still in place
+  and evaluate nothing.
 - **Third-party API keys stay local.** Credentials live in
-  `helper/local-config.json` (gitignored) or `TOKENTOOL_*` env vars — see
+  `local-config.json` (gitignored) — see
   `loadConfig()` in `helper/src/index.mjs`. A vendor API key your reader needs
   goes in the same file under a new field; it is sent to that vendor only,
-  never to Supabase, never committed. `collect()` passes the loaded config to
+  never to the store, never committed. `collect()` passes the loaded config to
   every reader (`r.run(cfg)`), so read your key from there.
 - **Connectors are read-only against the world and write only `readings`.**
   Registration (§4) is a one-time setup step, not something a running
@@ -376,7 +358,7 @@ never carry data.
 
 ### 4.1 Catalog preset
 
-The 26 presets in a fully migrated store (14 from `supabase/seed.sql`, twelve
+The 26 presets in a fully migrated store (14 from `db/seed.sql`, twelve
 more from migration 40). In the dashboard: **Settings → Add a tool**, which
 records the plan and the charge as well. From the command line
 (`node src/index.mjs --list-catalog` to see the slugs):
@@ -391,8 +373,7 @@ one OpenAI display name. It survives only as an internal source key the helper's
 rollout-log reader still emits, aliased back to the ChatGPT buckets in
 `bucketMap()`.)
 
-This calls `rpc('instantiate_tool', { p_slug, p_plan })` **as the signed-in
-user** (the RLS-safe alternative to the SQL editor) and prints the created
+This calls `rpc('instantiate_tool', { p_slug, p_plan })` and prints the created
 buckets. `instantiate_tool` (migration 2, revised in 6) materializes every
 `catalog_bucket_templates` row into a `limit_buckets` row (copying
 `default_allotment`, `reset_interval`, `default_low_balance_threshold`) plus
@@ -415,10 +396,8 @@ Notes:
 custom tool that a slug-addressed reader can reach. Add your tool
 to the shared catalog, then instantiate it. The catalog tables
 (`tool_catalog`, `catalog_bucket_templates`) are user-agnostic reference data
-— authenticated users can only read them (RLS, migration 4), so you insert the
-rows as `postgres`: in the Supabase SQL editor on a hosted project, or directly
-against the local store's Postgres. Superuser bypasses RLS, and these tables have
-no `user_id`, so the §4.4 failure mode does not apply here:
+with no `user_id`. Insert the rows with `node local/src/run-sql.mjs <file>`,
+with Tokenburn quit:
 
 ```sql
 insert into tool_catalog (slug, provider, name, description, default_method, default_feasibility)
@@ -434,7 +413,7 @@ from tool_catalog where slug = 'mytool';
 
 Then `node src/index.mjs --instantiate mytool`, and your reader emits
 `{ tool: 'mytool', bucketLabel: 'monthly credits', ... }`. Mirror
-`supabase/seed.sql` for the template column style; templates are unique per
+`db/seed.sql` for the template column style; templates are unique per
 `(catalog_id, label)`.
 
 ### 4.3 A tool with no catalog entry — `onboard_custom_subscription`
@@ -510,19 +489,12 @@ Settings, or write to it the §4.4 way.
 ### 4.4 Direct insert
 
 Insert the
-`tools → limit_buckets → ingestion_sources` chain yourself. **This must run AS
-YOUR USER: every owner table has `user_id NOT NULL DEFAULT auth.uid()`, so a
-bare superuser/SQL-editor insert without a user context FAILS immediately**
-(and before this guard such rows were silently invisible under RLS — NULL
-never matches `user_id = auth.uid()`). The `set_config` pattern from
-`supabase/examples/demo-stack.sql` makes `auth.uid()` resolve to you inside a
-superuser session:
+`tools → limit_buckets → ingestion_sources` chain yourself. Every owner table
+has `user_id NOT NULL DEFAULT auth.uid()`; on the local store `auth.uid()` is a
+constant, so the column fills itself and you never set it:
 
 ```sql
 begin;
--- Make auth.uid() return your user for this transaction (superuser path).
--- Get the UUID from Dashboard > Authentication after creating your user.
-select set_config('request.jwt.claim.sub', 'YOUR-USER-ID', true);
 
 do $$
 declare
@@ -539,9 +511,8 @@ end $$;
 commit;
 ```
 
-(Through an authenticated client — PostgREST with your JWT — `auth.uid()` is
-already you; skip the `set_config` line. Against the local store `auth.uid()` is
-a constant and there is no JWT at all.) Remember §2: a tool created this way
+Quit Tokenburn and apply the file with `node local/src/run-sql.mjs <file>`.
+Remember §2: a tool created this way
 has no catalog slug, so the helper's bucket map will never route readings to
 it. Feed it manually, or via a writer that resolves the bucket id itself —
 select `id from limit_buckets where tool_id = ...` once and cache it, rather
@@ -565,7 +536,7 @@ How the vendor's limit behaves decides the bucket columns
 | The limit is… | `kind` | `reset_kind` | `intent` | Also set |
 |---|---|---|---|---|
 | A **rolling window** ("5h from first use", weekly cap) | `renewing_allotment` | `rolling` | `maximize` | `reset_interval` (`'5 hours'`, `'7 days'`). No `anchor_at`; the live countdown comes from the reading's `resets_at`. |
-| A **calendar quota** ("500 credits/month, renews on the 7th") | `renewing_allotment` | `fixed` | `maximize` | `reset_interval` (`'1 mon'`, `'1 day'`, `'1 year'`) **and** `anchor_at` = the real billing day (UTC instant; see the DST caveat in `supabase/README.md`). |
+| A **calendar quota** ("500 credits/month, renews on the 7th") | `renewing_allotment` | `fixed` | `maximize` | `reset_interval` (`'1 mon'`, `'1 day'`, `'1 year'`) **and** `anchor_at` = the real billing day (UTC instant; see the DST caveat in `db/README.md`). |
 | A **wallet** (prepaid $, drawdown credits, no reset) | `prepaid_balance` | `none` | `conserve` | `reset_interval` null; `allotment` optional — see below; `low_balance_threshold` in bucket units (warning at ≤ threshold, critical at ≤ half, depleted at 0; USD presets default to $5). |
 | A **grant that refills on a date AND accumulates** ("1,500 credits/month, what you don't spend carries over") | `prepaid_balance` | `fixed` | `conserve` | `reset_interval '1 mon'` + `anchor_at`; `rollover=true`, `rollover_periods=1`. **Not `maximize`** — nothing is stranded by the clock, so an underutilization flash would be warning about credits that were never at risk. Agent Opus and HeyGen are this shape. |
 
@@ -590,7 +561,7 @@ Supporting choices:
   denominator for a pool that had none, so: state it when you know it, leave it
   null when you don't, never guess.
 
-Real examples of every row: `supabase/seed.sql` (ChatGPT = rolling,
+Real examples of every row: `db/seed.sql` (ChatGPT = rolling,
 HeyGen/Copilot = fixed, DeepSeek/Grok = wallet) and migration 42 (HeyGen's two
 pools — the monthly grant and the balance that carries).
 

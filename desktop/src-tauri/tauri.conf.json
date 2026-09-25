@@ -2,10 +2,10 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Tokenburn",
   "version": "0.1.0",
-  "identifier": "com.seanjosephs.tokentool",
+  "identifier": "com.seanjosephs.tokenburn",
   "build": {
     "frontendDist": "../../dashboard",
-    "beforeBundleCommand": "sh src-tauri/stage-resources.sh"
+    "beforeBuildCommand": "sh src-tauri/stage-resources.sh"
   },
   "app": {
     "withGlobalTauri": true,

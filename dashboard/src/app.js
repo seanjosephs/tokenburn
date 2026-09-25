@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import htm from "htm";
-import { createClient } from "@supabase/supabase-js";
+import { createStore, localStoreUrl, RETIRED_CONFIG_KEY } from "./store-client.mjs";
 import { COLORS, brandOf, headroom, groupByTool, walletRunway, fmtDur, staleAction,
          rollupIsStale, wasteStats, dollarPerActiveDay, subscriptionsOf,
          creditsAtRisk, ledgerCreditsAtRisk, gaugeGroups, activityBySubscription, toolForSlug, engagementByTool,
@@ -17,7 +17,7 @@ import { shouldKickHelper, HELPER_KICK_KEY } from "./compact-lib.mjs";
 import { monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
          gaugeBandModels, bandGeometry, bandLabelRadius, worstBandVerdict } from "./ultra-lib.mjs";
 import { planOptions, resolvePlan, catalogAsOf, planMeta, defaultPlanName, purchasablePlans, planDisplayName } from "./catalog.js";
-import { indexSubscriptions, resolveSubscription, normalizeConf,
+import { indexSubscriptions, resolveSubscription, normalizeConf, onboardDraftMissing,
          confFromSubscription, subscriptionPatchFromConf,
          NON_SUBSCRIPTION_FIELDS, localDateISO, validateCreditEntry,
          unifiedSubscriptionTimeline, subscriptionPlanChangeArgs, subscriptionDisplayConf,
@@ -42,31 +42,10 @@ function openSite(url){
   if (typeof inv === "function") { Promise.resolve(inv("open_url", { url })).catch(()=>{}); }
   else window.open(url, "_blank", "noopener");
 }
-const CFG_KEY = "tokentool";
-// Stored config is url/anonKey/email ONLY — the password never lives at rest.
-// Sessions survive reloads via supabase-js persistSession (refresh tokens).
-// The local store, served by `node local/src/server.mjs`. When the page is itself
-// served from loopback, its own origin IS the store; inside the Tauri shell the
-// origin is tauri://localhost, so fall back to the well-known port.
-const LOCAL_PORT = 6601;
-function localConfig(){
-  const here = location.origin;
-  const url = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(here)
-    ? here : `http://127.0.0.1:${LOCAL_PORT}`;
-  return { url, anonKey: "local", email: "local@tokenburn", local: true };
-}
-function readCfg(){
-  let stored = null;
-  try { stored = JSON.parse(localStorage.getItem(CFG_KEY) || "null"); } catch { stored = null; }
-  if (stored && stored.password != null){ // purge legacy persisted passwords
-    delete stored.password;
-    localStorage.setItem(CFG_KEY, JSON.stringify(stored));
-  }
-  // Local-first: with nothing configured, the store on this machine is the target.
-  // A saved hosted config still wins, so existing installs are untouched.
-  return window.TOKENTOOL_CONFIG || stored || localConfig();
-}
-const cfg0 = readCfg();
+// The store on this machine is the only store there is: no URL to enter, no
+// key, nothing to sign in to. Loopback is the whole of its access control.
+const STORE_URL = localStoreUrl(location.origin);
+try { localStorage.removeItem(RETIRED_CONFIG_KEY); } catch {}
 
 // ---- small helpers ----
 const pctLeft = (b) => { const h = headroom(b); return h == null ? null : Math.round(h); };
@@ -1230,6 +1209,12 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
   });
   const [valueOrder, setValueOrder] = useState(() => readOrder(VALUE_ORDER_KEY));
   const orderedRows = applyOrder(rows, valueOrder, localKeyFor);
+  // Nothing tracked yet? Then two of the blocks above "Add a tool" are talking
+  // about rows that do not exist: the headroom note annotates an empty ledger,
+  // and Ultra placement offers to save a list of nothing. Sending someone here
+  // from the setup guide's "Open Settings" put both of them between that person
+  // and the only thing they came to do. They appear with the first tool.
+  const hasLedger = orderedRows.length > 0;
 
   // ---- renewal card inputs (TT-049) ----
   // The queue keys on subscriptions.id; the Value rows key on provider·plan.
@@ -2076,7 +2061,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
             </label>
             <label class="settings-band-cell" style=${{flex:"0 0 150px"}}>
               <span class="settings-band-label">start</span>
-              <input type="date" value=${editConf.startDate ?? ""}
+              <input type="date" value=${editConf.startDate ?? ""} class=${editConf.startDate ? "" : "is-empty"}
                 onChange=${e=>updateCost(s.key,{startDate:e.target.value})}/>
             </label>
             <div class="settings-band-spacer"></div>
@@ -2394,9 +2379,9 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         ${(openKey ? orderedRows.filter((row) => localKeyFor(row) === openKey) : orderedRows).map(ledgerRow)}
       </div>
       ${!openKey ? saveErrorBanner : null}
-      ${!openKey?html`<div class="text-[12px] text-faint mt-1.5">Headroom is never waste — "review" needs barely-used AND never-near-the-ceiling on trustworthy data. Hours/conversations come from your local session logs${activity&&activity.length?"":" (collecting — activity table not live yet)"}.</div>`:null}
+      ${!openKey && hasLedger?html`<div class="text-[12px] text-faint mt-1.5">Headroom is never waste — "review" needs barely-used AND never-near-the-ceiling on trustworthy data. Hours/conversations come from your local session logs${activity&&activity.length?"":" (collecting — activity table not live yet)"}.</div>`:null}
     </div>
-    ${!openKey ? html`<${UltraPlacementSettings} tools=${tools} rollups=${rollups} ultraPlacement=${ultraPlacement}
+    ${!openKey && hasLedger ? html`<${UltraPlacementSettings} tools=${tools} rollups=${rollups} ultraPlacement=${ultraPlacement}
         valueRows=${buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, now })}
         sb=${sb} onChanged=${onChanged}/>` : null}
     ${!openKey?html`<div>
@@ -2420,7 +2405,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       </div>
       ${tracked && tracked.length === 0 ? html`<div class="text-[12px] text-dim mb-3">Nothing is tracked yet. Pick the ones you actually pay for — a preset arrives knowing where its numbers come from, so its dial fills itself. Paying for something that isn't here? <b class="text-ink">Add anything</b>, below.</div>` : null}
       ${catalog==null ? html`<div class="text-faint text-[12px]">loading catalog…</div>`
-      : !catalog.length ? html`<div class="text-faint text-[12px]">catalog unreachable — apply supabase/seed.sql, or use <span class="mono">node helper/src/index.mjs --instantiate <slug></span></div>`
+      : !catalog.length ? html`<div class="text-faint text-[12px]">catalog unreachable — apply db/seed.sql, or use <span class="mono">node helper/src/index.mjs --instantiate <slug></span></div>`
       : html`<div class="grid gap-3" style=${{gridTemplateColumns:"repeat(6,1fr)"}}>
         ${addable.map(c=>{
           const icon = logoFor(c.name);
@@ -2440,7 +2425,8 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
           const d = onboardDraft;
           const plans = planOptions(c.provider);
           const apple = d.managedVia === "apple_app_store";
-          const submitDisabled = !d.managedVia || !((d.planLabel||"").trim()) || busy===c.slug;
+          const missing = onboardDraftMissing(d);
+          const submitDisabled = missing.length > 0 || busy===c.slug;
           const form = html`<div key=${c.slug+":form"} class="bg-panel border border-[#00E5FF] rounded-lg p-4 flex flex-col gap-3" style=${{gridColumn:"1 / -1"}}>
             <div class="text-[13px] font-bold text-ink">Add ${c.name}</div>
             <!-- One horizontal band. A plan has a NAME; what it costs is a separate
@@ -2499,7 +2485,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
 
               ${d.cadence!=="none" ? html`<label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">Last billed
                 <div class="flex items-center gap-2">
-                  <input type="date" class="w-36 mono text-[12px]" disabled=${d.dontKnow} value=${d.lastBilled ?? ""} onChange=${e=>setOnboardDraft(prev=>({...prev, lastBilled:e.target.value}))}/>
+                  <input type="date" class=${"w-36 mono text-[12px]"+(d.lastBilled?"":" is-empty")} disabled=${d.dontKnow} value=${d.lastBilled ?? ""} onChange=${e=>setOnboardDraft(prev=>({...prev, lastBilled:e.target.value}))}/>
                   <label class="flex items-center gap-1.5 text-[12px] text-faint normal-case tracking-normal font-normal">
                     <input type="checkbox" style=${{width:14, height:14, padding:0, accentColor:"#00E5FF"}} checked=${!!d.dontKnow}
                       onChange=${e=>setOnboardDraft(prev=>({...prev, dontKnow:e.target.checked, lastBilled: e.target.checked?"":prev.lastBilled}))}/> don't know
@@ -2525,6 +2511,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
               <button class="text-[12px] font-bold uppercase tracking-[.12em] border border-[#00E5FF] text-[#00E5FF] rounded px-4 py-1.5 disabled:opacity-40"
                 disabled=${submitDisabled} onClick=${()=>submitOnboard(c)}>${busy===c.slug?"adding…":`Add ${c.name}`}</button>
               <button class="text-[12px] uppercase tracking-[.08em] text-faint hover:text-ink" onClick=${()=>{setOnboardSlug(null); setOnboardDraft({});}}>Cancel</button>
+              ${missing.length && busy!==c.slug ? html`<span class="text-[12px] text-faint">Still needed: ${missing.join(" · ")}</span>` : null}
             </div>
           </div>`;
           return [card, form];
@@ -2552,7 +2539,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         </div>
       </div>`:null}
       ${msg?html`<div class="text-[12px] mt-2" style=${{color:msg.includes("failed")||msg.includes(":")&&!msg.includes("added")?COLORS.conserve:COLORS.ready}}>${msg}</div>`:null}
-      <div class="text-[12px] text-faint mt-1.5">Adds the tool + its charge as YOUR user (RLS-safe RPC — never the SQL editor). Feeds: ChatGPT + Claude are automatic (helper); Gemini/Flow read on visit (extension).</div>
+      <div class="text-[12px] text-faint mt-1.5">Adds the tool and its charge to the store on this Mac. Feeds: ChatGPT and Claude Code through the helper; Gemini and Flow through the browser extension.</div>
       `; })()}
     </div>
     <div class="mt-7">
@@ -3477,8 +3464,9 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
 //
 // The order here is the order that actually works: a tool first, because the
 // helper writes readings into buckets and a store with no tools has none. Each
-// step reports its own state from real evidence — rows in your store and the
-// LaunchAgent plist on disk — so nothing is ticked off on your say-so.
+// step reports its own state from real evidence — rows in your store, and a
+// LaunchAgent whose node and script are still on disk — so nothing is ticked
+// off on your say-so.
 function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
   const [copied, setCopied] = useState(null);
   const hasTool     = (tools || []).length > 0;
@@ -3499,10 +3487,11 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
       body: "Settings → Add a tool. Pick only the ones you actually pay for — a preset you don't pay for is a dial that can never carry data.",
       action: !hasTool ? html`<button class="setup-step-action" onClick=${onGoSettings}>Open Settings</button>` : null },
     { done: helperOn, title: "Install the helper",
-      // Four states, because three of them used to fall through to "Paste this
-      // in Terminal:" above a command that never rendered — on first paint
+      // Separate states, because three of them used to fall through to "Paste
+      // this in Terminal:" above a command that never rendered — on first paint
       // while /healthz is still in flight, and whenever the server cannot find
-      // a runnable helper at all.
+      // a runnable helper at all. A scheduled job whose node or script is gone
+      // is not installed: it says what is missing and asks for the command again.
       body: helperOn
         ? "Scheduled. It runs every 5 minutes and at login, reading ChatGPT's weekly quota and Claude Code's windows from local files on this machine."
         : health == null
@@ -3511,6 +3500,10 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
         ? "You are running Tokenburn from the disk image. Drag it to Applications and open it from there first — the scheduler records wherever it is run from, and a disk image goes away when you eject it."
         : !cmd
         ? "This copy of Tokenburn cannot find its own helper, so there is no command to give you. A downloaded .app should carry it; a checkout has it at helper/schedule/install.sh. ChatGPT and Claude Code stay hand-fed until it is found."
+        : health.helperProblem?.kind === "node-missing"
+        ? `The helper is scheduled, but the Node it runs is gone (${health.helperProblem.path}), so it has not run since. Paste this in Terminal to schedule it with the Node you have now:`
+        : health.helperProblem?.kind === "script-missing"
+        ? `The helper is scheduled from a copy of Tokenburn that is no longer there (${health.helperProblem.path}). Paste this in Terminal to schedule it from this one:`
         : "ChatGPT and Claude Code fill themselves once this is scheduled. It reads local files, opens no browser, sends nothing, and costs nothing. Paste this in Terminal:",
       action: (!helperOn && cmd) ? html`<div class="setup-step-cmd">
         <code>${cmd}</code>
@@ -3612,10 +3605,10 @@ function App(){
     setFocusSub({ subscriptionId, n: Date.now() });
     setTab("settings");
   };
-  const [err, setErr] = useState(cfg0 ? "" : "config");
+  const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const [now, setNow] = useState(new Date());
-  const pollRef = useRef(null), chanRef = useRef(null);
+  const pollRef = useRef(null);
   useEffect(()=>{ const id=setInterval(()=>setNow(new Date()),1000); return ()=>clearInterval(id); },[]);
 
   // Content-fit the MAIN window (no-op in a plain browser): a ResizeObserver
@@ -3631,7 +3624,7 @@ function App(){
     const inv = (t && t.core && t.core.invoke) || (t && t.invoke);
     if (typeof inv !== "function") return; // plain browser — nothing to fit
     const el = wrapRef.current;
-    if (!el) return; // wrapper hasn't mounted yet (still on Connect/Connecting) — re-runs once it has
+    if (!el) return; // wrapper hasn't mounted yet (still connecting) — re-runs once it has
     let raf = 0;
     let settleTimer = 0;
     // +40 buffer: a live pass found a persistent few-px scrollbar the plain
@@ -3823,56 +3816,31 @@ function App(){
       setTimeout(() => safeLoad(sbRef.current), 6000);
     }
   };
-  const connect = async (conf) => {
-    // Local mode: the store is a Postgres on this machine, reached over loopback.
-    // There is no auth server and no tenancy, so there is nothing to sign in to.
-    const isLocal = !!conf.local;
-    const c = createClient(conf.url, conf.anonKey, { auth:{ persistSession:!isLocal, autoRefreshToken:!isLocal }});
-    if (isLocal) {
-      // nothing to do — every request is already authorized by being on loopback
-    } else if (conf.password){
-      const { error } = await c.auth.signInWithPassword({ email:conf.email, password:conf.password });
-      if (error) throw error;
-    } else {
-      // no password on hand: reconnect from the persisted session (refresh token)
-      const { data } = await c.auth.getSession();
-      if (!data?.session) throw new Error("Signed out — enter your password to reconnect.");
-    }
-    localStorage.setItem(CFG_KEY, JSON.stringify({ url:conf.url, anonKey:conf.anonKey, email:conf.email }));
-    setSb(c); setErr(""); await load(c);
-    // Reconnect must replace, not stack, the realtime channel and poller.
-    chanRef.current?.unsubscribe();
-    // Local mode has no realtime websocket; polling loopback is free, so poll faster
-    // instead and skip the socket entirely rather than let it retry forever.
-    if (!isLocal) {
-      chanRef.current = c.channel("tt")
-        .on("postgres_changes",{event:"*",schema:"public",table:"readings"},()=>safeLoad(c))
-        .on("postgres_changes",{event:"*",schema:"public",table:"transactions"},()=>safeLoad(c))
-        .on("postgres_changes",{event:"*",schema:"public",table:"outputs"},()=>safeLoad(c)).subscribe();
-    }
+  const connect = async () => {
+    const c = createStore(STORE_URL);
+    await load(c);
+    setSb(c); setErr("");
+    // Reconnect must replace, not stack, the poller. Polling loopback is free.
     if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(()=>safeLoad(c), isLocal ? 5000 : 30000);
+    pollRef.current = setInterval(()=>safeLoad(c), 5000);
   };
-  useEffect(()=>{
-    if (!cfg0) return;
-    let cancelled = false;
-    // The desktop shell boots the local store alongside the window, so the first
-    // attempt can beat it to the port. Retry briefly before showing an error.
-    (async () => {
-      const attempts = cfg0.local ? 20 : 1;
-      for (let i = 0; i < attempts && !cancelled; i++) {
-        try { await connect(cfg0); return; }
-        catch (e) {
-          if (i === attempts - 1) { if (!cancelled) setErr(e.message||"connect failed"); return; }
-          await new Promise(r => setTimeout(r, 500));
-        }
+  // The desktop shell boots the store alongside the window, so the first
+  // attempt can beat it to the port. Retry briefly before showing an error.
+  const startRef = useRef(0);
+  const start = async () => {
+    const run = ++startRef.current;
+    setErr("");
+    for (let i = 0; i < 20 && run === startRef.current; i++) {
+      try { await connect(); return; }
+      catch (e) {
+        if (i === 19) { if (run === startRef.current) setErr(e.message||"connect failed"); return; }
+        await new Promise(r => setTimeout(r, 500));
       }
-    })();
-    return () => { cancelled = true; };
-  },[]);
-  // fresh-when-observed: window focus and wake-from-sleep re-query immediately
-  // (realtime websockets are flaky across sleep; the 30s poll is the backstop,
-  // this makes "I just looked at it" always current).
+    }
+  };
+  useEffect(()=>{ start(); return () => { startRef.current++; }; },[]);
+  // fresh-when-observed: window focus and wake-from-sleep re-query immediately,
+  // so "I just looked at it" is always current rather than up to a poll behind.
   useEffect(()=>{
     const go = () => { if (sbRef.current) safeLoad(sbRef.current); };
     const onVis = () => { if (!document.hidden) go(); };
@@ -3883,7 +3851,7 @@ function App(){
 
   const rollups = useMemo(()=> data ? groupByTool(data.buckets) : [], [data]);
 
-  if (err==="config" || (err && !data)) return html`<${Connect} initial=${cfg0} onConnect=${connect} err=${err==="config"?"":err}/>`;
+  if (err && !data) return html`<${StoreUnreachable} url=${STORE_URL} err=${err} onRetry=${start}/>`;
   if (!data) return html`<div class="p-10 text-dim">Connecting…</div>`;
 
   const TabBtn = ({id,label}) => html`<button type="button" role="tab" aria-selected=${tab===id} onClick=${()=>setTab(id)}
@@ -3915,7 +3883,7 @@ function App(){
     </header>
     <div class=${tab==="ultra"?"tokenburn-ultra-page":"tokenburn-settings-page"}>
       ${loadErr?html`<div class="tokenburn-load-error" style=${{borderColor:COLORS.critical,color:COLORS.critical}}>
-        Data refresh failed: ${loadErr} — showing the last loaded snapshot. Check your connection / session.</div>`:null}
+        Data refresh failed: ${loadErr} — showing the last loaded snapshot.</div>`:null}
       ${showGuide ? html`<${SetupGuide} tools=${data.tools} readings=${readingCount} health=${health}
         onGoSettings=${()=>setTab("settings")} onDismiss=${()=>setGuideHidden(true)}/>` : null}
       ${showExtensionCard ? html`<${ExtensionCard} health=${health}
@@ -3932,21 +3900,16 @@ function App(){
   </div>`;
 }
 
-function Connect({ initial, onConnect, err }){
-  const [f, setF] = useState({ url:"", anonKey:"", email:"", password:"", ...(initial||{}) });
-  const [m, setM] = useState(err||"");
-  // connect() persists url/anonKey/email itself — the password is used once and dropped
-  const go = async (e)=>{ e.preventDefault(); try{ await onConnect(f); }catch(x){ setM(x.message||"failed"); } };
-  const field = (k,label,type) => html`<label class="block"><div class="text-[12px] tracking-[.2em] uppercase text-dim mt-3 mb-1.5">${label}</div>
-    <input class="w-full" type=${type||"text"} value=${f[k]} onChange=${e=>setF({...f,[k]:e.target.value})}/></label>`;
+// Shown only when the store never answered. In the app it starts with the
+// window, so this is the store failing to start, not a setting to fill in.
+function StoreUnreachable({ url, err, onRetry }){
   return html`<div class="min-h-screen flex items-center justify-center p-6">
-    <form class="w-full max-w-[420px] border border-line bg-panel p-7" onSubmit=${go}>
-      <div class="tracking-[.2em] uppercase text-sm font-semibold">Connect</div>
-      <p class="text-dim text-xs mt-1 mb-2 leading-relaxed">Tokenburn has no servers. Point it at your own Supabase — nothing leaves your machine.</p>
-      ${field("url","Supabase URL")} ${field("anonKey","Anon key")} ${field("email","Email")} ${field("password","Password","password")}
-      <button class="w-full mt-5 py-3 font-bold uppercase tracking-[.16em] text-xs" style=${{background:COLORS.ignite,color:"#111"}}>Connect</button>
-      <div class="text-xs mt-3" style=${{color:COLORS.critical}}>${m}</div>
-    </form></div>`;
+    <div class="w-full max-w-[420px] border border-line bg-panel p-7">
+      <div class="tracking-[.2em] uppercase text-sm font-semibold">Can't reach the store</div>
+      <p class="text-dim text-xs mt-2 leading-relaxed">Tokenburn keeps its data in a store on this machine, at <span class="mono">${url}</span>. It didn't answer.</p>
+      <div class="text-xs mt-3" style=${{color:COLORS.critical}}>${err}</div>
+      <button type="button" onClick=${onRetry} class="w-full mt-5 py-3 font-bold uppercase tracking-[.16em] text-xs" style=${{background:COLORS.ignite,color:"#111"}}>Try again</button>
+    </div></div>`;
 }
 
 createRoot(document.getElementById("root")).render(html`<${App}/>`);

@@ -3,7 +3,7 @@
 // Migrations 21–23 built `subscriptions` + `subscription_tools` and left them
 // INERT: the dashboard still reads cost from tool_settings.monthly_cost merged
 // with the browser's `tokentool.subCost`. This module is the bridge that makes
-// the tables real, and it is deliberately pure — no Supabase client, no
+// the tables real, and it is deliberately pure — no store client, no
 // localStorage, no DOM — so the part that can silently corrupt Sean's cost data
 // (the key mapping) is testable without a browser.
 //
@@ -629,6 +629,21 @@ export function presetDraft(current, preset, provider, toolName, prevPreset = nu
   return { planId: preset.id, planIdx: null, metered: preset.metered, label, ...cycle };
 }
 
+// What the catalog Add form still needs before it can submit, in the words the
+// form shows. An empty Last billed is not an answer: WebKit paints today's date
+// into an empty date field, so the form looked filled while it saved no billing
+// anchor and the new row read "renewal not set". The date is asked for the way
+// "billed through" is: a real date, or "don't know" ticked on purpose. A
+// prepaid tool has no billing date to ask for.
+export function onboardDraftMissing(draft) {
+  const d = draft || {};
+  const missing = [];
+  if (!String(d.planLabel ?? "").trim()) missing.push("a plan name");
+  if (!d.managedVia) missing.push("who bills you");
+  if (d.cadence !== "none" && !d.dontKnow && !d.lastBilled) missing.push("when it last charged you, or don't know");
+  return missing;
+}
+
 // Whether the drawer shows a NAME field (Sean 2026-09-19: "the plan is the
 // name"). A row on a catalog plan never shows one: the plan cell beside it
 // already names the charge, for a single tool or a shared charge alike. Only a
@@ -866,7 +881,7 @@ export function formatPoolAmount(value, unit) {
 // was forced to charge cadence 'none' and reported as free even when billed
 // monthly. The charge is now its own answer.
 // Everything below mirrors public.onboard_custom_subscription
-// (supabase/migrations/20260701000044_custom_onboarding.sql) so the card can
+// (db/migrations/20260701000044_custom_onboarding.sql) so the card can
 // show the row Sean is about to get BEFORE it is written. The SQL is the
 // authority — it is reachable from psql and the helper, and its NOT NULL enum
 // columns cannot be left to a caller that might not exist. This half exists

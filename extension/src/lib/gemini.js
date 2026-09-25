@@ -18,7 +18,7 @@ import { asText, findAll, excerptAround } from './text.js';
 
 const TOOL = 'gemini-app';
 
-// Pinned routing (byte-exact bucket labels, per supabase/seed.sql). Anchors
+// Pinned routing (byte-exact bucket labels, per db/seed.sql). Anchors
 // accept the real heading first, then legacy/locale variants.
 const WINDOWS = [
   { label: '5-hour window', anchor: /current usage|5[\s-]?h(?:ou)?r|five[\s-]hour/i },

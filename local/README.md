@@ -16,7 +16,7 @@ serves the dashboard.
 
 **Real Postgres.** [PGlite](https://pglite.dev) is PostgreSQL compiled to
 WebAssembly, running against a directory on disk. The schema is not a port — the
-same `supabase/migrations/*.sql` are applied unmodified, views and PL/pgSQL
+same `db/migrations/*.sql` are applied unmodified, views and PL/pgSQL
 functions included.
 
 That equivalence was measured, not assumed. A differential test ran the identical
@@ -32,16 +32,15 @@ No semantic divergence was found.
 |---|---|
 | `src/db.mjs` | Opens the store, applies migrations incrementally, seeds the catalog once |
 | `src/postgrest.mjs` | Translates the PostgREST query subset into SQL |
-| `src/server.mjs` | HTTP on loopback; serves the API, the dashboard, and a generated `local-config.js` |
+| `src/server.mjs` | HTTP on loopback; serves the API and the dashboard |
 | `src/origin.mjs` | Which browser origins and Host names the server answers; everything else is 403 |
 | `src/backup.mjs` | Dumps the store to one file, and restores one back |
 | `src/run-sql.mjs` | Applies a `.sql` file to the store (there is no `psql` here) |
-| `src/import-from-supabase.mjs` | One-off import from a hosted project |
 | `test/*.test.mjs` | Regression suites, one per migration that earned one |
 
 Reopening an existing store applies only migrations it has not seen —
 `tokenburn_schema_version` tracks them — so startup is cheap and idempotent.
-There are 58 of them, plus `seed.sql`, which is tracked by the same table under
+There are 59 of them, plus `seed.sql`, which is tracked by the same table under
 its own sentinel rather than by "is `tool_catalog` empty" — later migrations add
 catalog rows, so emptiness stopped being a reliable signal.
 
@@ -57,8 +56,9 @@ node --test local/test/*.test.mjs
 ## The API surface
 
 Deliberately small: only what the dashboard, helper, and extension actually issue.
-It is a PostgREST *subset*, not a reimplementation, so `supabase-js` talks to it
-unchanged.
+It is a PostgREST *subset*, not a reimplementation. The dashboard's client
+(`dashboard/src/store-client.mjs`), the helper's and the extension's are each a
+few `fetch` calls against it.
 
 - `GET /rest/v1/{relation}` with `select`, `order`, `limit`, `offset`, and the
   filters `eq` `neq` `gt` `gte` `lt` `lte` `like` `ilike` `in` `is`
@@ -133,13 +133,12 @@ none of its buckets is reachable. Its readings are typed in from Settings.
 
 ## Auth
 
-There isn't any. The server binds to `127.0.0.1` only, and `auth.uid()` is a
-constant. `/auth/v1/*` returns a well-formed inert session purely so clients that
-still call sign-in get an answer instead of a connection error.
+There isn't any. The server binds to `127.0.0.1` only, `auth.uid()` is a
+constant, and no client sends a credential. There is no `/auth/v1`: nothing
+signs in. `src/origin.mjs` decides which browser origins may call it.
 
-The schema's RLS policies are left in place, unused — keeping the migrations
-byte-identical to the hosted ones is worth more than deleting policies that
-nothing evaluates.
+The schema's RLS policies are left in place, unused: migrations are not edited
+after they ship, and nothing evaluates the policies.
 
 ## Where your data lives
 
@@ -169,12 +168,12 @@ the demo stack, a one-off correction, anything the PostgREST subset cannot
 express — stop the store and use the runner:
 
 ```bash
-node local/src/run-sql.mjs supabase/examples/demo-stack.sql
+node local/src/run-sql.mjs db/examples/demo-stack.sql
 ```
 
-## Using a hosted Supabase instead
+## There is no hosted mode
 
-Still supported and still wins when configured. Set `url` and `anonKey` in
-`helper/local-config.json`, or `TOKENTOOL_SUPABASE_URL` /
-`TOKENTOOL_SUPABASE_ANON_KEY`, and the helper targets that instead. The dashboard
-uses a saved config over the local default for the same reason.
+The helper and the dashboard read the store on this machine and nothing else. A
+`url` in `local-config.json` may name a different loopback port, and the helper
+refuses anything that is not on this machine rather than quietly sending your
+readings to it.

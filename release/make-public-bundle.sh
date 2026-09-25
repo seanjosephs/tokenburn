@@ -57,10 +57,10 @@ done < "$REPO_ROOT/release/EXCLUDE.txt"
 
 # --- 3. the repo is published under a different name -------------------------
 # The private repo is genuinely called token-tool and its README is correct
-# about that. Only the clone path changes in public; every internal identifier
-# (catalog slugs, env vars, localStorage keys, the bundle id) deliberately keeps
-# its original spelling, because changing one would sign users out or orphan
-# their settings.
+# about that. Only the clone path changes in public. The internal names that
+# still say tokentool (stored-settings keys, extension messages, the helper's
+# LaunchAgent label) deliberately keep it, because renaming one would orphan
+# settings on machines that already run it.
 echo "rewriting clone paths -> $PUBLIC_OWNER/$PUBLIC_SLUG"
 find "$STAGE" -type f -name '*.md' -print0 | while IFS= read -r -d '' f; do
   perl -pi -e "
@@ -79,10 +79,11 @@ t = io.open(p, encoding='utf-8').read()
 old = """(The GitHub repo keeps its original `token-tool` name — clone paths, catalog
 slugs, env vars, and stored-settings keys are deliberately unchanged; only the
 product name is new.)"""
-new = """(Internals still spell it `tokentool` — catalog slugs, env vars, the macOS
-bundle identifier and stored-settings keys are deliberately unchanged. Renaming
-any of them would sign you out and orphan your settings, so only the product
-name is new.)"""
+new = """(A few internal names still say `tokentool`: the dashboard's stored-settings
+keys, the extension's message names, and the helper's LaunchAgent label and log
+file. Renaming them would orphan settings and schedules on machines that already
+run Tokenburn, so they stay. The app's bundle identifier did change once, to
+`com.seanjosephs.tokenburn`; the desktop section below says why.)"""
 if old not in t:
     sys.exit("README parenthetical not found — update make-public-bundle.sh")
 io.open(p, 'w', encoding='utf-8').write(t.replace(old, new))

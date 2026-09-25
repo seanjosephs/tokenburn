@@ -7,15 +7,17 @@ screen rather than sitting blank; this page is so you can check first.
 
 | Need | Why | Check |
 |---|---|---|
-| **A Mac.** Built and tested on macOS 26, Apple silicon | The app is a `.app` and the helper's schedule is a LaunchAgent. The store and dashboard are plain Node and a browser, but nothing else is tested | |
+| **A Mac with Apple silicon.** Tested on macOS 26 | The downloadable app is built for Apple silicon; an Intel Mac can build its own, untested. The helper's schedule is a LaunchAgent. The store and dashboard are plain Node and a browser, but nothing else is tested | `uname -m` prints `arm64` |
 | **Node 22.5 or newer** | The database (Postgres compiled to WebAssembly) runs on it. The app does not carry its own Node | `node --version` |
 | **Port 6601 free** on this machine | The store, the API and the dashboard are served there, on loopback only | `lsof -i tcp:6601` prints nothing |
 | About 45 MB for the app, plus your data | | |
 
 No account, no API key, no password, no Docker, no hosted service.
 
-Install Node with `brew install node`, or from nodejs.org. If Node is somewhere
-unusual, set `TOKENBURN_NODE` to its full path.
+Install Node from [nodejs.org/en/download](https://nodejs.org/en/download),
+either with the Terminal script the page leads with (it uses nvm) or the macOS
+Installer (.pkg) further down, or with `brew install node`. If Node is
+somewhere unusual, set `TOKENBURN_NODE` to its full path.
 
 **If Node is missing or too old**, the app opens a screen that says so, with
 what it found and where it looked. If Node is fine and the database still does
@@ -44,7 +46,8 @@ Web Store.
 
 ## To build the app yourself
 
-There is no download yet, so today this is how you get the app.
+The release DMG needs none of this. Build it yourself for an Intel Mac
+(untested), or to run your own changes.
 
 | Need | Get it |
 |---|---|
@@ -55,9 +58,10 @@ There is no download yet, so today this is how you get the app.
 
 Then `cd desktop && cargo tauri build`. The first build takes several minutes.
 
-A copy you build yourself opens normally. A copy someone sent you is blocked by
-macOS on first launch because it is not notarized: open it once, then allow it
-under System Settings → Privacy & Security → Open Anyway.
+A copy you build yourself opens normally. The downloaded DMG is blocked on its
+first launch because it is not notarized, until you allow it: open it once, then
+System Settings → Privacy & Security → Open Anyway, confirm, and enter an
+administrator's password. [QUICKSTART.md](QUICKSTART.md) has the four steps.
 
 ## To run it without the app
 

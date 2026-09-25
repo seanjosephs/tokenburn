@@ -25,7 +25,7 @@ hdiutil attach -nobrowse -quiet "$SHARE/Tokenburn.dmg" && echo "  mounted"
 cp -R /Volumes/Tokenburn/Tokenburn.app /Applications/ && echo "  copied to /Applications"
 hdiutil detach /Volumes/Tokenburn -quiet && echo "  ejected"
 codesign -v --strict /Applications/Tokenburn.app 2>&1 && echo "  signature valid"
-echo "  migrations bundled: $(ls /Applications/Tokenburn.app/Contents/Resources/resources/supabase/migrations | wc -l | tr -d ' ')"
+echo "  migrations bundled: $(ls /Applications/Tokenburn.app/Contents/Resources/resources/db/migrations | wc -l | tr -d ' ')"
 echo
 echo "== first launch, no data =="
 open -a /Applications/Tokenburn.app

@@ -1,5 +1,5 @@
 // compact-lib.mjs — pure helpers for the popover panel (dashboard/compact.html).
-// No DOM, no supabase, no imports beyond derive's dictionaries — node --test safe.
+// No DOM, no store client, no imports beyond derive's dictionaries — node --test safe.
 // compact.js does the wiring; everything decision-shaped lives here so it's testable.
 
 import { COLORS, brandOf, rollupIsStale, hintFor, headroom, staleAction,

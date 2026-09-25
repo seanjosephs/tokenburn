@@ -13,18 +13,9 @@
 --
 -- HOW TO RUN IT
 --
---   Local store (the normal path). Stop the app, then:
---     node local/src/run-sql.mjs supabase/examples/demo-stack.sql
---   or paste this file into any SQL client pointed at the store.
---
---   Hosted Supabase. Run it AS YOUR USER, not as an anonymous superuser: every
---   owner table is `user_id NOT NULL DEFAULT auth.uid()`, so rows without your
---   id are rejected and would be invisible under RLS anyway. Either
---     a) SQL editor / psql as postgres — create your user first
---        (Dashboard > Authentication > Add user), grab its UUID, put it in the
---        set_config line below, and run the file in one go; or
---     b) any authenticated client with your JWT — auth.uid() is already you, so
---        delete the set_config line.
+--   Quit Tokenburn (the store holds its one connection while running), then:
+--     node local/src/run-sql.mjs db/examples/demo-stack.sql
+--   user_id fills itself from auth.uid(), a constant on the local store.
 --
 -- Re-running errors on the tools natural key rather than silently duplicating
 -- your stack. Remove the demo tools first if you want a clean second run.
@@ -35,10 +26,6 @@
 -- =============================================================================
 
 begin;
-
--- Hosted/superuser path only — delete this line when running as yourself.
--- The local store ignores it: auth.uid() there is a constant.
-select set_config('request.jwt.claim.sub', 'YOUR-USER-ID', true);
 
 do $$
 declare

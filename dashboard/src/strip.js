@@ -61,8 +61,9 @@ const STALE_RING_ALPHA = 0.6;
 const BADGE = 14;                  // renewal badge box, pinned inside the logo's bottom-right corner
 const OVERFLOW_REST_ALPHA = 0.25;  // the overflow mark in the rest frame; the lit frame paints it at 1
 
-// The Tokenburn mark rides the strip in two roles (owner 2026-09-12): as the
-// logo swap while a tool overflows, and as the renewal badge. Its image key is
+// The Tokenburn mark rides the strip in three roles: as the logo swap while a
+// tool overflows and as the renewal badge (owner 2026-09-12), and alone when
+// there is nothing else to show, so the menu bar item never vanishes. Its image key is
 // namespaced so no tool name can ever collide with it in the loader's map.
 export const TOKENBURN_MARK = "tokenburn";
 export const markKey = (mark) => `mark:${mark}`;
@@ -280,10 +281,14 @@ function build(fresh, stale, { showPct, showStalePct = false, staleMode, plusN =
  *                       Only the overflow mark's opacity differs between the
  *                       two, so the width is identical by construction.
  * @returns {{ width, height, flashing,
- *            items: Array<{kind:'logo'|'badge'|'text'|'glyph'|'ring',
+ *            items: Array<{kind:'logo'|'badge'|'text'|'glyph'|'ring'|'mark',
  *            x, y, w, h, tool, value?, mark?, color, opacity}> }}
  *          flashing: true when a drawn logo carries the overflow mark, i.e.
  *          the two frames actually differ and Rust should alternate them.
+ *
+ * With nothing to show (no tools yet, only pools, or every tool hidden) the
+ * strip is the Tokenburn mark alone, never empty: the strip IS the menu bar
+ * item, and an empty image left nothing to click to open the popover.
  *
  * Degradation ladder when the strip is wider than maxWidth:
  *   1. drop the STALE tools' dimmed last-known % first
@@ -296,6 +301,12 @@ function build(fresh, stale, { showPct, showStalePct = false, staleMode, plusN =
  *   Renewal badges never drop: one whose logo is gone rides standalone at
  *   the end of whatever the ladder kept.
  */
+function idleLayout() {
+  const y = Math.round((HEIGHT - LOGO) / 2);
+  return { width: PAD * 2 + LOGO, height: HEIGHT, flashing: false,
+    items: [{ kind: "mark", x: PAD, y, w: LOGO, h: LOGO, mark: TOKENBURN_MARK, color: STRIP_INK, opacity: 1 }] };
+}
+
 export function layoutStrip(rollups, opts = {}) {
   const maxWidth = opts.maxWidth ?? DEFAULT_MAX_WIDTH;
   const settings = opts.settings || {};
@@ -305,7 +316,7 @@ export function layoutStrip(rollups, opts = {}) {
   const stale = staleTools(shown);
   // a due review or an overflow on a hidden tool still earns a marks-only strip
   const anyAlert = [...env.alerts.values()].some((a) => a.renewal || a.overflow);
-  if (!fresh.length && !stale.length && !anyAlert) return { width: 0, height: HEIGHT, items: [], flashing: false };
+  if (!fresh.length && !stale.length && !anyAlert) return idleLayout();
 
   const ladder = [
     { showPct: true, showStalePct: true, staleMode: "full" },
@@ -338,7 +349,7 @@ export function layoutStrip(rollups, opts = {}) {
 // mark (overflow swap or badge), the tool name for a vendored logo, null for
 // items that draw no image.
 export function imageKey(it) {
-  if (it.kind === "badge") return markKey(it.mark);
+  if (it.kind === "badge" || it.kind === "mark") return markKey(it.mark);
   if (it.kind === "logo") return it.mark ? markKey(it.mark) : it.tool;
   return null;
 }
@@ -405,7 +416,7 @@ export function drawStrip(ctx, layout, { logoImages = {} } = {}) {
       ctx.beginPath();
       ctx.arc(it.x + it.w / 2, it.y + it.h / 2, it.w / 2 - 1, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (it.kind === "badge") {
+    } else if (it.kind === "badge" || it.kind === "mark") {
       const img = logoImages[imageKey(it)];
       if (img) {
         ctx.drawImage(tintedSprite(ctx, img, it.w, it.h, it.color), it.x, it.y);

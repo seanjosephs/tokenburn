@@ -16,7 +16,7 @@ REPO=$(cd "$HERE/../.." && pwd)
 OUT="$HERE/resources"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/local" "$OUT/dashboard" "$OUT/supabase" "$OUT/helper"
+mkdir -p "$OUT/local" "$OUT/dashboard" "$OUT/db" "$OUT/helper"
 
 # Local store: source, manifest, and PGlite itself.
 cp -R "$REPO/local/src"          "$OUT/local/src"
@@ -25,16 +25,15 @@ cp    "$REPO/local/package.json" "$OUT/local/package.json"
 cp -R "$REPO/local/node_modules" "$OUT/local/node_modules"
 
 # Dashboard, minus the things a shipped app has no use for. local-config.js is
-# excluded on purpose: it is gitignored, may hold a personal backend, and the
-# server generates its own copy at request time anyway.
+# excluded on purpose: an older dashboard read it, it is gitignored, and a
+# checkout's copy may still name a personal backend. Nothing reads it now.
 cp -R "$REPO/dashboard/." "$OUT/dashboard/"
-rm -rf "$OUT/dashboard/test" "$OUT/dashboard/local-config.js" \
-       "$OUT/dashboard/local-config.example.js"
+rm -rf "$OUT/dashboard/test" "$OUT/dashboard/local-config.js"
 rm -f  "$OUT/dashboard"/mockup*.html
 
 # Schema: applied on first start against a fresh data dir.
-cp -R "$REPO/supabase/migrations" "$OUT/supabase/migrations"
-cp    "$REPO/supabase/seed.sql"   "$OUT/supabase/seed.sql"
+cp -R "$REPO/db/migrations" "$OUT/db/migrations"
+cp    "$REPO/db/seed.sql"   "$OUT/db/seed.sql"
 
 # Helper: no dependencies, so source and manifest are most of it — plus the
 # scheduling scripts. The dashboard's setup guide hands the user

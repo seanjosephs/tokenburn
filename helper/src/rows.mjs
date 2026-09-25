@@ -32,7 +32,7 @@ export function preferByKey(primary, fallback) {
 }
 
 // Change-detection state key, namespaced by destination URL: repointing the
-// helper at a different Supabase must never inherit another DB's
+// helper at a different store must never inherit another store's
 // "unchanged" memory (a fresh DB would silently receive nothing).
 export function stateKey(url, key) {
   return `${url}|${key}`;

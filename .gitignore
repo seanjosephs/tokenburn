@@ -5,13 +5,12 @@
 *.key
 service_role*.txt
 
-# Supabase local
-supabase/.branches
-supabase/.temp
-supabase/.env
+# Supabase CLI state for the frozen hosted backup (link, password). Nothing in
+# the app reads it; it stays on the machine that made it.
+supabase/
 
 # personal stack seed (Sean's real data; never ships)
-supabase/seed.personal.sql
+db/seed.personal.sql
 
 # OS / editor
 .DS_Store
@@ -31,7 +30,6 @@ dashboard/local-config.js
 # helper local config (secrets)
 helper/local-config.json
 helper/local-token-usage.json
-supabase/.dbpassword.local
 helper/local-config.hosted-backup.json
 
 # Local DB dumps and config backups (personal data, never commit)

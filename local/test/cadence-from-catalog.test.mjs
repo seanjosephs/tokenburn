@@ -15,7 +15,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const MIG = join(REPO, 'supabase', 'migrations')
+const MIG = join(REPO, 'db', 'migrations')
 const UID = '00000000-0000-4000-8000-000000000001'
 const OTHER = '00000000-0000-4000-8000-000000000002'
 const MIGRATION_57 = '20260701000057_cadence_from_catalog.sql'
@@ -39,7 +39,7 @@ async function newStore() {
     await db.exec(readFileSync(join(MIG, f), 'utf8'))
   }
   await db.query(`insert into auth.users(id,email) values ($1,'t@local'),($2,'o@local') on conflict do nothing`, [UID, OTHER])
-  await db.exec(readFileSync(join(REPO, 'supabase', 'seed.sql'), 'utf8'))
+  await db.exec(readFileSync(join(REPO, 'db', 'seed.sql'), 'utf8'))
   return db
 }
 

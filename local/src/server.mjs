@@ -1,16 +1,16 @@
-// Tokenburn local API — replaces the hosted Supabase origin with 127.0.0.1.
-// Speaks the PostgREST subset the existing clients already emit, so supabase-js and
-// the raw-fetch clients work against it unchanged. Binds to loopback only.
+// Tokenburn local API: the store's HTTP face on 127.0.0.1, and the dashboard's
+// origin. Speaks the PostgREST subset the dashboard, helper and extension emit
+// (local/src/postgrest.mjs). Binds to loopback only.
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, extname, normalize, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openDb, LOCAL_USER, defaultDataDir } from './db.mjs'
+import { openDb } from './db.mjs'
 import { publishUserFiles } from './user-files.mjs'
 import { originAllowed, hostAllowed } from './origin.mjs'
 import { writeLock, clearLock } from './store-lock.mjs'
+import { helperJobStatus } from './helper-job.mjs'
 import { Schema, buildGet, buildInsert, buildPatch, buildDelete, buildRpc } from './postgrest.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -59,8 +59,7 @@ const schema = await Schema.load(db)
 // let any page in the browser read and rewrite the store.
 function cors(res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'authorization,apikey,content-type,prefer,x-client-info,range')
-  res.setHeader('Access-Control-Expose-Headers', 'content-range')
+  res.setHeader('Access-Control-Allow-Headers', 'content-type,prefer')
 }
 const json = (res, code, body) => {
   cors(res); res.writeHead(code, { 'Content-Type': 'application/json' })
@@ -71,27 +70,6 @@ async function readBody(req) {
   for await (const c of req) chunks.push(c)
   if (!chunks.length) return undefined
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return undefined }
-}
-
-// The local store has no auth. These stubs exist so clients that still call sign-in
-// get a well-formed answer instead of a connection error; the token is inert.
-const FAKE_SESSION = {
-  access_token: 'local-no-auth', token_type: 'bearer', expires_in: 3155760000,
-  expires_at: 4102444800, refresh_token: 'local-no-auth',
-  user: { id: LOCAL_USER, email: 'local@tokenburn', aud: 'authenticated', role: 'authenticated' },
-}
-
-// The dashboard bootstraps from local-config.js (gitignored, may not exist). When the
-// local server is the origin, generate it: no URL to paste, no key, no login.
-function serveLocalConfig(res) {
-  cors(res)
-  res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
-  res.end(`window.TOKENTOOL_CONFIG = ${JSON.stringify({
-    url: `http://127.0.0.1:${PORT}`,
-    anonKey: 'local',
-    email: 'local@tokenburn',
-    local: true,
-  })};\n`)
 }
 
 async function serveStatic(req, res, urlPath) {
@@ -137,25 +115,21 @@ const server = createServer(async (req, res) => {
     // would schedule /Volumes/Tokenburn/... and break the moment it ejects.
     const fromDiskImage = helperDir.startsWith('/Volumes/')
     const helperRunnable = !fromDiskImage && existsSync(join(helperDir, 'schedule', 'install.sh'))
+    // Installed means launchd has a job whose node and script both still exist;
+    // helperProblem names the missing one otherwise (see helper-job.mjs).
+    const helperJob = helperJobStatus()
     return json(res, 200, {
       ok: true, engine: 'pglite', dataDir, migrationsRun,
       helperDir: helperRunnable ? helperDir : null,
       helperFromDiskImage: fromDiskImage,
-      helperInstalled: existsSync(join(homedir(), 'Library', 'LaunchAgents', 'com.tokentool.helper.plist')),
+      helperInstalled: helperJob.installed,
+      helperProblem: helperJob.problem,
       // Where Chrome's Load unpacked should be pointed, and where the helper
       // reads its config. Both are outside the app bundle on an install.
       extensionDir: userFiles.extensionDir,
       helperConfigPath: userFiles.helperConfigPath,
       helperConfigExample: userFiles.helperConfigExample,
     })
-  }
-
-  // ---- auth stubs -------------------------------------------------------
-  if (path.startsWith('/auth/v1/')) {
-    if (path === '/auth/v1/token') return json(res, 200, FAKE_SESSION)
-    if (path === '/auth/v1/user')  return json(res, 200, FAKE_SESSION.user)
-    if (path === '/auth/v1/logout') { cors(res); res.writeHead(204); return res.end() }
-    return json(res, 200, FAKE_SESSION)
   }
 
   // ---- data -------------------------------------------------------------
@@ -217,7 +191,6 @@ const server = createServer(async (req, res) => {
   }
 
   // ---- dashboard --------------------------------------------------------
-  if (path === '/local-config.js') return serveLocalConfig(res)
   return serveStatic(req, res, path)
 })
 

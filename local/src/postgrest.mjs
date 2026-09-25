@@ -1,6 +1,6 @@
-// A PostgREST-compatible subset — enough for supabase-js to talk to the local store
-// unchanged. Deliberately small: it implements only what the dashboard, helper and
-// extension actually issue (see local/README.md for the audited surface).
+// A PostgREST-compatible subset: the local store's API. Deliberately small, it
+// implements only what the dashboard, helper and extension actually issue
+// (see local/README.md for the audited surface).
 //
 // Identifiers are validated against the live catalog, never interpolated from user
 // input; all values are bound as parameters.

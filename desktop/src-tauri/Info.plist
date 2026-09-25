@@ -5,10 +5,9 @@
   <!-- The local store is a plain-HTTP Postgres API on loopback (Bible #42).
        WKWebView treats the Tauri page origin as a secure context and refuses
        cleartext http:// by default, which surfaces as "TypeError: Load failed"
-       with no request ever reaching the server. The app only ever talked to
-       hosted Supabase over https before the local-first cutover, so this path
-       had never been exercised. NSAllowsLocalNetworking permits loopback and
-       local-network cleartext WITHOUT relaxing anything for the public internet. -->
+       with no request ever reaching the server. NSAllowsLocalNetworking permits
+       loopback and local-network cleartext WITHOUT relaxing anything for the
+       public internet. -->
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key>
