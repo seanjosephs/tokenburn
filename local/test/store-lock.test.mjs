@@ -68,6 +68,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve as presolve } from 'node:path'
 import { existsSync as exists } from 'node:fs'
+import { scratchPort } from './scratch-store.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SERVER = presolve(HERE, '..', 'src', 'server.mjs')
@@ -83,7 +84,7 @@ const waitFor = async (pred, ms = 60000, step = 250) => {
 
 test('SIGTERM clears the lock; the store does not leave a claim on a directory it released', async () => {
   const d = dir()
-  const port = 6500 + Math.floor(Math.random() * 400)
+  const port = scratchPort()
   const child = spawn(process.execPath, [SERVER], {
     env: { ...process.env, TOKENBURN_PORT: String(port), TOKENBURN_DATA_DIR: d, TOKENBURN_SUPPORT_DIR: d },
     stdio: 'ignore',

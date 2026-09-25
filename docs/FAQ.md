@@ -95,14 +95,11 @@ credits against a 1,500 ceiling clamps to "0% used" and then earns a pace
 verdict scored against that clamped zero. Balances print the number they
 actually have. Rings are for percent, minutes, messages and requests.
 
-## Can I run it against a hosted Supabase?
+## Can I run it against a hosted database?
 
-Yes, and a configured backend still wins over the local default — but it is a
-legacy path, not the supported one. Use your own fresh project, apply the
-migrations to it, create a user under Authentication (no client has a sign-up
-flow), and put the password in your Keychain rather than a config file. The
-README's "Legacy: a hosted Supabase instead" has the steps, including the one
-about verifying the migration runner actually finished.
+No. Tokenburn reads the store on your own Mac and nothing else. The helper and
+the extension both refuse an address that is not on this machine, and the
+dashboard only ever talks to the origin it was served from.
 
 ## How do I back it up?
 
@@ -121,13 +118,11 @@ and closed, and is safe anywhere.
 
 [UNINSTALL.md](UNINSTALL.md). Short, and there is nothing left afterward.
 
-## Is my Supabase password safe?
+## Is there a password to keep safe?
 
-On the default local path the question does not arise — there is no login. On
-the hosted path, the helper reads it from the macOS Keychain first, falling back
-to an environment variable or a plain-text config file. Prefer the Keychain.
-The dashboard and the extension never store a password at all: only the session.
-`service_role` is never used anywhere in this project.
+No. There is no login, no account and no key anywhere: nothing signs in to the
+store, so nothing stores a password or a session. The only secrets are API keys
+you choose to give the helper's pollers, kept in `local-config.json` on your Mac.
 
 ## What does "Bible #42" mean in a code comment?
 

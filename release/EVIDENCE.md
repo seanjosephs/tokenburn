@@ -2,41 +2,46 @@
 
 What was actually run before this was offered to anyone else, and what came
 back. Most of it was executed against a **clean export of a committed revision**
-into a scratch directory — not the development checkout — with an **empty data
+into a scratch directory (not the development checkout) with an **empty data
 directory**, so it is a stranger's first run and not a machine that already
-worked. The last section is the opposite on purpose: one installed build on one
-real store, and it says so.
+worked. Three sections are the opposite on purpose: one installed build on one
+real store, and VMs that had never seen Tokenburn.
 
 This document accumulates across releases rather than being rewritten each time.
-Sections re-run at the revision below carry its figures; sections carried over
-from an earlier pass say which one, and why they were not re-run. A figure with
-no such note was produced at the revision below.
+Sections re-run at the revision below carry its figures; a row or section
+carried over from an earlier pass says which one, and why it was not re-run. A
+figure with no such note was produced at the revision below.
 
-Re-run any of it yourself. That is the point of writing it down, and as of this
-revision there is nothing stopping you: `backup.mjs` and `run-sql.mjs` used to
-refuse whenever anything answered on port 6601, whatever store you pointed them
-at, so on a machine with Tokenburn open the rows that use them could not be
-reproduced at all. They now refuse only when the directory they are about to
-open is the one already held.
+Re-run any of it yourself. That is the point of writing it down.
 
-**Revision:** `964d634` — the tree everything below was run against.
+**Revision:** `cef2ab2`, the tree everything below was run against unless a row
+says otherwise.
 
 The payload is cut from a later commit, and always will be: this document, the
 harness it describes and the release tooling all live in the repo, so recording
-a run necessarily commits after the run. Rather than list what changed — a list
-that has gone stale three times — here is the claim that matters, and how to
-check it:
+a run necessarily commits after the run. Here is the claim that matters, and
+how to check it:
 
 ```sh
-git diff --name-only 964d634 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
-  | grep -E '^(local|dashboard|extension|helper|desktop|supabase)/'
+git diff --name-only cef2ab2 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+  | grep -E '^(local|dashboard|extension|helper|desktop|db)/'
 ```
 
 That prints nothing. **No product code differs between the verified tree and
-the payload** — only this document, `release/`, `README.md` and `.gitignore`.
+the payload**: only this document, the other docs and the release tooling.
 
-Previous passes: `14a731b`, `494a852`.
-**Date:** 2026-09-24 · **macOS** 25.6.0 (Darwin) · **Node** v24.17.0 · **npm** 11.13.0
+Previous passes: `964d634`, `14a731b`, `494a852`, `66017a8`. This pass ran a
+stranger's install on macOS 26 at `40d3b71`, which found six first-run
+problems; `2f3b3a5` fixes them, and the stranger's path was run again there on
+a fresh machine. Building the release DMG from the payload then found a
+seventh: a fresh clone could not build the app at all. `cef2ab2` fixes that and
+differs from `2f3b3a5` in nothing else a person runs (`tauri.conf.json` stages
+the runtime before the Rust build; one test pins it). The app inside its
+release DMG has the same 598 resource files, byte for byte, as the app the
+second macOS 26 pass ran, and was itself installed and run there. All three are
+under *A DMG sent to a stranger on macOS 26*.
+
+**Date:** 2026-09-24 · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
@@ -45,124 +50,108 @@ Previous passes: `14a731b`, `494a852`.
 
 | Check | Result |
 |---|---|
-| `npm install` in `local/` | 1 package added (PGlite), 0 vulnerabilities, 0.6s |
-| first start against an empty data dir | `applied 58 new migration(s)` |
-| `/healthz` | `{"ok":true,"engine":"pglite","migrationsRun":58}` |
+| `npm install` in `local/` | 1 package added (PGlite), 0 vulnerabilities |
+| first start against an empty data dir | `applied 59 new migration(s)` |
+| `/healthz` | `{"ok":true,"engine":"pglite","migrationsRun":59}` |
 | catalog presets seeded | **26** |
-| tools / subscriptions on a fresh store | **0 / 0** — nothing is invented |
-| dashboard served | HTTP 200, 42,691 bytes |
-| generated `local-config.js` | `anonKey:"local"`, `local:true` — no secret |
-| `/auth/v1/token` | inert `local-no-auth` session, fixed user id |
-| dashboard rendered in a browser | wordmark, ULTRA/SETTINGS, dials — **no console errors** |
+| tools / subscriptions / pools on a fresh store | **0 / 0 / 0**: nothing is invented |
+| dashboard served | HTTP 200, 42,702 bytes |
+| dashboard rendered in a browser (at `2f3b3a5`, whose `dashboard/` differs only in one test) | on the demo stack: the ChatGPT ring with the flame, the credit rail carrying Flow 820, Grok $4, Nimbus 320; 44 requests, all 200; **no console errors** |
 
 ## Onboarding, readings, staleness
-
-Re-run at `964d634` against a fresh store.
 
 | Check | Result |
 |---|---|
 | `onboard_subscription` (catalog preset) | tools 0 → 1, subscriptions 0 → 1 |
-| `onboard_custom_subscription` (invented tool) | tools 1 → 2, subscriptions 1 → 2, buckets 2 → 3 |
-| dated non-rolling custom shape | `renewing_allotment`/`fixed`, **no opening reading** — as documented |
+| `onboard_custom_subscription` (invented tool) | tools 1 → 2, subscriptions 1 → 2, pools 2 → 3 |
+| dated non-rolling custom shape | `renewing_allotment`/`fixed`, **no opening reading**, as documented |
 | manual reading typed in | 320/500 → **36.00% used**, `remaining 320` |
-| …and its `alert_level` | `warning` here, `ok` in the earlier pass. **Neither is wrong**: the bucket's intent is `maximize`, which warns on elapsed time rather than on usage. This run landed with the window 77.6% gone and only 36% used, against a `warn_percent` of 75. The row below records a field that depends on the day you run it. |
-| a custom tool in `bucket_slugs` | **absent** — confirms a custom dial is unaddressable, not merely unfed |
-| fresh `measured` reading, window open | 63% used, not stale, 259,199s left |
-| non-manual reading, pipeline last checked 10 days ago | `is_stale: true`, last number still shown |
-| manual reading backdated 7 weeks | `is_stale: false` — **manual never rots**, as documented; re-confirmed at `964d634` with a reading dated 2026-08-06 |
+| …and its `alert_level` | `warning`. The pool's intent is `maximize`, which warns on elapsed time rather than on usage: the window was 76.7% gone with 36% used, past a `warn_percent` of 75. This field depends on the day you run it. |
+| a custom tool in `bucket_slugs` | **absent**: a custom dial is unaddressable, not merely unfed |
+| fresh `measured` reading, window open | 63% used, not stale, 259,200s left |
+| the same reading, pipeline last delivered 10 days ago | `is_stale: true`, last number still shown |
+| manual reading dated 2026-08-07 | `is_stale: false`: **manual never rots** |
 
 ## Backup and restore
-
-Re-run at this revision against two real stores, after the guard was corrected
-to key on the directory rather than on port 6601.
 
 | Check | Result |
 |---|---|
 | dump the store that is open | **refused**, exit 1, names that directory and its port |
-| dump a *different* store while one is open | **succeeded**, 5.3 MB tarball — this is what the old guard made impossible |
-| `run-sql` against a different store while one is open | **applied** |
-| `run-sql` against the open store | **refused**, exit 1 |
-| a store killed with `SIGKILL` (lock left behind) | next dump **succeeded** — a stale lock is not a held store |
-| restore over an occupied store without `--force` | **refused**, exit 1 — *`494a852`* |
-| restore from the dump | 57 schema entries (56 migrations + seed sentinel) — *`494a852`, so 56* |
-| restart and re-read | **all 5 dials and 4 readings intact**, including the custom tool — *`494a852`* |
+| `run-sql` against the open store | **refused**, exit 1, same message |
+| `run-sql` against a different store while one is open | **applied**, exit 0 (the installed app's store on this machine was open throughout) |
+| dump a *different* store while one is open | **succeeded**, 5.3 MB, 1s |
+| a store killed with `SIGKILL` | lock left behind; the next dump **succeeded**: a stale lock is not a held store |
+| restore over an occupied store without `--force` | **refused**, exit 1, "already holds a store" |
+| restore into an empty directory | succeeded |
+| restart on the restore and re-read | 0 migrations run; **all 5 dials and 5 readings identical** to before the dump |
 
-## Helper and its LaunchAgent
-
-Re-run at `964d634` on the throwaway VM, with no stubs at all: a clean machine
-with no agent of its own, real `launchctl`, and the **exact command the setup
-guide hands you**. The earlier pass had to redirect `HOME` and stub `launchctl`
-because it ran on a machine whose real agent was in service.
+## Helper
 
 | Check | Result |
 |---|---|
-| before | no plist; `/healthz` reports `helperInstalled: false` |
-| `cd "/Applications/Tokenburn.app/.../helper" && ./schedule/install.sh 300` | exit 0, "loaded com.tokentool.helper — runs every 300s and at login" |
-| `plutil -lint` | OK |
-| node path baked into the plist | `/opt/homebrew/opt/node@24/bin/node` — a **stable** path, not the ephemeral version-manager one |
-| `StartInterval` | 300, as asked |
-| `launchctl list` | `1147  0  com.tokentool.helper` |
-| `/healthz` after | `helperInstalled: true` — so the setup guide's step 2 ticks itself |
-| `./schedule/uninstall.sh` | unloaded and removed; plist gone, not in `launchctl list` |
+| `helper --dry-run` from the payload against a scratch store | exit 0; reported ChatGPT's weekly cap and Claude Code's three windows; the store still had exactly its **5** readings: **wrote nothing** |
 
-Carried over from the `494a852` pass, on a stubbed machine:
-
-| `install.sh 900` run unmodified | wrote the plist, called `launchctl unload` then `load` |
-| Node path chosen | a **stable** path, not the ephemeral version-manager one — the guard works |
-| helper path in the plist | derived from the script's own location; no absolute user path |
-| `plutil -lint` | OK |
-| plist shape loaded into launchd | loaded (pid assigned, status 0), unloaded, gone |
-| `uninstall.sh` run unmodified | unloaded and removed the plist |
-| `helper --dry-run` against a scratch store | ran end to end; store still had exactly its 4 pre-existing readings — **wrote nothing** |
+The LaunchAgent, and what the guide says when the node it names goes away, are
+under *A DMG sent to a stranger on macOS 26*, run on a clean VM with real
+`launchctl`.
 
 ## Chrome extension
 
-Structural only, and re-run from this revision's payload. What a browser
-actually does with it is in *On a real machine, with real data* below.
+Structural only, from this revision's payload. What a browser actually does
+with it is in *On a real machine, with real data* and in the macOS 15.7 VM.
 
 | Check | Result |
 |---|---|
-| `manifest.json` parses | OK |
+| `manifest.json` parses | OK, MV3 |
 | files the manifest references | 11 unique files, **0 missing** |
-| every `src/**/*.js` as an ES module | all parse |
-| `eval` / `new Function` / remote script URLs | **none** — MV3-clean |
+| every `src/**/*.js` as an ES module | 18 files, all parse |
+| `eval` / `new Function` / remote script URLs | **none**: MV3-clean |
 
 ## Desktop app
 
+The release DMG, built from this revision's payload by `release/build-dmg.sh`,
+the way every release DMG is built.
+
 | Check | Result |
 |---|---|
-| `stage-resources.sh` | staged 29 MB; 58 migrations; `local-config.js` correctly excluded |
-| `cargo tauri build` | succeeded — `.app` and a 16 MB `.dmg` |
-| bundle size | **42 MB** |
-| runtime staged inside the bundle | `dashboard`, `helper`, `local`, `supabase` + 58 migrations |
-| `codesign --verify --deep --strict` | `valid on disk`, `satisfies its Designated Requirement` |
-| notarization | **absent by design** — ad-hoc signed, first launch needs confirming |
+| first attempt, at `2f3b3a5` | **failed**: "glob pattern resources/\*\*/\* path not found". tauri's build script checks the bundled resources while it compiles, and they were staged afterwards, so only a checkout that had built before could build. `cef2ab2` stages them first. |
+| `build-dmg.sh` at `cef2ab2` | payload verified against its manifest (420 files); `npm ci`; `cargo tauri build`; exit 0 |
+| the app inside the DMG | `com.seanjosephs.tokenburn` 0.1.0; 59 migrations bundled |
+| bundle size | **42 MB**, of which the staged runtime is 28 MB |
+| runtime staged inside the bundle | `dashboard`, `db`, `extension`, `helper`, `local`; no `local-config.js` |
+| `codesign --verify --deep --strict` | `valid on disk`, `satisfies its Designated Requirement`; ad-hoc; arm64 only |
+| the DMG | 16 MB; **not byte-reproducible** (the image and the signature carry build times), so the `.sha256` beside it identifies it |
+| against the app the second macOS 26 pass ran (`2f3b3a5`, built in the checkout) | resources: **598 files, 0 differences**; `Info.plist` identical; the binary differs, built with the new staging order |
+| notarization | **absent by design**: ad-hoc signed, the first launch of every download needs approving |
 
 ## Tests
 
-Run from the clean export, from the repo root:
+Run from the clean export, from its root:
 
 | Suite | Tests | Failures |
 |---|---|---|
-| `dashboard/test` | 611 | 0 |
-| `local/test` (applies the real 58 migrations, ~40s) | 152 | 0 |
+| `dashboard/test` | 630 | 0 |
+| `local/test` (applies the real 59 migrations) | 185 | 0 |
 | `extension/test` | 58 | 0 |
-| `helper/test` | 103 | 0 |
-| **total** | **924** | **0** |
+| `helper/test` | 102 | 0 |
+| `release/test` | 11 | 0 |
+| **total** | **986** | **0** |
 
-Re-run after every change in this release: same counts, still 0 failures.
+One run from this export failed 7 `local/test` tests, the count in
+`store-client.test.mjs`, one of the two files that start a store of their own.
+Earlier the same day one run in the checkout failed 10: that file and
+`extension-client.test.mjs` together. Neither reproduced in 16 further runs from
+this export, alone or straight after the dashboard suite, and neither failing
+run's log was kept, so the cause is not known. The table is from the reruns.
+Separately, those two files could pick port 6601 and, if their own store failed
+to bind, run against the installed app's store; since `2f3b3a5` they skip 6601
+and refuse any store not keeping its data in their own directory. The installed
+store here was checked afterwards and held no test-shaped rows.
 
 ## The shipped example
 
-Re-run at `964d634`, **while Tokenburn was running on the same machine** — the
-operation the old port-scoped guard made impossible. 5 dials, ChatGPT weekly cap
-41% `underutilized`, Grok prepaid `warning`, Flow and the custom tool `ok`, 4
-subscriptions: identical to the numbers below.
-
-`supabase/examples/demo-stack.sql` was **found broken** during the `494a852` pass — it
-referenced a catalog slug that migration 16 folded into another one, so it
-failed on the first statement against any current store. It was rewritten
-against the live schema and re-verified:
+`db/examples/demo-stack.sql`, applied to a fresh store while the installed app's
+store on this machine was open.
 
 | Check | Result |
 |---|---|
@@ -170,118 +159,183 @@ against the live schema and re-verified:
 | dials produced | 5, one in each state the instrument draws |
 | ChatGPT weekly cap | 41% used, 14h left → **`underutilized`** |
 | Grok prepaid | $4.00 → **`warning`** |
-| Flow / custom credits / overflow wallet | `ok` |
+| ChatGPT usage credits, Flow | `ok` |
+| Nimbus Render (the custom tool) | 36% used → `warning`; the same `maximize` elapsed-time rule as above |
 | charges recorded for True Cost | 4 subscriptions |
-| rendered in a browser | orange ring with the flame, credit rail carrying all three balances, **no console errors** |
+| rendered in a browser | the *Install from nothing* row above |
 
 ## The release payload itself
 
-Built by `release/make-public-bundle.sh` from the committed release revision,
-then unpacked into a scratch directory and installed from, as a stranger would.
+Built by `release/make-public-bundle.sh` from `cef2ab2`, then unpacked into a
+scratch directory and installed from, as a stranger would.
 
 | Check | Result |
 |---|---|
-| files | 419 tracked → **405 published** (14 excluded, each with a reason in `EXCLUDE.txt`) |
-| private files present | **none** — AGENTS/CLAUDE/GEMINI.md, `.claude/`, `docs/superpowers/`, mockups all absent |
-| clone path rewritten | `github.com/seanjosephs/tokenburn`, `cd tokenburn/local` |
-| self-scan for absolute home paths | clean |
-| self-scan for the private constitution import | clean |
-| self-scan for the private vault pointer | clean |
-| `MANIFEST.sha256` verification after unpacking | **405 of 405 OK** |
-| reproducibility: manifest digest across two runs | identical |
-| reproducibility: tarball sha256 across two runs | **byte-identical** |
-| `npm install` from the payload | 1 package, 0 vulnerabilities, 0.6s |
-| first start from the payload, empty data dir | `applied 58 new migration(s)` |
-| `/healthz` | `"ok":true`, `"migrationsRun":58` |
-| presets / tools / subscriptions / readings | 26 · **0 / 0 / 0** — nothing is invented |
-| dashboard from the payload | HTTP 200, 42,691 bytes |
-| all four suites run from the payload | 611 · 152 · 58 · 103, **0 failures** |
-| helper `--dry-run` from the payload | ran and reported; store still had **0** readings |
-| manifest digest | `9a21988…f90e` |
-
-The self-scan is not decoration: on its first run it **refused to finish** and
-named three things this pass had otherwise missed —
-`dashboard/vendor/logos/generate-missing.mjs` (a dead, unreferenced one-off that
-crashed on line 5 and hardcoded one machine's absolute paths; deleted),
-`supabase/README.md` pointing the reader at a private vault (rewritten), and the
-scanner matching its own source (now excludes itself).
-
-One defect in this release's own new code was found the same way:
-`local/src/run-sql.mjs` did its work, printed success, and then never exited,
-because PGlite's runtime keeps the event loop alive and nothing closed the
-store. Fixed and re-verified — 1 second, exit 0.
+| files | 433 tracked → **420 published** (13 excluded, each with a reason in `EXCLUDE.txt`) |
+| private files present | **none**: AGENTS/CLAUDE/GEMINI.md, `.claude/`, `docs/superpowers/`, mockups all absent |
+| clone path rewritten | `github.com/seanjosephs/tokenburn` |
+| self-scans (absolute home paths, private constitution import, private vault pointer, private checkout layout, links into excluded files) | clean |
+| `MANIFEST.sha256` verification after unpacking the tarball | **420 of 420 OK** |
+| reproducibility: manifest digest across two cuts | identical |
+| reproducibility: tarball across two cuts | **byte-identical** |
+| `npm install`, first start, `/healthz`, fresh counts, dashboard | the *Install from nothing* rows above, all run from this export |
+| all five suites from the export | the *Tests* table above |
+| manifest digest of the `cef2ab2` cut | `9faafd5…ea9e31` |
 
 ## On a real machine, with real data
 
-Everything above is a clean export with an empty data directory. This section is
-the opposite kind of evidence and is kept separate on purpose: one installed
-build, one store with two years of readings in it, on macOS 25.6.0.
+The opposite kind of evidence, kept separate on purpose: one installed build,
+one store with months of readings in it. The build installed on this machine is
+`40d3b71`, the one that changed the bundle ID; `cef2ab2` adds the first-run and
+build fixes below, none of which change how an existing store opens.
+
+At `40d3b71`:
 
 | Check | Result |
 |---|---|
-| installed `.app` launched from `/Applications` | store started, owned `127.0.0.1:6601`, dashboard rendered |
-| migrations against an existing store (56 → 58) | `applied 2 new migration(s)`, predicted in advance from a copy of the same store |
-| extension published on start | copied to `~/Library/Application Support/Tokenburn/extension`, byte-identical to the source |
-| **helper → store**, no `Origin` header | wrote within seconds of the store coming up |
-| **extension → store**, `Origin: chrome-extension://…` | wrote on its own hourly schedule; Gemini's two dials and Flow's monthly credits |
-| **app window → store**, `Origin: http://127.0.0.1:6601` | served |
+| the new bundle ID, on a Mac where macOS 26 had stopped showing the old one's menu bar item | the strip back in the menu bar, on the main display and the one below it |
+| the store the new build opened | **0 migrations run**; row counts in six tables identical before and after |
+| settings carried from the old ID's WebKit storage | **20 of 20** saved settings identical under `com.seanjosephs.tokenburn`; the old folder left in place |
+| **helper → store**, no `Origin` header, in the 1¾ hours after the reinstall | 71 readings: 11 from local files, 60 from provider APIs |
+| **extension → store**, `Origin: chrome-extension://…`, same period | 6 readings |
+| **app window → store**, `Origin: http://127.0.0.1:6601` | 200 |
 | a page origin, and a rebound `Host` | **403**, both |
-| extension options page in Chrome | "Connected to Tokenburn on this Mac"; Gemini and Flow reporting, HeyGen and Agent Opus awaiting a page visit |
-| `cannot-start.html` in the real app window | seen — the `no-start` branch, forced with a server stub that never binds |
+| `/auth/v1/token` | **404**: there is no sign-in route |
+| extension published on start | *carried over from `c8c9c66`*: copied to `~/Library/Application Support/Tokenburn/extension`, identical to the source apart from its tests, fixtures, README and `package.json` |
+| extension options page in Chrome | *carried over from `964d634`*: "Connected to Tokenburn on this Mac" |
+| `cannot-start.html` in the real app window | *carried over from `964d634`*: the `no-start` branch, forced with a server stub that never binds |
 
-The live scrape and the Chrome load-unpacked are what the previous pass listed
-as unverified. They are verified now.
+## A DMG sent to a stranger on macOS 26
 
-## On a machine that had never seen it
+A macOS 26.6.2 (25G83) VM cloned from `ghcr.io/cirruslabs/macos-tahoe-base`, at
+1920×1200, driven from this machine with `release/vm-test/`. The image ships with
+Gatekeeper assessments **disabled**, SIP disabled, passwordless sudo and
+Homebrew's Node, which is nobody's first Mac: `strip.sh` turned Gatekeeper back
+on and removed Homebrew and every Node the app could find, until a login shell
+found no `node`, `npm` or `brew`. SIP stayed off; the image has no recovery
+volume to turn it back on from. The DMG reached the guest the way a download
+does: Safari fetched it from a server on the guest's own loopback, which is what
+puts macOS's quarantine mark on it.
 
-A macOS 15.7.7 VM, cloned from `ghcr.io/cirruslabs/macos-sequoia-base`, driven
-from the host over the VM's own framebuffer with a shared directory for results.
-Nothing about this machine had ever run Tokenburn, which is the one thing a
-developer's Mac can never be.
+At `2f3b3a5`, a fresh clone:
 
 | Check | Result |
 |---|---|
-| install from the `.dmg` | mounted, copied to `/Applications`, ejected; **signature valid**; 58 migrations bundled |
-| first launch, no data | `applied 58 new migration(s)`; `/healthz` ok; app alive |
-| `helperInstalled` on a machine that never scheduled it | **`false`** — the true first-run value, which a developer's Mac cannot show |
+| the downloaded DMG | byte-identical to the build; quarantined by Safari (`0083;…;Safari;…`) |
+| dragged to Applications from the DMG window | the app carries the mark; `spctl --assess`: rejected |
+| double-click | **"Tokenburn" Not Opened**, with Move to Trash and Done |
+| System Settings → Privacy & Security → Security | **"Tokenburn" was blocked to protect your Mac.** and **Open Anyway** |
+| Open Anyway | a second prompt, **Open "Tokenburn"?**, with Move to Trash, Open Anyway and Done |
+| Open Anyway again | an administrator's name and password |
+| the password | **not typed**: the agent driving the VM does not type passwords. Cancelled, and the approval finished with `sudo xattr -d com.apple.quarantine` on the app; `spctl --add` answers "This operation is no longer supported" |
+| first launch, no Node anywhere | the **no-Node screen** in the app's window; "tb —" in the menu bar |
+| nodejs.org's download page | leads with a Terminal script that installs nvm, then Node 24.21.0 LTS; the **macOS Installer (.pkg)** is further down |
+| `node-v24.21.0.pkg` | 93,781,244 bytes; signed, and notarized by Apple; installed with `installer` (the graphical installer asks for the same password) to `/usr/local/bin/node`; `node --version`: v24.21.0 |
+| **Try again** | the dashboard; 59 migrations applied; the store running on `/usr/local/bin/node` |
+| the setup guide | **0 of 3**; the Tokenburn mark in the menu bar |
+| Add ChatGPT without a date | **Add disabled**, "Still needed: who bills you · when it last charged you, or don't know"; the empty date field dimmed |
+| a date from WebKit's calendar, then Provider | Add enabled; `billing_anchor` saved as 2026-09-02; the card reads **renews Oct 2**; **1 of 3** |
+| the helper command, typed as the guide shows it | "loaded com.tokentool.helper — runs every 300s and at login"; its node `/usr/local/bin/node`; **2 of 3** |
+| macOS's notice | **App Background Activity**: "Software from "Node.js Foundation" can run in the background" |
+| Node reinstalled through nvm, the `.pkg`'s node set aside | `/healthz`: `helperInstalled: false`, `helperProblem: {"kind":"node-missing","path":"/usr/local/bin/node"}`; the guide back at **1 of 3**: "The helper is scheduled, but the Node it runs is gone (/usr/local/bin/node), so it has not run since." and the command again |
+| that command, in a shell with nvm loaded | "note: scheduling with nvm's node (…/v24.21.0/bin/node)." and no warning; the job exits 0; **2 of 3** |
+| a line in Codex's session-log format, written for this test (the VM has no Codex) | the helper "wrote 1 reading(s)"; ChatGPT's weekly cap at 42% used; the guide gone at 3 of 3; **58% ✓** in the menu bar |
+| the menu bar, through all of that | "tb —" with no store; the Tokenburn mark on an empty one; the tool and its number once a reading lands |
+| the Settings footer, as served | the new text; the Supabase-era one absent |
+| Quit | 6601 down; app and store processes gone |
+| the documented backup, run from inside the app | 5.3 MB |
+| relaunch | 0 migrations; the store on nvm's node; the reading and the billing date intact |
+
+At `cef2ab2`, the release DMG from `build-dmg.sh`, on the same VM:
+
+| Check | Result |
+|---|---|
+| downloaded in Safari | byte-identical to the build; quarantined |
+| dragged over the installed copy | Finder: "An older item named "Tokenburn" already exists in this location." Replace |
+| first launch of the update | **blocked again**: every download takes the four steps |
+| cancelled at the password | the Open Anyway line disappears from Privacy & Security; opening the app again brings back both the block and the line |
+| approved as above, launched | 0 migrations; the helper still installed under nvm's node; the reading and the billing date intact; the dial and 58% ✓ back |
+
+At `40d3b71`, the first pass, on its own fresh clone, which found what `2f3b3a5`
+fixes:
+
+| Check | Result |
+|---|---|
+| Add, with the date the form showed | **no `billing_anchor` saved**: WebKit paints today's date into an empty date field, and the form sent the empty value. The card read **renewal not set** |
+| the helper's node removed | launchd exited 78 on every run while `helperInstalled` stayed `true` and the guide stayed ticked |
+| `install.sh` in a shell with nvm | "warning: only an ephemeral (…) node was found … Install a stable node (e.g. 'brew install node')", to a user with no Homebrew who had followed nodejs.org |
+| the Settings footer | "Adds the tool + its charge as YOUR user (RLS-safe RPC — never the SQL editor)" |
+| everything else | as at `2f3b3a5`: the download, the four steps, the no-Node screen, the `.pkg`, Try again, the helper, the dial, Quit, backup, relaunch |
+
+The harness is in this payload at `release/vm-test/`: what the base image ships
+with, and what it cannot do (type a password, scroll with the wheel, rewrite a
+shared file in place). Re-run it yourself; a fresh VM clones from the base image
+in under a second.
+
+## On a machine that had never seen it (macOS 15.7)
+
+A macOS 15.7.7 VM, cloned from `ghcr.io/cirruslabs/macos-sequoia-base`. *Carried
+over from `66017a8` and `c8c9c66`*: nothing since changed what these rows
+exercise, and the macOS 26 section above covers the same ground at this
+revision. One thing learned since, checked on a fresh clone at this pass: that
+image also ships with **Gatekeeper assessments disabled** (and SIP off, and
+Homebrew's Node), so the "install from the `.dmg`" rows here never had
+Gatekeeper look at the app. The macOS 26 section is where it did.
+
+At `66017a8`:
+
+| Check | Result |
+|---|---|
+| install from the `.dmg` | mounted, copied to `/Applications`, ejected; **signature valid**; 59 migrations bundled |
+| first launch, no data | `applied 59 new migration(s)`; `/healthz` ok; app alive |
+| the menu bar on an empty store | the **Tokenburn mark**; clicking it opens the popover: "Nothing tracked yet. Open the dashboard, go to Settings, and add the tools you pay for." |
+| three tools with readings | the strip draws all three dials |
+| after a reboot | 0 migrations; the helper scheduled with the guide's command and reported installed; the strip back with its dials; the **popover opens with the dials in it** |
+| Chrome 154.0.8037.58, installed in the VM | the extension **loaded unpacked** from `~/Library/Application Support/Tokenburn/extension` as Tokenburn 0.1.0, service worker active, no errors |
+| its options page, **Connect to Tokenburn on this Mac** | Chrome asked once for access to `127.0.0.1`; after Allow, "Connected to Tokenburn on this Mac" |
+| its popup | **SYNCED**, showing ChatGPT, Claude Code and Gemini with the app's numbers |
+| the strip while Chrome was frontmost | hidden: Chrome's menus left no room on the VM's 1024-pixel-wide screen |
+
+At `c8c9c66`, which differs from `66017a8` only in `dashboard/src/strip.js`:
+
+| Check | Result |
+|---|---|
+| install and first launch | as above: signature valid, 59 migrations applied, app alive |
+| `helperInstalled` on a machine that never scheduled it | **`false`** |
 | the setup guide on a real first run | **0 of 3**, every step unticked, with a runnable helper command pointing inside the installed `.app` |
-| the extension card on a store with no tools | **absent** — nothing expects a `browser_extension` feed yet, so there is nothing to ask for |
-| **every Node on the machine removed, app relaunched** | the **`no-node`** screen, in the app's own window: "Tokenburn needs Node to run", the install steps, and the list of places it looked |
-| Node restored, **Try again** pressed | recovered straight to the dashboard |
-| menu bar strip | present |
-| the store's lock while running | names the **host** pid and port; the pid is alive |
+| the extension card on a store with no tools | **absent**: nothing expects the extension yet |
+| the menu bar on an empty store | **nothing**, the defect `66017a8` fixes |
+| helper LaunchAgent: `install.sh 300`, `plutil -lint`, `launchctl list` | exit 0; OK; loaded. Node baked in: `/opt/homebrew/opt/node@24/bin/node` |
+| `./schedule/uninstall.sh` | unloaded and removed |
+| the store's lock while running | names the **host** pid (`node`, alive) and port 6601 |
 | `backup.mjs` against the held directory | **refused**, exit 1 |
 | `run-sql.mjs` against a different store while that one is held | **applied**, exit 0 |
-| **Quit** | lock cleared, 6601 down, store process gone |
-| backup of the released store, straight after quitting | **succeeded**, 5.3 MB |
-
-The `no-node` branch had never been seen, on any machine, since the screen was
-written. It needed a Mac with no Node, and this is one.
-
-Re-run on a **pristine** clone at this revision, which is the only way it means
-anything: a VM that has already been tested on is not a first run.
-
-That re-run found two faults the previous pass had missed, one in the product
-and one in the harness. Quitting the app left the store's lock behind, because
-the app sent SIGKILL and nothing could clear it. And the harness had never sent
-the shift modifier, so every command it typed arrived lowercased — invisible
-until now, because macOS paths are case-insensitive and the scripts ran anyway.
-Both are fixed and both are in the table above.
-
-The harness is in this payload at `release/vm-test/`, including why it drives
-the guest's framebuffer instead of SSH, and why raising a window means clicking
-it. Re-run it yourself; a fresh VM clones from the base image in under a
-second.
+| **every Node on the machine removed, app relaunched** | the **`no-node`** screen; Node restored and **Try again** recovered straight to the dashboard |
+| **Quit** | lock cleared, 6601 down, store process gone; a backup straight after **succeeded**, 5.3 MB |
 
 ## What was not verified
 
 Stated so the tables above are not read as more than they are.
 
-- **The popover and the notification path.** The menu bar strip is present and
-  the main window was exercised on both machines; these two were not.
+- **The administrator's password, typed by a person.** Open Anyway was driven to
+  the password prompt on macOS 26; the approval was then finished from the
+  command line.
+- **A Mac with SIP on, and macOS 26.7 in a VM.** Both VM images have SIP off,
+  and the macOS 26 image is 26.6.2. This machine runs 26.7 but already has
+  Tokenburn installed, so it cannot show a first run.
+- **Intel Macs.** The release DMG is Apple silicon only; building on an Intel
+  Mac was not attempted.
+- **Installing the build toolchain from nothing.** `build-dmg.sh` built from a
+  fresh copy of the payload, on a machine that already had Xcode's tools, Rust
+  and the Tauri CLI.
+- **Homebrew's Node on macOS 26.** The stranger's path there took nodejs.org's
+  installer, then nvm.
+- **The renewal notification.** Not posted on any machine.
+- **The extension on macOS 26, and its options page at this revision.** The
+  macOS 26 VM has no Chrome; the extension rows are from the 15.7 VM and this
+  machine, at the revisions they name.
 - **The HeyGen and Agent Opus readers.** Both read only while their page is
   open, and neither page was visited. Agent Opus additionally cannot be fed on
-  a store where it was added by hand rather than from the catalog — such a tool
+  a store where it was added by hand rather than from the catalog: such a tool
   has no slug, so nothing can address its pool.
 - **Windows or Linux.** Not attempted.
-- **The hosted-Supabase path.** Legacy; not exercised in this pass.

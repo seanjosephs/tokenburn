@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const migration = resolve("supabase/migrations/20260701000034_update_subscription_plan.sql");
-const triggerFix = resolve("supabase/migrations/20260701000035_subscription_period_trigger_path.sql");
-const attachMigration = resolve("supabase/migrations/20260701000036_attach_subscription_to_tools.sql");
+const migration = resolve("db/migrations/20260701000034_update_subscription_plan.sql");
+const triggerFix = resolve("db/migrations/20260701000035_subscription_period_trigger_path.sql");
+const attachMigration = resolve("db/migrations/20260701000036_attach_subscription_to_tools.sql");
 
 test("plan update RPC is owner-scoped and updates subscription plus linked tool plan", () => {
   const sql = readFileSync(migration, "utf8");
@@ -47,7 +47,7 @@ test("attach_subscription_to_tools RPC is owner-scoped, array-shaped, never call
 });
 
 // Migration 52 (TT-084): restate the plan after a downgrade or upgrade.
-const restateMigration = resolve("supabase/migrations/20260701000052_restate_plan.sql");
+const restateMigration = resolve("db/migrations/20260701000052_restate_plan.sql");
 
 test("migration 52 retires the 8-arg update_subscription_plan and adds p_effective_on", () => {
   const sql = readFileSync(restateMigration, "utf8");

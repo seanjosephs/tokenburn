@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { buildRpc } from '../src/postgrest.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const MIG = join(REPO, 'supabase', 'migrations')
+const MIG = join(REPO, 'db', 'migrations')
 const UID = '00000000-0000-4000-8000-000000000001'
 const MIGRATION_44 = '20260701000044_custom_onboarding.sql'
 
@@ -74,7 +74,7 @@ const apply = async (db, files) => {
 let db
 before(async () => {
   db = await newStore(migrationFiles())
-  await db.exec(readFileSync(join(REPO, 'supabase', 'seed.sql'), 'utf8'))
+  await db.exec(readFileSync(join(REPO, 'db', 'seed.sql'), 'utf8'))
 })
 
 // Positional so every argument is exercised, including the ones with defaults.

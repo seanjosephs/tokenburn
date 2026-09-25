@@ -8,7 +8,7 @@ with your database credentials, so check its work against every line.
 ---
 
 You are building a read-only connector for Tokenburn, an AI burn-rate
-dashboard backed by my own Supabase.
+dashboard backed by a Postgres store on my own Mac.
 
 **Input:**
 - Tool: `<<tool name>>`
@@ -34,7 +34,7 @@ from memory. Non-negotiables from it:
    ladder (measured / reconstructed / scraped / manual).
 2. **Addressing is inviolable:** readings route by the exact string
    `'<catalog slug>::<bucket label>'` (`readingKey()` in `helper/src/rows.mjs`,
-   `bucketMap()` in `helper/src/supabase.mjs`). `tool` must byte-for-byte
+   `bucketMap()` in `helper/src/store.mjs`). `tool` must byte-for-byte
    equal `tool_catalog.slug`; `bucketLabel` must byte-for-byte equal
    `limit_buckets.label`. A mismatch is logged as
    `skip <key> — no bucket` and dropped — no error, no write. A tool with no
@@ -42,12 +42,11 @@ from memory. Non-negotiables from it:
 3. **`measured_at` is the observation time, never `now()`.** Stamp it from the
    payload's own timestamp (or file mtime); skip windows whose `resets_at` has
    already passed.
-4. **Auth:** the pipeline signs in via
-   `POST {url}/auth/v1/token?grant_type=password` with the anon key (already
-   implemented in `helper/src/supabase.mjs` — reuse, don't reimplement) and
-   writes with the user JWT. NEVER use or ask for a `service_role` key. Any
-   vendor API key is read from `helper/local-config.json` (gitignored) or an
-   env var, sent only to that vendor, never committed.
+4. **Auth:** there is none. The store is on loopback with no account and no
+   key; the helper's client (`helper/src/store.mjs` — reuse, don't
+   reimplement) writes with no credentials. Any vendor API key is read from
+   `local-config.json` (gitignored), sent only to that vendor, never
+   committed.
 
 ## Reference implementation
 
@@ -69,11 +68,11 @@ loaded config, where your API key lives if you need one.
   table in contract §5 (rolling window → `renewing_allotment/rolling/maximize`;
   calendar quota → `renewing_allotment/fixed` + `anchor_at` = billing day;
   wallet → `prepaid_balance/none/conserve` + `low_balance_threshold`).
-- Any direct insert into `tools`/`limit_buckets`/`ingestion_sources` must run
-  as MY user (`user_id NOT NULL DEFAULT auth.uid()` — superuser inserts
-  without a user context fail): use the `set_config('request.jwt.claim.sub',
-  '<my-user-id>', true)` pattern from `supabase/examples/demo-stack.sql`.
-  Show me this SQL before running it.
+- Any direct insert into `tools`/`limit_buckets`/`ingestion_sources` goes
+  through `node local/src/run-sql.mjs <file>`, with Tokenburn quit (the store
+  holds its one connection while running); `user_id` fills itself from
+  `auth.uid()`, a constant on the local store. Show me this SQL before running
+  it.
 
 ## Tests + proof (required, in order)
 

@@ -1,13 +1,13 @@
 // compact.js — the popover panel behind the menu-bar icon (dashboard/compact.html),
 // and the future kiosk base. Vanilla JS, no React, no build step.
-// Data layer mirrors app.js: local-config.js -> localStorage["tokentool"],
-// supabase-js from the vendored bundle, realtime + 30s poll + 1s countdown tick.
+// Data layer mirrors app.js: the store on this machine through store-client.mjs,
+// a 5s poll + 1s countdown tick.
 // Besides bucket_status it reads strip_alerts (what the menu-bar strip flags;
 // the strip itself only exists in-app) and, in-app only, renewal_queue (which
 // reviews still owe a banner).
 // Every Tauri touchpoint is guarded — this page must work in a plain browser.
 
-import { createClient } from "../vendor/esm/@supabase/supabase-js@2.110.0/es2022/supabase-js.bundle.mjs";
+import { createStore, localStoreUrl, RETIRED_CONFIG_KEY } from "./store-client.mjs";
 import { groupByTool, COLORS } from "./derive.js";
 import { TRAY_KEY, TRAY_MODES, validTrayMode, fmtCountdown, agoText, hintFor,
          monogram, nextResetSec, rowModel, nextWindowLabel, orderRollups,
@@ -17,28 +17,9 @@ import { SETTINGS_KEY, STRIP_WINDOWS, windowPrefFor, stripHidden } from "./menub
 
 const $ = (s, r = document) => r.querySelector(s);
 const ASSET_V = String(Date.now()); // per-app-launch asset cache-bust for lazy imports
-const CFG_KEY = "tokentool";
-
-// ---- config (identical contract to app.js: password never persists) ----
-// Same local-first contract as app.js: with nothing configured, the store on this
-// machine is the target. Inside the Tauri shell the origin is tauri://localhost,
-// so fall back to the well-known loopback port.
-const LOCAL_PORT = 6601;
-function localConfig() {
-  const here = location.origin;
-  const url = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(here)
-    ? here : `http://127.0.0.1:${LOCAL_PORT}`;
-  return { url, anonKey: "local", email: "local@tokenburn", local: true };
-}
-function readCfg() {
-  let stored = null;
-  try { stored = JSON.parse(localStorage.getItem(CFG_KEY) || "null"); } catch { stored = null; }
-  if (stored && stored.password != null) { // purge legacy persisted passwords
-    delete stored.password;
-    localStorage.setItem(CFG_KEY, JSON.stringify(stored));
-  }
-  return window.TOKENTOOL_CONFIG || stored || localConfig();
-}
+// Same store as app.js: the one on this machine, nothing to configure.
+const STORE_URL = localStoreUrl(location.origin);
+try { localStorage.removeItem(RETIRED_CONFIG_KEY); } catch {}
 
 // ---- guarded Tauri invoke: a no-op in a plain browser ----
 // tauriInvokeStrict hands the command's rejection back to the caller;
@@ -88,7 +69,7 @@ function logoSrc(tool) {
 }
 
 // ---- state ----
-let sb = null, channel = null, poller = null;
+let sb = null, poller = null;
 let buckets = [], rollups = [];
 // strip_alerts by tool: { overflow, renewal, overdue }. A key is present only
 // while at least one flag is true, so strip.js can test the key or the flags.
@@ -652,35 +633,12 @@ function maybeAutowake() {
   wakeTargets(rollups).forEach((url, i) => setTimeout(() => openSite(url), i * 400));
 }
 
-async function connect(conf) {
-  // Local mode: the store is reachable only over loopback, so there is no identity
-  // to prove, no session to persist, and no realtime socket to open.
-  const isLocal = !!conf.local;
-  sb = createClient(conf.url, conf.anonKey, { auth: { persistSession: !isLocal, autoRefreshToken: !isLocal } });
-  if (isLocal) {
-    // nothing to sign in to
-  } else if (conf.password) {
-    const { error } = await sb.auth.signInWithPassword({ email: conf.email, password: conf.password });
-    if (error) throw error;
-  } else {
-    // no password on hand: reconnect from the persisted session (refresh token)
-    const { data } = await sb.auth.getSession();
-    if (!data?.session) throw new Error("Signed out — enter your password to reconnect.");
-  }
-  if (!isLocal) {
-    localStorage.setItem(CFG_KEY, JSON.stringify({ url: conf.url, anonKey: conf.anonKey, email: conf.email }));
-  }
+async function connect() {
+  const c = createStore(STORE_URL);
+  sb = c;
   await load();
-  // replace, never stack, the realtime channel and poller on reconnect
-  if (channel) { try { sb.removeChannel(channel); } catch { /* stale client */ } }
-  if (!isLocal) {
-    channel = sb.channel("tt-compact")
-      .on("postgres_changes", { event: "*", schema: "public", table: "readings" }, () => load().catch(() => {}))
-      .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, () => load().catch(() => {}))
-      .subscribe();
-  }
   if (poller) clearInterval(poller);
-  poller = setInterval(() => load().catch(() => {}), isLocal ? 5000 : 30000);
+  poller = setInterval(() => load().catch(() => {}), 5000);
 }
 
 // ---- refresh button: instant re-query, plus a helper kick inside the app ----
@@ -700,29 +658,31 @@ async function refresh() {
   setTimeout(() => btn?.classList.remove("spinning"), 600);
 }
 
-// ---- connect overlay (standalone.html's minimal form) ----
-function showConfig(msg = "") {
-  const c = readCfg() || {};
+// ---- store unreachable: the store starts with the app, so this is it failing
+// to start, not a setting to fill in. Retry is the only thing to offer.
+function showUnreachable(msg = "") {
   $("#ov")?.remove();
   document.body.insertAdjacentHTML("beforeend", `
-   <div class="overlay" id="ov"><form class="card" id="cfgform">
-     <h2>Connect</h2>
-     <p>Tokenburn has no servers. Point it at your own Supabase — nothing leaves your machine.</p>
-     <label>Supabase URL</label><input name="url" value="${esc(c.url || "")}" placeholder="https://xxx.supabase.co" autocomplete="off"/>
-     <label>Anon key</label><input name="anonKey" value="${esc(c.anonKey || "")}" placeholder="eyJ…" autocomplete="off"/>
-     <label>Email</label><input name="email" value="${esc(c.email || "")}" autocomplete="username"/>
-     <label>Password</label><input name="password" type="password" value="${esc(c.password || "")}" autocomplete="current-password"/>
-     <button type="submit">Connect</button>
+   <div class="overlay" id="ov"><div class="card">
+     <h2>Can't reach the store</h2>
+     <p>Tokenburn keeps its data in a store on this machine, at ${esc(STORE_URL)}. It didn't answer.</p>
+     <button type="button" id="retry">Try again</button>
      <div class="msg">${esc(msg)}</div>
-   </form></div>`);
+   </div></div>`);
   fitWindow(440); // the overlay is position:fixed — give it a real height
-  $("#cfgform").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const f = Object.fromEntries(new FormData(ev.target));
-    // connect() persists url/anonKey/email itself — the password is used once and dropped
-    try { await connect(f); $("#ov")?.remove(); render(); }
-    catch (err) { $("#ov .msg").textContent = err.message || "Connection failed."; }
-  });
+  $("#retry").addEventListener("click", start);
+}
+// The desktop shell boots the store alongside the popover, so the first
+// attempt can beat it to the port. Retry briefly before saying so.
+async function start() {
+  $("#ov")?.remove();
+  for (let i = 0; i < 20; i++) {
+    try { await connect(); render(); return; }
+    catch (err) {
+      if (i === 19) { sb = null; showUnreachable(err?.message || String(err)); return; }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
 }
 
 // ---- pin button: pinned = the panel stays visible (no blur-hide) and drags
@@ -816,12 +776,7 @@ async function main() {
   // fresh even while the popover is HIDDEN — macOS throttles a hidden webview's
   // own timers to a crawl, which is why the toolbar used to lag the dropdown.
   window.__tokenburnTick = () => { if (sb) load().catch(() => {}); };
-  const cfg = readCfg();
-  if (cfg && cfg.url && cfg.anonKey && cfg.email) {
-    connect(cfg).catch((err) => showConfig(err.message));
-  } else {
-    showConfig();
-  }
+  start();
 }
 main();
 

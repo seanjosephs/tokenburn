@@ -91,14 +91,14 @@ def connect(host, port, password):
                       rmax=rmax,gmax=gmax,bmax=bmax),name.decode(errors="replace")
 
 def recvn(s,n):
-    b=b""
+    b=bytearray()
     while len(b)<n:
-        c=s.recv(min(65536,n-len(b)))
+        c=s.recv(min(1<<20,n-len(b)))
         if not c: raise EOFError("closed")
         b+=c
-    return b
+    return bytes(b)
 
-def capture(s,w,h,pf,path):
+def capture(s,w,h,pf,path,region=None):
     # Raw, plus the pseudo-encodings VZ's VNC server expects a client to declare.
     # Advertising raw alone made the server log a FIXME and terminate the VM.
     encs=[0,-223,-239]
@@ -118,6 +118,16 @@ def capture(s,w,h,pf,path):
         if enc!=0:
             raise SystemExit(f"unhandled encoding {enc}")
         data=recvn(s,rw*rh*Bpp)
+        if Bpp==4 and pf['true'] and pf['rmax']==pf['gmax']==pf['bmax']==255:
+            # 32-bit true colour: pull each channel out with a stride slice. The
+            # per-pixel loop below takes tens of seconds on a 1920x1200 frame.
+            off=(lambda sh: 3-sh//8) if pf['big'] else (lambda sh: sh//8)
+            rgb=bytearray(rw*rh*3)
+            rgb[0::3]=data[off(pf['rs'])::4]; rgb[1::3]=data[off(pf['gs'])::4]; rgb[2::3]=data[off(pf['bs'])::4]
+            for row in range(rh):
+                d=((y+row)*w+x)*3
+                px[d:d+rw*3]=rgb[row*rw*3:(row+1)*rw*3]
+            continue
         for row in range(rh):
             for col in range(rw):
                 o=(row*rw+col)*Bpp
@@ -125,6 +135,10 @@ def capture(s,w,h,pf,path):
                 r=(v>>pf['rs'])&pf['rmax']; g=(v>>pf['gs'])&pf['gmax']; b=(v>>pf['bs'])&pf['bmax']
                 d=((y+row)*w+(x+col))*3
                 if d+2 < len(px): px[d],px[d+1],px[d+2]=r&0xff,g&0xff,b&0xff
+    if region:                              # crop to X0 Y0 X1 Y1
+        x0,y0,x1,y1=region
+        px=b"".join(bytes(px[(r*w+x0)*3:(r*w+x1)*3]) for r in range(y0,y1))
+        w,h=x1-x0,y1-y0
     raw=b"".join(b"\x00"+bytes(px[r*w*3:(r+1)*w*3]) for r in range(h))
     def chunk(t,d):
         c=t+d; return struct.pack(">I",len(d))+c+struct.pack(">I",zlib.crc32(c)&0xffffffff)
@@ -146,6 +160,21 @@ def drag(s, x1, y1, x2, y2, steps=25):
     for i in range(1, steps + 1):
         ptr(s, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, 1)
     ptr(s, x2, y2, 1); ptr(s, x2, y2, 0)
+
+def dclick(s, x, y):
+    ptr(s, x, y, 0)
+    for _ in range(2):
+        ptr(s, x, y, 1); time.sleep(0.04); ptr(s, x, y, 0); time.sleep(0.06)
+    time.sleep(0.5)
+
+def sdrag(s, x1, y1, x2, y2, steps=40):
+    # Press, hold, move, hover, release. drag() is too quick for Finder to take
+    # a file and for a scrollbar thumb to follow; this is how scrolling works
+    # here at all, because the scroll wheel does not reach this server.
+    ptr(s, x1, y1, 0); time.sleep(0.2); ptr(s, x1, y1, 1); time.sleep(0.4)
+    for i in range(1, steps + 1):
+        ptr(s, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, 1); time.sleep(0.03)
+    time.sleep(0.8); ptr(s, x2, y2, 1); time.sleep(0.3); ptr(s, x2, y2, 0)
 
 def _key(s, ks, down):
     s.sendall(struct.pack(">BBHI", 4, 1 if down else 0, 0, ks)); time.sleep(0.02)
@@ -174,14 +203,21 @@ def type_text(s, txt):
         else: tap(s, ord(ch))
 
 
+KEYS = {"Return": 0xff0d, "Tab": 0xff09, "Escape": 0xff1b, "BackSpace": 0xff08,
+        "Down": 0xff54, "Up": 0xff52, "Left": 0xff51, "Right": 0xff53, "space": 0x20}
+CONTROL_L = 0xffe3
+
 # NOTE: keyboard shortcuts using Command do NOT reach this server. Cmd+Space was
 # tried with Meta_L (0xffe7), Super_L (0xffeb) and Alt_L (0xffe9); Spotlight
 # never opened for any of them. So there is no "open an app by name" here, and
 # raising a window means clicking it. See README for the Dock coordinates.
+# Control DOES reach it (ctrl c interrupts a command), and so do the named keys
+# above. The scroll wheel (pointer buttons 4 and 5) does not: drag a scrollbar.
 
 
-USAGE = ("usage: vnc.py PORT PASSWORD {shot OUT.png | click X Y | drag X1 Y1 X2 Y2 | "
-         "type CMD | run X Y CMD}")
+USAGE = ("usage: vnc.py PORT PASSWORD {shot OUT.png [X0 Y0 X1 Y1] | click X Y | dclick X Y | "
+         "drag X1 Y1 X2 Y2 | sdrag X1 Y1 X2 Y2 | type CMD | text TEXT | key NAME [N] | "
+         "ctrl KEY | run X Y CMD}")
 
 if __name__ == "__main__":
     if len(sys.argv) < 4: sys.exit(USAGE)
@@ -190,9 +226,22 @@ if __name__ == "__main__":
     print(f"connected {w}x{h} '{name}'")
     a = sys.argv[4:]
     if action == "shot":
-        capture(s, w, h, pf, a[0]); print("wrote", a[0])
+        capture(s, w, h, pf, a[0], [int(v) for v in a[1:5]] if len(a) >= 5 else None); print("wrote", a[0])
     elif action == "click":
         click(s, int(a[0]), int(a[1])); print("clicked")
+    elif action == "dclick":
+        dclick(s, int(a[0]), int(a[1])); print("double-clicked")
+    elif action == "sdrag":
+        sdrag(s, *[int(v) for v in a[:4]]); print("dragged slowly")
+    elif action == "text":                  # type without pressing Return
+        time.sleep(0.3); type_text(s, a[0]); print("typed")
+    elif action == "key":
+        for _ in range(int(a[1]) if len(a) > 1 else 1):
+            tap(s, KEYS.get(a[0], ord(a[0][0])), 0.05)
+        print("key", a[0])
+    elif action == "ctrl":
+        _key(s, CONTROL_L, True); time.sleep(0.05); tap(s, ord(a[0][0]), 0.05); _key(s, CONTROL_L, False)
+        print("ctrl-" + a[0])
     elif action == "drag":
         drag(s, *[int(v) for v in a[:4]]); print("dragged")
     elif action == "type":

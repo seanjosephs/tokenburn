@@ -157,7 +157,7 @@ If no dial draws, you get a short message in the middle of the stage, and it say
 
 ### Other things that happen without you
 
-The screen re-reads its data every five seconds when it is reading the store on this machine, which is the normal install, and every 30 seconds when you have pointed it at a hosted store. A hosted store also pushes changes as they land. Either way it re-reads immediately when you bring the window back into focus or wake the machine. If a read fails, a red line appears at the top and the last good snapshot stays on screen rather than blanking.
+The screen re-reads its data every five seconds, and immediately when you bring the window back into focus or wake the machine. If a read fails, a red line appears at the top and the last good snapshot stays on screen rather than blanking.
 
 ---
 
@@ -366,6 +366,8 @@ A "row" is a subscription, not a tool. If one charge covers two tools (a Google 
 
 Open a row and everything below the list is hidden until you close it again. Ultra placement, Add a tool and Add anything only show while no row is open.
 
+Before you have tracked anything there is no row list to speak of, so Settings opens straight onto **Add a tool** — which is where the setup guide's "Open Settings" is sending you. The headroom note and Ultra placement appear with your first tool, because until then they would be describing rows that do not exist and offering to save a list of nothing.
+
 ### What each row shows
 
 Rows are fixed height. The list scrolls. Every row carries a thin stripe down its left edge in that tool's brand colour, and five zones across:
@@ -495,7 +497,7 @@ A box, a **Save** button, and dated entries underneath, newest first. Save is un
 
 ### Ultra placement
 
-Below the row list. One line per active tool, with **Stage**, **Rail** and **Off**, plus ↑ ↓ arrows to order it within Stage or Rail.
+Below the row list, and only once you have tracked something — on an empty board there is nothing to place. One line per active tool, with **Stage**, **Rail** and **Off**, plus ↑ ↓ arrows to order it within Stage or Rail.
 
 - **Stage** is the big dials. Unavailable for a tool that draws no ring.
 - **Rail** is the side list of numbers. Unavailable for a tool that only has rate-limit windows.

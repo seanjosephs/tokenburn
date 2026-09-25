@@ -8,12 +8,12 @@ const MIN = 60_000;
 test('connection: three states, each with a next step and no backend names', () => {
   const views = [
     connectionView({ status: { state: 'ok' } }),
-    connectionView({ status: { state: 'error' }, signedIn: true }),
+    connectionView({ status: { state: 'error' }, connected: true }),
+    connectionView({ status: { state: 'error' }, connected: false }),
     connectionView({ status: { state: 'not_configured' } }),
-    connectionView({ status: { state: 'signed_out' } }),
     connectionView(null),
   ];
-  assert.deepEqual(views.map((v) => v.tone), ['ok', 'bad', 'idle', 'idle', 'idle']);
+  assert.deepEqual(views.map((v) => v.tone), ['ok', 'bad', 'bad', 'idle', 'idle']);
   assert.deepEqual(views.map((v) => v.connected), [true, true, false, false, false]);
   for (const v of views) assert.doesNotMatch(v.title + v.detail, /supabase|anon|sign.?in/i);
 });

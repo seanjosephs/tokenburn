@@ -23,7 +23,6 @@ const ENTRIES = {
   'react': `${ESM}/react@18.3.1?bundle&target=es2022`,
   'react-dom/client': `${ESM}/react-dom@18.3.1/client?bundle&target=es2022&external=react`,
   'htm': `${ESM}/htm@3.1.1?bundle&target=es2022`,
-  '@supabase/supabase-js': `${ESM}/@supabase/supabase-js@2.110.0?bundle&target=es2022`,
 };
 
 const FONTS_CSS =

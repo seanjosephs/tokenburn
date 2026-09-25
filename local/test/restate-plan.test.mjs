@@ -28,7 +28,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const MIG = join(REPO, 'supabase', 'migrations')
+const MIG = join(REPO, 'db', 'migrations')
 const UID = '00000000-0000-4000-8000-000000000001'
 const MIGRATION_52 = '20260701000052_restate_plan.sql'
 
@@ -51,7 +51,7 @@ async function newStore() {
     end $$;`)
   for (const f of allFiles()) await db.exec(readFileSync(join(MIG, f), 'utf8'))
   await db.query(`insert into auth.users(id,email) values ($1,'t@local') on conflict do nothing`, [UID])
-  await db.exec(readFileSync(join(REPO, 'supabase', 'seed.sql'), 'utf8'))
+  await db.exec(readFileSync(join(REPO, 'db', 'seed.sql'), 'utf8'))
   return db
 }
 

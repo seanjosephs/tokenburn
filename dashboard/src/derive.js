@@ -1145,7 +1145,7 @@ export function subscriptionsOf(rollups, { costs = {}, engagement = {}, waste = 
 // stable planning number. oneTime30d surfaces the spike separately.
 // Entry: { kind:'subscription'|'prepaid'|'pack'|'topup', amountUSD, cadence,
 // occurredAt (epoch-ms or ISO string) }. Shaped 1:1 for a future spend_entries
-// table so the localStorage-first build lifts-and-shifts to Supabase later.
+// table so the localStorage-first build lifts-and-shifts into the store later.
 export function ledgerSpend(entries, nowMs, { days = 30 } = {}) {
   const list = (entries || [])
     .map((e) => ({

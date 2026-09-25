@@ -1,5 +1,5 @@
 // Tokenburn — popup: compact per-tool dials, colored by headroom, with a push
-// bolt. Reads the live bucket_status from the user's own Supabase (via the
+// bolt. Reads the live bucket_status from Tokenburn's store (via the
 // service worker) so it shows the same numbers as the dashboard, and refreshes
 // on demand. Owner's spec: icon · 5-hour % · weekly %, percent IS the color,
 // ⚡ = push.
@@ -76,8 +76,8 @@ async function render() {
   ]);
 
   const st = $('state');
-  const state = status?.status?.state ?? (dials?.signedOut ? 'signed_out' : 'error');
-  st.textContent = { ok: 'synced', signed_out: 'sign in', not_configured: 'set up', error: 'error' }[state] ?? '…';
+  const state = status?.status?.state ?? (dials?.notConnected ? 'not_configured' : 'error');
+  st.textContent = { ok: 'synced', not_configured: 'set up', error: 'error' }[state] ?? '…';
   st.className = state === 'ok' ? 'ok' : 'bad';
   $('msg').textContent = state === 'ok'
     ? (status?.status?.at ? `synced ${timeAgo(status.status.at)}` : '')
@@ -87,7 +87,7 @@ async function render() {
   const rows = toolDials(dials?.rows || []);
   if (!rows.length) {
     box.innerHTML = state === 'ok'
-      ? `<div class="empty">No dials yet. Add tools with the helper<br>(<code>--instantiate</code>) or visit claude.ai / gemini usage.</div>`
+      ? `<div class="empty">No dials yet. Add the tools you pay for in Tokenburn, under Settings.</div>`
       : `<div class="empty">${esc(status?.status?.message || 'Open options to connect to Tokenburn.')}</div>`;
     return;
   }

@@ -116,7 +116,7 @@ confirm.
 ## 3. What is not a source
 
 - **No telemetry, no analytics, no phone-home.** The dashboard's React,
-  Tailwind, fonts and Supabase client are all vendored and served from your own
+  Tailwind and fonts are all vendored and served from your own
   machine, so a running dashboard makes no third-party requests at all. It works
   offline.
 - **No provider APIs are called on your behalf without your key.** The

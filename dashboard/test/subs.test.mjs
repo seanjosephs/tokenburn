@@ -4,7 +4,7 @@ import { normalizeConf, numOrNull, dateOrNull, subscriptionPatchFromConf, confFr
          indexSubscriptions, resolveSubscription, planImport, describePlan,
          toolIdsForClientSub, attachSubscriptionArgs, planEditorSeed, priceProvenance, planEditIntent, periodRibbon, periodChainFaults, creditCycleModel, formatPoolAmount,
          needsRestatement, restateDraft, restatePlanArgs, restateOutcome,
-         nameFieldMode, planActionState, legacySubscriptionKey,
+         nameFieldMode, planActionState, legacySubscriptionKey, onboardDraftMissing,
          NON_SUBSCRIPTION_FIELDS } from "../src/subs.js";
 import { planOptions, defaultPlanName } from "../src/catalog.js";
 
@@ -781,4 +781,22 @@ test("planActionState: reports a decision already recorded for that renewal, the
 test("planActionState: no server row or no renewal date yields nothing to decide", () => {
   assert.deepEqual(planActionState({ subscriptionId: null, renewalOn: "2026-10-10", renewals: [] }), { renewalOn: null, reviews: [], decision: null });
   assert.deepEqual(planActionState({ subscriptionId: "x", renewalOn: null, renewals: [] }), { renewalOn: null, reviews: [], decision: null });
+});
+
+test("onboardDraftMissing: an empty Last billed blocks Add until a date or don't know", () => {
+  const draft = { planLabel: "ChatGPT Go", cadence: "monthly", lastBilled: "", dontKnow: false, managedVia: "provider_direct" };
+  assert.deepEqual(onboardDraftMissing(draft), ["when it last charged you, or don't know"]);
+  assert.deepEqual(onboardDraftMissing({ ...draft, lastBilled: "2026-09-01" }), []);
+  assert.deepEqual(onboardDraftMissing({ ...draft, dontKnow: true }), []);
+});
+
+test("onboardDraftMissing: a prepaid tool has no billing date to ask for", () => {
+  assert.deepEqual(onboardDraftMissing({ planLabel: "Credits", cadence: "none", lastBilled: "", managedVia: "other" }), []);
+});
+
+test("onboardDraftMissing: names every gap, in the order the form shows them", () => {
+  assert.deepEqual(onboardDraftMissing({ planLabel: "  ", cadence: "annual", lastBilled: "", managedVia: "" }),
+    ["a plan name", "who bills you", "when it last charged you, or don't know"]);
+  assert.deepEqual(onboardDraftMissing(undefined),
+    ["a plan name", "who bills you", "when it last charged you, or don't know"]);
 });

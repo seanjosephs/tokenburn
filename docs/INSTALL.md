@@ -60,7 +60,7 @@ The first start creates the database and applies the schema. It takes about
 
 ```
 Tokenburn local store  ->  /Users/you/Library/Application Support/Tokenburn/pgdata
-applied 58 new migration(s)
+applied 59 new migration(s)
 API + dashboard        ->  http://127.0.0.1:6601/
 ```
 
@@ -106,7 +106,7 @@ There is a demo stack of entirely fictional tools, prices and balances:
 
 ```bash
 # stop the server first (Ctrl-C) — the store takes one connection
-node local/src/run-sql.mjs supabase/examples/demo-stack.sql
+node local/src/run-sql.mjs db/examples/demo-stack.sql
 node local/src/server.mjs
 ```
 
@@ -127,7 +127,30 @@ its own runtime** — it bundles the store, the schema, the dashboard and the
 helper, so once it is built it needs no checkout. It still needs Node on the
 machine, which it finds by searching known paths rather than inheriting `PATH`.
 
-Build it yourself (there is no signed download):
+### Download it
+
+`Tokenburn_<version>_aarch64.dmg` is attached to every release:
+[github.com/seanjosephs/tokenburn/releases/latest](https://github.com/seanjosephs/tokenburn/releases/latest).
+It is built from the source that release publishes (`release/build-dmg.sh`),
+for Macs with Apple silicon. Open it, drag **Tokenburn** to Applications, and
+eject it.
+
+Its first launch takes four steps, once per download (an update you download
+later takes them again), because it is ad-hoc signed and not notarized; nobody
+has paid Apple to vouch for it. On macOS 26:
+
+1. Double-click **Tokenburn**: **"Tokenburn" Not Opened**. Press **Done**.
+2. **System Settings → Privacy & Security**, scroll to **Security**, and press
+   **Open Anyway** beside **"Tokenburn" was blocked to protect your Mac**.
+3. **Open "Tokenburn"?** Press **Open Anyway** again.
+4. Enter an administrator's name and password.
+
+Cancel at step 4 and the Open Anyway line disappears; double-click the app
+again to bring it back.
+
+### Or build it yourself
+
+For an Intel Mac (untested), or to run your own changes:
 
 ```bash
 xcode-select --install                    # if you have never installed it
@@ -168,15 +191,13 @@ Keeping exactly one copy on disk is not fussiness. Spotlight indexes both, and
 months later you will open the wrong one and wonder why your changes are
 missing.
 
-Ad-hoc signed means macOS blocks the first launch of a copy you downloaded.
-Open it once, dismiss the warning, then press **Open Anyway** under System
-Settings → Privacy & Security. Before macOS 15, right-click → Open does the
-same. A copy you built yourself is not blocked. It is not notarized; nobody has
-paid Apple to vouch for it.
+A copy you build yourself is not blocked.
 
-> Never change `identifier` in `desktop/src-tauri/tauri.conf.json`. It keys the
-> webview's stored session — changing it signs you out and orphans your
-> settings.
+> Leave `identifier` in `desktop/src-tauri/tauri.conf.json` alone. It keys the
+> webview's storage (hidden cards, row order, strip settings), so a new one
+> starts with none of them. It changed once, from `com.seanjosephs.tokentool` to
+> `com.seanjosephs.tokenburn`, and the app copies the old storage forward on
+> first launch; README explains why.
 
 ---
 
@@ -268,31 +289,21 @@ one.
 
 ## Secrets
 
-**The default path has none.** The store serves an inert local session and the
-literal string `local` where a key would go. There is nothing to rotate and
-nothing to leak.
+**There are none.** Nothing signs in to the store and no request carries a key.
+There is nothing to rotate and nothing to leak. The only secrets are API keys
+you choose to give the helper's pollers, in `local-config.json`.
 
-An optional, legacy path points Tokenburn at a hosted Supabase project of your
-own instead. Only then do these exist, and only then do you need any of them:
+There is no other path. Tokenburn reads the store on this machine over
+loopback: no account, no project, no key, no password. A `url` in
+`local-config.json` may name a different loopback port, and the helper refuses
+anything that is not on this machine rather than sending your readings to it.
 
-| Variable | Used by | What it is |
-|---|---|---|
-| `TOKENTOOL_SUPABASE_URL` | helper, importer | your project's URL |
-| `TOKENTOOL_SUPABASE_ANON_KEY` | helper, importer | your project's anon (publishable) key |
-| `TOKENTOOL_EMAIL` | helper | the user you created in that project |
-| `TOKENTOOL_PASSWORD` | helper | that user's password — prefer the Keychain |
-| `TOKENTOOL_ACCESS_TOKEN` | importer | a token for a one-off import |
-
-The anon key is not a secret in the usual sense — it is designed to ship to
-browsers, and row-level security is what protects the data. The password is a
-real secret. Put it in the Keychain rather than in a config file:
-
-```bash
-security add-generic-password -s "tokenburn-supabase" -a "you@example.com" -w
-```
+`TOKENTOOL_SUPABASE_URL`, `TOKENTOOL_SUPABASE_ANON_KEY`, `TOKENTOOL_EMAIL` and
+`TOKENTOOL_PASSWORD`, which earlier versions read, are ignored; unset them if
+your shell profile still exports them.
 
 `service_role` is never used, never asked for, and appears nowhere in this
-project. See the README's "Legacy: a hosted Supabase instead" for the rest.
+project.
 
 ---
 

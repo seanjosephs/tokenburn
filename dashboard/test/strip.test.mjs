@@ -1,7 +1,7 @@
 // Menu-bar strip layout — pure geometry, node --test (no canvas, no DOM).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutStrip, HEIGHT } from '../src/strip.js';
+import { layoutStrip, HEIGHT, drawStrip, imageKey, markKey, TOKENBURN_MARK } from '../src/strip.js';
 import { COLORS } from '../src/derive.js';
 
 const T = (tool, status, effective, extra = {}) =>
@@ -172,14 +172,37 @@ test('degradation 3: +N collapse keeps the roomiest fresh tools', () => {
   assert.ok(l.width <= 170);
 });
 
-test('empty rollups -> zero-width layout, height still 44', () => {
-  for (const input of [[], null, undefined,
-    [T('DeepSeek API', 'wallet', null)]]) {
-    const l = layoutStrip(input);
-    assert.equal(l.width, 0);
+// The strip IS the menu bar item. An empty strip once painted a 1px transparent
+// image and cleared the title, so a first run with nothing tracked had nothing
+// in the menu bar to click (found on a clean VM, 2026-09-24).
+test('nothing to show -> the Tokenburn mark alone, never an empty strip', () => {
+  const allHidden = { stripHidden: { 'Codex': true } };
+  for (const [input, opts] of [[[], {}], [null, {}], [undefined, {}],
+    [[T('DeepSeek API', 'wallet', null)], {}],
+    [[T('Codex', 'ready', 70)], { settings: allHidden }]]) {
+    const l = layoutStrip(input, opts);
     assert.equal(l.height, 44);
-    assert.deepEqual(l.items, []);
+    assert.equal(l.flashing, false);
+    assert.equal(l.items.length, 1);
+    const [m] = l.items;
+    assert.equal(m.kind, 'mark');
+    assert.equal(m.mark, TOKENBURN_MARK);
+    assert.equal(imageKey(m), markKey(TOKENBURN_MARK));
+    assert.ok(l.width > 0 && m.x > 0 && m.x + m.w < l.width, 'padded on both sides');
+    assert.ok(m.y >= 0 && m.y + m.h <= 44, 'fits the bar');
   }
+});
+
+test('the idle mark paints: the mark image when loaded, a dot when it is not', () => {
+  const l = layoutStrip([]);
+  const calls = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'canvas' ? null : (...a) => calls.push(k)), set: () => true });
+  globalThis.OffscreenCanvas ??= class { constructor() {} getContext() { return ctx; } };
+  drawStrip(ctx, l, { logoImages: { [markKey(TOKENBURN_MARK)]: {} } });
+  assert.ok(calls.includes('drawImage'), 'the mark image is drawn');
+  calls.length = 0;
+  drawStrip(ctx, l, { logoImages: {} });
+  assert.ok(calls.includes('arc') && calls.includes('fill'), 'no image: a dot, still something to click');
 });
 
 test('height is always 44 (@2x for the 22pt menu bar), items fit inside it', () => {

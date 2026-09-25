@@ -99,3 +99,52 @@ not survive at all.
 | `clean-install.sh` | `report.txt` | whether Node exists anywhere the app searches; install from the `.dmg`; signature; bundled migration count; first launch against an empty store; `/healthz`; the store log |
 | `no-node.sh` | `no-node.txt` | moves every Node aside (recording a manifest) and relaunches, so the cannot-start screen can be photographed |
 | `restore-node.sh` | `restore.txt` | puts them back from the manifest — no path is reconstructed by hand |
+| `prep.sh` | `prep.txt` | reads only: macOS version, Gatekeeper, SIP, quarantine default, every Node and Homebrew the app could find, shell rc lines |
+| `strip.sh` | `strip.txt` | turns Gatekeeper back on, removes Homebrew and Node, then proves the login shell finds neither |
+| `serve.sh` | `serve.txt` | serves the share folder on the guest's own loopback, so Safari downloads the DMG and marks it quarantined |
+
+## macOS 26: a DMG someone sent you
+
+The run behind *A DMG sent to a stranger on macOS 26* in `EVIDENCE.md`. Every
+guest script refuses to run anywhere but the guest.
+
+**The Cirrus base images are not a stranger's Mac, and say so only if asked.**
+`macos-tahoe-base` ships with Gatekeeper assessments **disabled** (its build ran
+`spctl --global-disable`), SIP disabled, passwordless sudo, and Homebrew's Node
+on the path. A DMG test on it as shipped passes without Gatekeeper ever looking.
+`prep.sh` records all of that; `strip.sh` turns Gatekeeper back on and removes
+Homebrew and Node. SIP stays off: the image has no recovery volume to turn it
+back on from.
+
+```sh
+export TART_HOME=/path/with/room
+tart clone ghcr.io/cirruslabs/macos-tahoe-base:latest tokenburn-tahoe
+tart set tokenburn-tahoe --display 1920x1200      # the app window is 1600 wide
+SHARE=/tmp/tb26 && mkdir -p "$SHARE" && cp release/vm-test/{prep,strip,serve}.sh "$SHARE"/
+cp Tokenburn_*_aarch64.dmg "$SHARE"/
+tart run tokenburn-tahoe --vnc-experimental --dir="share:$SHARE" &
+```
+
+Then, in the guest's Terminal (its window starts with the title bar at 700,101):
+`bash ".../prep.sh"; bash ".../strip.sh"; bash ".../serve.sh"`. From there it
+is the stranger's path, driven with `vnc.py`: Safari to
+`http://127.0.0.1:8765/<the dmg>`, Allow, open it from the Downloads stack,
+drag to Applications (`sdrag`), double-click it in Finder (`dclick`; type the
+app's name into the Finder window to scroll to it), and on through System
+Settings. Positions observed at 1920x1200 on this image: Dock Safari 350,
+System Settings 1404, Terminal 1503, Tokenburn 1572 once it has launched,
+Downloads 1636; all at y 1152. They shift as apps join the Dock, so take a
+`shot` first.
+
+What this harness cannot do, and what was done instead:
+
+- **Type an administrator's password.** Open Anyway ends in a password prompt.
+  The agent driving this does not type passwords, even this image's public
+  default, so the prompt is cancelled and the approval is finished with
+  `sudo xattr -d com.apple.quarantine /Applications/Tokenburn.app`, the
+  command-line equivalent. `spctl --add` answers "This operation is no longer
+  supported" on macOS 26.
+- **Scroll with the wheel.** Drag the scrollbar thumb with `sdrag`.
+- **Rewrite a file in the share folder in place.** The guest keeps serving the
+  old contents. Write every command file under a new name.
+

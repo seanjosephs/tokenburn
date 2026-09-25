@@ -44,11 +44,9 @@ async function refresh() {
   renderWake(s);
 }
 
-// The local store is the only deployment this page offers. One process on
-// loopback serves the API, the dashboard and the database itself, with no
-// account and no key — so there is a button, and nothing to fill in. The hosted
-// form that used to sit beneath it asked for a URL, an anon key, an email and a
-// password, none of which exist on the path anyone actually runs.
+// Tokenburn on this Mac is the only place readings go. One process on loopback
+// serves the API, the dashboard and the database itself, with no account and
+// no key — so there is a button, and nothing to fill in.
 $('uselocal').addEventListener('click', async () => {
   $('localError').textContent = '';
   $('uselocal').disabled = true;
@@ -57,7 +55,7 @@ $('uselocal').addEventListener('click', async () => {
     // 127.0.0.1 is in optional_host_permissions; Chrome still needs the grant.
     const granted = await chrome.permissions.request({ origins: [`${url}/*`] });
     if (!granted) throw new Error('Chrome did not grant the permission, so the extension cannot reach Tokenburn. Press Connect again and choose Allow.');
-    const res = await send({ type: 'tokentool:connect-local', url });
+    const res = await send({ type: 'tokentool:connect', url });
     if (!res?.ok) throw new Error(res?.error || 'Could not reach Tokenburn on this Mac.');
     if (res.buckets === 0) $('localError').textContent = 'Connected. No tools are tracked yet, so there is nowhere to save a reading. Open Tokenburn, go to Settings, and add the tools you pay for.';
   } catch (err) {
@@ -70,8 +68,8 @@ $('uselocal').addEventListener('click', async () => {
   }
 });
 
-$('signout').addEventListener('click', async () => {
-  await send({ type: 'tokentool:sign-out' });
+$('disconnect').addEventListener('click', async () => {
+  await send({ type: 'tokentool:disconnect' });
   refresh();
 });
 

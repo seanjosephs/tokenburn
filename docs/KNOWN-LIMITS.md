@@ -16,7 +16,11 @@ install rather than after. These are not bugs and most are not going away.
   looked for. Everything else it needs is in [REQUIREMENTS.md](REQUIREMENTS.md).
 - **The app is ad-hoc signed, not notarized.** macOS blocks the first
   launch of a downloaded copy until you press Open Anyway in System Settings →
-  Privacy & Security. Nobody has paid Apple to vouch for it.
+  Privacy & Security, confirm, and enter an administrator's password: four
+  steps, once per download, so again for each update you download
+  ([QUICKSTART.md](QUICKSTART.md)). Nobody has paid Apple to vouch for it.
+- **The downloadable app is for Apple silicon.** An Intel Mac can build it from
+  source; that has not been tested.
 - **The extension is load-unpacked**, not in the Chrome Web Store, and Chrome
   will periodically remind you it is a developer extension. Loaded from the
   installed app's folder it follows the app's version; press the reload arrow
@@ -69,9 +73,8 @@ install rather than after. These are not bugs and most are not going away.
   copy files mid-write; a data directory is many files plus a write-ahead log,
   and the copy will look fine and fail on restore. Dump it instead — one file,
   written once and closed, safe anywhere.
-- **The hosted-Supabase path is legacy.** It still works and a configured
-  backend still wins, but the local store is the supported path. Point it at a
-  hosted backend only with a fresh project of your own.
+- **There is no hosted option.** The store is on your Mac; nothing reads or
+  writes one anywhere else.
 
 ## The cost model
 
@@ -107,6 +110,6 @@ install rather than after. These are not bugs and most are not going away.
 
 Tokenburn is a single-user instrument for one person's own accounts on one
 machine. There is no multi-user mode, no team view, no sharing, no sync between
-your own machines, and no export beyond a database dump. The schema keeps its
-row-level security policies so the hosted path stays possible, but locally
-nothing evaluates them.
+your own machines, and no export beyond a database dump. The schema still
+carries row-level security policies from its first migrations; nothing
+evaluates them.

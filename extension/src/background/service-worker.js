@@ -1,19 +1,16 @@
 // Tokenburn — MV3 service worker (module).
 // Receives captured payloads from the content scripts, maps them through the
 // pure parsers to reader rows (docs/CONNECTOR-CONTRACT.md), change-detects
-// against chrome.storage.local, and writes to the USER'S OWN Supabase over
-// PostgREST with the user's JWT + RLS. service_role never exists here; the
-// password is used once at sign-in and never persisted (refresh-token
-// sessions only — same model as the dashboard).
+// against chrome.storage.local, and writes to Tokenburn's store on this Mac
+// over loopback. The store has no account and no key, so there is nothing to
+// sign in to: being connected means knowing its loopback address.
 
 import { parseGeminiUsage } from '../lib/gemini.js';
 import { parseFlowCredits } from '../lib/flow.js';
 import { parseHeyGenCredits } from '../lib/heygen.js';
 import { parseOpusCredits } from '../lib/opus.js';
 import { buildRow, readingKey, shouldWrite } from '../lib/rows.js';
-import {
-  signInWithPassword, refreshSession, sessionAlive, bucketMap, insertReadings, bucketStatus,
-} from '../lib/supabase.js';
+import { bucketMap, insertReadings, bucketStatus, isLoopback, LOCAL_URL } from '../lib/store.js';
 import {
   WAKE_ALARM_NAME, WAKE_INTERVAL_MINUTES, WAKE_TAB_LIFETIME_MS, WAKE_TARGETS, appendWakeLog,
 } from '../lib/scheduled-wake.js';
@@ -23,12 +20,11 @@ const HEARTBEAT_MS = 450_000;
 const BUCKET_MAP_TTL_MS = 60 * 60 * 1000;
 
 // chrome.storage.local layout:
-//   config             { url, anonKey, email }            — never the password
-//   session            { accessToken, refreshToken, exp } — refresh-token session
+//   config             { url } — the store's loopback address; nothing else
 //   lastWritten        { [slug::label]: { ...metrics, resets_at, measured_at, writtenAt } }
 //   lastSeen           { [slug::label]: { reading fields, seenAt, wrote, note } }
 //   bucketCache        { entries: { [slug::label]: uuid }, at }
-//   status             { state: 'ok'|'signed_out'|'not_configured'|'error', message, at }
+//   status             { state: 'ok'|'not_configured'|'error', message, at }
 //   scheduledWakeEnabled boolean — TT-034, ON by default; opens brief hourly
 //                          background tabs on each visit-fed dial's usage page
 //                          (Gemini usage, Flow credits) so they stay live
@@ -37,19 +33,6 @@ const BUCKET_MAP_TTL_MS = 60 * 60 * 1000;
 //                          reader (TT-073) — no browser involved at all.
 //   scheduledWakeLog   [{ at, ok, note? }] — every auto-visit, capped, so the
 //                          behavior is always inspectable (options page)
-
-// The local store, served by `node local/src/server.mjs` on loopback. It has no
-// account and no key; these stand in for fields the hosted path requires.
-const LOCAL_URL = 'http://127.0.0.1:6601';
-const LOCAL_ANON = 'local';
-const LOCAL_EMAIL = 'local@tokenburn';
-const isLoopback = (u) => {
-  try {
-    // URL.hostname keeps the brackets on an IPv6 literal — "[::1]", never "::1".
-    const h = new URL(u).hostname.replace(/^\[|\]$/g, '');
-    return h === '127.0.0.1' || h === 'localhost' || h === '::1';
-  } catch { return false; }
-};
 
 const store = {
   async get(key) { return (await chrome.storage.local.get(key))[key]; },
@@ -66,55 +49,18 @@ async function setStatus(state, message = '') {
   } catch { /* action API hiccup is cosmetic */ }
 }
 
-// --- auth: refresh-token session, refreshed just-in-time; never a password ---
+// --- the connection: a loopback address, and nothing to prove to it ---
 
-async function getAccessToken(cfg) {
-  let session = await store.get('session');
-  if (sessionAlive(session)) return session.accessToken;
-  if (!session?.refreshToken) {
-    await setStatus('signed_out', 'Open options and connect to Tokenburn.');
-    throw Object.assign(new Error('signed out'), { signedOut: true });
-  }
-  try {
-    session = await refreshSession(cfg, session.refreshToken);
-  } catch (e) {
-    // Only a definitive server rejection (4xx) means the token is dead.
-    // Network blips / 5xx must NOT sign the user out — keep the session and
-    // retry on the next capture, or one offline moment kills the pipeline
-    // silently until a dial is noticed dead.
-    if (e.status >= 400 && e.status < 500) {
-      await store.remove('session');
-      await setStatus('signed_out', `Connection lapsed — open options and connect again (${e.message})`);
-      throw Object.assign(new Error('signed out'), { signedOut: true });
-    }
-    await setStatus('error', `Tokenburn is not answering — will retry (${e.message})`);
-    throw Object.assign(new Error('refresh failed, retrying later'), { signedOut: true });
-  }
-  await store.set({ session });
-  return session.accessToken;
-}
-
-// Run fn with a valid token; on 401, force-refresh once and retry.
-async function withAuth(fn) {
+// The store to write to, or a thrown notConnected. A saved address that is not
+// on this machine (an older version could be pointed at a hosted project) does
+// not count: readings go to Tokenburn on this Mac or nowhere.
+async function connection() {
   const cfg = await store.get('config');
-  if (!cfg?.url || !cfg?.anonKey) {
+  if (!isLoopback(cfg?.url)) {
     await setStatus('not_configured', 'Open options and connect to Tokenburn.');
-    throw Object.assign(new Error('not configured'), { signedOut: true });
+    throw Object.assign(new Error('not connected'), { notConnected: true });
   }
-  const attempt = async (forceRefresh) => {
-    if (forceRefresh) {
-      const s = await store.get('session');
-      if (s) await store.set({ session: { ...s, exp: 0 } }); // mark dead -> refresh path
-    }
-    const accessToken = await getAccessToken(cfg);
-    return fn({ ...cfg, accessToken });
-  };
-  try {
-    return await attempt(false);
-  } catch (e) {
-    if (e.status !== 401) throw e;
-    return attempt(true);
-  }
+  return { url: cfg.url };
 }
 
 // --- bucket map: cached slug::label -> uuid, refetched on TTL or key miss ---
@@ -124,7 +70,7 @@ async function getBucketMap({ forceFresh = false } = {}) {
   if (!forceFresh && cached?.entries && Date.now() - (cached.at ?? 0) < BUCKET_MAP_TTL_MS) {
     return new Map(Object.entries(cached.entries));
   }
-  const map = await withAuth((auth) => bucketMap(auth));
+  const map = await bucketMap(await connection());
   await store.set({ bucketCache: { entries: Object.fromEntries(map), at: Date.now() } });
   return map;
 }
@@ -137,7 +83,7 @@ async function handleReadings(readings) {
   try {
     map = await getBucketMap();
   } catch (e) {
-    if (!e.signedOut) await setStatus('error', e.message);
+    if (!e.notConnected) await setStatus('error', e.message);
     return { wrote: 0, error: e.message };
   }
 
@@ -178,7 +124,7 @@ async function handleReadings(readings) {
   let wrote = 0;
   if (rows.length) {
     try {
-      const inserted = await withAuth((auth) => insertReadings(auth, rows));
+      const inserted = await insertReadings(await connection(), rows);
       wrote = inserted.length;
       rows.forEach((row, i) => {
         lastWritten[keys[i]] = {
@@ -193,7 +139,7 @@ async function handleReadings(readings) {
       });
       await setStatus('ok');
     } catch (e) {
-      if (!e.signedOut) await setStatus('error', e.message);
+      if (!e.notConnected) await setStatus('error', e.message);
       await store.set({ lastSeen });
       return { wrote: 0, error: e.message };
     }
@@ -265,67 +211,47 @@ async function handleMessage(msg) {
     case 'tokentool:opus-credits':
       return handleReadings(parseOpusCredits(msg.text, { capturedAt: msg.capturedAt ?? Date.now() }));
 
-    case 'tokentool:sign-in': {
-      // Password arrives here ONCE, is exchanged for a session, and is gone.
-      const { url, anonKey, email, password } = msg;
-      if (!url || !anonKey || !email || !password) throw new Error('url, anon key, email, and password are all required');
-      const cleanUrl = url.replace(/\/+$/, '');
-      const session = await signInWithPassword({ url: cleanUrl, anonKey }, email, password);
-      await store.set({ config: { url: cleanUrl, anonKey, email }, session });
+    case 'tokentool:connect': {
+      // Nothing to sign in to: connecting is saving the store's loopback
+      // address, then proving it answers by reading the bucket map.
+      const url = String(msg.url || LOCAL_URL).replace(/\/+$/, '');
+      if (!isLoopback(url)) throw new Error('Tokenburn is only ever on this Mac (127.0.0.1 or localhost).');
+      await store.set({ config: { url } });
       await store.remove(['bucketCache', 'lastWritten']);
-      await setStatus('ok');
-      // Prove the connection end-to-end: fetch the bucket map now.
       const map = await getBucketMap({ forceFresh: true });
+      await setStatus('ok');
       return { ok: true, buckets: map.size };
     }
 
-    case 'tokentool:connect-local': {
-      // The local store has no auth: local/src/server.mjs answers /auth/v1/token
-      // with an inert session whose token is ignored, and auth.uid() is a
-      // constant. So this reuses the ordinary sign-in path rather than opening a
-      // second, untested route into the same code — the placeholders below are
-      // never checked by anything, and nothing sensitive is stored.
-      const url = String(msg.url || LOCAL_URL).replace(/\/+$/, '');
-      if (!isLoopback(url)) throw new Error('connect-local only targets a loopback address');
-      const session = await signInWithPassword(
-        { url, anonKey: LOCAL_ANON }, LOCAL_EMAIL, LOCAL_ANON);
-      await store.set({ config: { url, anonKey: LOCAL_ANON, email: LOCAL_EMAIL, local: true }, session });
-      await store.remove(['bucketCache', 'lastWritten']);
-      await setStatus('ok');
-      const map = await getBucketMap({ forceFresh: true });
-      return { ok: true, buckets: map.size, local: true };
-    }
-
-    case 'tokentool:sign-out':
-      await store.remove(['session', 'bucketCache', 'lastWritten']);
-      await setStatus('signed_out', 'Signed out.');
+    case 'tokentool:disconnect':
+      await store.remove(['config', 'bucketCache', 'lastWritten']);
+      await setStatus('not_configured', 'Disconnected.');
       return { ok: true };
 
     case 'tokentool:dials': {
-      // Live dials for the popup: query bucket_status with the user's JWT.
-      // Signed-out / not-configured surfaces as an empty list + the status,
-      // never an exception the popup has to special-case.
+      // Live dials for the popup. Not connected surfaces as an empty list +
+      // the status, never an exception the popup has to special-case.
       try {
-        const rows = await withAuth((auth) => bucketStatus(auth));
+        const rows = await bucketStatus(await connection());
         return { ok: true, rows };
       } catch (e) {
-        return { ok: true, rows: [], error: e.message, signedOut: !!e.signedOut };
+        return { ok: true, rows: [], error: e.message, notConnected: !!e.notConnected };
       }
     }
 
     case 'tokentool:get-status': {
-      const [config, session, status, lastSeen, lastWritten, scheduledWakeEnabled, scheduledWakeLog] = await Promise.all([
-        store.get('config'), store.get('session'), store.get('status'),
+      const [config, status, lastSeen, lastWritten, scheduledWakeEnabled, scheduledWakeLog] = await Promise.all([
+        store.get('config'), store.get('status'),
         store.get('lastSeen'), store.get('lastWritten'),
         store.get('scheduledWakeEnabled'), store.get('scheduledWakeLog'),
       ]);
       return {
         ok: true,
-        configured: Boolean(config?.url && config?.anonKey),
+        connected: isLoopback(config?.url),
         url: config?.url ?? null,
-        email: config?.email ?? null,
-        signedIn: Boolean(session?.refreshToken || sessionAlive(session)),
-        status: status ?? { state: 'not_configured', message: 'Not set up yet.', at: null },
+        status: status ?? (isLoopback(config?.url)
+          ? { state: 'ok', message: 'Connected. No reading saved yet.', at: null }
+          : { state: 'not_configured', message: 'Not set up yet.', at: null }),
         lastSeen: lastSeen ?? {},
         lastWritten: lastWritten ?? {},
         scheduledWakeEnabled: scheduledWakeEnabled !== false, // ON by default (TT-034)
@@ -358,11 +284,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 // First install: surface "needs setup" instead of a silent no-op.
+// An update from a version that signed in: keep a loopback address and drop
+// everything that came with the sign-in (key, email, session). An address off
+// this machine is forgotten, and so is a status that asked to sign in.
 chrome.runtime.onInstalled.addListener(async () => {
   const config = await store.get('config');
-  const session = await store.get('session');
-  if (!config?.url) await setStatus('not_configured', 'Open options to connect to Tokenburn.');
-  else if (!session) await setStatus('signed_out', 'Open options and connect to Tokenburn.');
+  await store.remove('session');
+  if (isLoopback(config?.url)) {
+    await store.set({ config: { url: config.url } });
+    if ((await store.get('status'))?.state === 'signed_out') await store.remove('status');
+  } else {
+    await store.remove(['config', 'bucketCache', 'lastWritten']);
+    await setStatus('not_configured', 'Open options to connect to Tokenburn.');
+  }
   // Scheduled wake is ON by default (TT-034). A brand-new install (undefined)
   // opts in; only an explicit opt-out (false) stays off. Alarms don't always
   // survive an extension update, so (re)assert whenever it should be on.

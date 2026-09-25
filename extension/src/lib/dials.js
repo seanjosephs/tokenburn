@@ -1,5 +1,5 @@
 // Compact per-tool dials for the popup — pure, node --test safe.
-// Turns bucket_status rows (from the user's own Supabase) into what the popup
+// Turns bucket_status rows (from Tokenburn's store) into what the popup
 // paints: each tool's 5-hour and weekly headroom, color-banded, with a push
 // (⚡) flag. Owner's spec: "have the percentage be a color — green means a lot
 // left — and a lightning bolt next to it means push." Mirrors the dashboard's

@@ -1,12 +1,12 @@
 # Canonical subscription-state schema — design
 
 **Status: proposal, not applied.** No migration has been written and nothing has been
-pushed to Supabase. This is the design the two billing matrices were gathered to justify,
+applied to a store. This is the design the two billing matrices were gathered to justify,
 and it is the thing Settings was blocked on.
 
 Inputs: [provider-billing-matrix.md](provider-billing-matrix.md) (the six tracked services),
 [provider-billing-matrix-expanded.md](provider-billing-matrix-expanded.md) (the eleven
-catalog remainder), and the live schema in `supabase/migrations/`.
+catalog remainder), and the live schema in `db/migrations/`.
 
 ---
 

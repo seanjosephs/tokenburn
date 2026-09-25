@@ -1,9 +1,10 @@
 ![Tokenburn](brand/tokenburn-wordmark-readme.png)
 
-(Internals still spell it `tokentool` — catalog slugs, env vars, the macOS
-bundle identifier and stored-settings keys are deliberately unchanged. Renaming
-any of them would sign you out and orphan your settings, so only the product
-name is new.)
+(A few internal names still say `tokentool`: the dashboard's stored-settings
+keys, the extension's message names, and the helper's LaunchAgent label and log
+file. Renaming them would orphan settings and schedules on machines that already
+run Tokenburn, so they stay. The app's bundle identifier did change once, to
+`com.seanjosephs.tokenburn`; the desktop section below says why.)
 
 A live **AI burn-rate dashboard**. It puts a dial on every "use-it-or-lose-it"
 usage pool across your AI tools — the 5-hour and weekly reset windows on Claude
@@ -24,13 +25,14 @@ machine, against a Postgres that lives in your own home directory.
 
 | Tier | Scope | Status |
 |---|---|---|
-| 1 | Postgres schema (tool → buckets → readings, 58 migrations) + burn-history + waste-history views + confidence-aware reading selection + the subscription/cost layer (`subscriptions` → `subscription_tools`, so a shared charge is counted once; `credit_grants` for dated top-ups that each carry their own expiry, `overage_charges` for usage billed in arrears) + the renewal queue (`renewal_reviews`, raising a 7-day and 1-day review before each renewal, plus the restate step that follows a downgrade/upgrade decision: `restate_subscription_plan`, migration 52, stamping `restated_at` once the ledger carries the new plan; and since migration 56 the generator dismisses pending, undecided, future-dated reviews left behind when a billing anchor moves, so a renewal that no longer exists never raises a mark, a banner or a badge, while an overdue review is never retired) + transactional onboarding for both a catalog preset (`onboard_subscription`) and a platform we've never heard of (`onboard_custom_subscription`, migration 44) + the notification lifecycle (migration 51: `renewal_reviews.notified_at`, `mark_review_notified`, and the `strip_alerts` view the menu-bar strip reads) | ✅ built + verified |
+| 1 | Postgres schema (tool → buckets → readings, 59 migrations) + burn-history + waste-history views + confidence-aware reading selection + the subscription/cost layer (`subscriptions` → `subscription_tools`, so a shared charge is counted once; `credit_grants` for dated top-ups that each carry their own expiry, `overage_charges` for usage billed in arrears) + the renewal queue (`renewal_reviews`, raising a 7-day and 1-day review before each renewal, plus the restate step that follows a downgrade/upgrade decision: `restate_subscription_plan`, migration 52, stamping `restated_at` once the ledger carries the new plan; and since migration 56 the generator dismisses pending, undecided, future-dated reviews left behind when a billing anchor moves, so a renewal that no longer exists never raises a mark, a banner or a badge, while an overdue review is never retired) + transactional onboarding for both a catalog preset (`onboard_subscription`) and a platform we've never heard of (`onboard_custom_subscription`, migration 44) + the notification lifecycle (migration 51: `renewal_reviews.notified_at`, `mark_review_notified`, and the `strip_alerts` view the menu-bar strip reads) | ✅ built + verified |
 | 2 | Ingestion — local helper + browser extension | 🔨 helper works end-to-end for **ChatGPT**'s Codex-fed weekly quota (local rollout logs; the 5-hour window lost its source in July 2026 and was retired, TT-062) and **Claude Code** (`measured` `get_usage` control request — 5h/weekly/Fable, no cost, TT-073 — with a statusLine fallback then a reconstructed JSONL fallback), scheduled; the [browser extension](#browser-extension) reads **Gemini** and **Flow** (hourly, and on a visit) and **HeyGen** and **Agent Opus** (while their page is open); Claude Code is helper-fed, not read by the extension; chatgpt.com DOM reading is not shipped yet — the [connector kit](#build-your-own-connector) lets you wire any source yourself. Neither can feed a tool you added by hand: see [Custom tools](#custom-tools-anything-not-in-the-catalog) |
 | 3 | Dashboard — no-build React instrument cluster: **Ultra** daily cockpit with window dials, prepaid pool rings, a credit rail, and focused availability + value detail, plus **Settings** for the unified ledger, plan/cost editing, credit-pool balances, re-ups, the catalog picker, and the Add-anything card | ✅ built + verified, served by the local store |
 
 What works out of the box today: start the store, pick your tools in Settings,
 run the helper on a schedule so ChatGPT and Claude Code readings accrue, load the
-extension unpacked so Claude / Gemini / Flow feed themselves as you browse, and
+extension unpacked so Gemini, Flow, HeyGen and Agent Opus feed themselves as you
+browse, and
 watch the dials in the dashboard. Anything the catalog doesn't carry you can add
 yourself and feed by hand. Every other automatic feed in the table below is
 planned, not built.
@@ -39,6 +41,15 @@ planned, not built.
 
 Everything Tokenburn needs, to run, per dial, and to build, is listed in
 [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+
+**The app** (a menu-bar strip and a window, Macs with Apple silicon): download
+`Tokenburn_<version>_aarch64.dmg` from the
+[latest release](https://github.com/seanjosephs/tokenburn/releases/latest) and
+follow [docs/QUICKSTART.md](docs/QUICKSTART.md) from step 2. Its first launch
+takes four one-time steps, because it is not notarized. It still needs
+Node 22.5+ on the machine, and says so on screen if it is missing.
+
+**Without the app**, or to work on it, run the store from a clone:
 
 You need Node 22.5+ and, on macOS, nothing else. (That's the floor this is
 developed and tested against. `helper/package.json` declares `>=18`, and the
@@ -210,55 +221,37 @@ node src/index.mjs              # write once
 The helper only writes when a reading actually changed (state lives in the
 gitignored `helper/local-state.json`), so a dormant tool produces zero rows.
 
+The LaunchAgent names an absolute node and script. If either goes away (that
+node version uninstalled, the app moved), the store reports the helper as not
+installed and the setup guide says which one is missing and shows the command
+again; `install.sh` rewrites the job with whatever node you have now.
+
 ⚠️ **If you ever repoint the helper at a different store, delete
 `helper/local-state.json` first.** It's a change-detection cache keyed only by
 tool/day with no idea which backend it last wrote to, so against a fresh store it
 will silently skip rewriting readings that no longer exist ("skipped N unchanged"
 in its log is the tell). Deleting it costs nothing.
 
-### Legacy: a hosted Supabase instead
+### There is no hosted mode
 
-**The local store is the supported path**; everything in this section
-is a legacy escape hatch, kept working but not recommended. It is emphatically
-*not* where this project's own hosted project lives — that is a frozen backup
-several migrations behind, so never `db push` to it. Point Tokenburn at a hosted
-backend only with **your own fresh project**, at your own risk. A configured
-backend still wins over the local default: create your project, apply
-`supabase/migrations` to it with `supabase db push --linked`, create a user under
-**Authentication → Add user** (no client has a sign-up flow), then set `url`,
-`anonKey` and `email` in `helper/local-config.json` with the password in your
-Keychain:
+Tokenburn reads the store on this machine and nothing else. No account, no
+project, no key, no password, nothing to rotate and nothing to leak.
 
-```bash
-security add-generic-password -s "tokenburn-supabase" -a "<your-email>" -w
-```
-
-**Verify the schema actually finished** — the CLI's migration runner can stop
-partway with no visible error (confirmed while testing: a cold `supabase start`
-applied 22 of the 35 migrations that existed then and stayed quiet about it):
-
-```bash
-supabase migration list --linked   # every row should show LOCAL and REMOTE filled in
-```
-
-⚠️ On **Postgres 18**, `transactions` cannot be updated until you run
-`alter publication supabase_realtime set (publish_generated_columns = stored);` —
-PG 18 refuses UPDATE on a published table whose replica identity includes an
-unpublished stored generated column. Migration 38 applies this locally; a hosted
-project on PG 17 is unaffected until it is upgraded.
+A `url` in `helper/local-config.json` may name a different loopback port — a
+scratch store on 6699, say — and the helper refuses anything that is not on
+this machine rather than sending your readings to it.
 
 ## How it works
 
 - **A Postgres in your home directory** holds your data — real Postgres
-  (PGlite/WASM) against a local file, running the same schema the hosted setup
-  runs. Tokenburn has no server and needs no account. See
+  (PGlite/WASM) against a local file, with the schema in `db/`. Tokenburn has
+  no server and needs no account. See
   [`local/README.md`](local/README.md).
 - A **local helper** (`helper/`, zero-dependency Node) reads local-file dials —
   ChatGPT's Codex-fed rollout logs; Claude's real 5-hour/weekly/Fable numbers
   from the CLI's own `get_usage` control request (see below), with a
   statusLine-file fallback and a JSONL-reconstruction fallback below that —
-  and writes readings to your store, authenticated as you (a hosted Supabase
-  instead, if you've configured one). Planned: API pollers
+  and writes readings to your store over loopback. Planned: API pollers
   (HeyGen, DeepSeek, …) with keys that stay on your machine.
 - **Claude, the accurate way (no browser, no cost).** The helper asks the
   installed `claude` CLI directly: it spawns it with the stream-json control
@@ -379,7 +372,7 @@ treat the dial as dark until it isn't. You don't have to wait for us: see
 and the extension resolve a reading to a bucket through the string key
 `<catalog slug>::<bucket label>`, and both build that map from the `bucket_slugs`
 view — which INNER JOINs `tool_catalog`
-(`supabase/migrations/20260701000037_flat_lookup_views.sql:32`). A tool you added
+(`db/migrations/20260701000037_flat_lookup_views.sql:32`). A tool you added
 by hand has `catalog_id IS NULL`, so it produces **no rows in that view at all**:
 its buckets are not merely unfed, they are unaddressable. The helper's fallback
 query for a pre-migration-37 backend inner-joins the same table, so there is no
@@ -419,8 +412,9 @@ same no-build philosophy as the dashboard. Four content scripts, one per site:
 gemini.google.com/usage (usage-limits page text), the Google One AI activity
 page (`one.google.com/ai/activity`, the labeled "Google Flow credits"
 counter), the credits panel on `app.heygen.com`, and the credits readout on
-`clip.opus.pro`. All four write readings straight to **your own store** with
-your own JWT, through one shared `handleReadings` path. The Google scrapers run in all frames — Google account surfaces often
+`clip.opus.pro`. All four write readings straight to **your own store** on
+this Mac, through one shared `handleReadings` path. There is nothing to sign
+in to: connecting the extension saves the store's loopback address. The Google scrapers run in all frames — Google account surfaces often
 render the numbers inside an embedded frame. Gemini and Flow dials refresh
 from the page view alone.
 
@@ -467,13 +461,13 @@ The same selection rule that used to arbitrate extension vs. helper for
 Claude Code now arbitrates entirely within the helper's own three-tier Claude
 chain: **a fresh `measured` reading (get_usage, then statusLine) beats a
 `reconstructed` one while fresh** (migration 8; full selection rule in
-[supabase/README.md](supabase/README.md)). It's the same mechanism, just with
+[db/README.md](db/README.md)). It's the same mechanism, just with
 both competing readers now living in one process instead of two.
 
 ## Build your own connector
 
 Every dial is just rows in **your** `readings` table, written to **your** store
-(with your own login, if you run against a hosted Supabase) — so any script that
+on this machine — so any script that
 can measure a quota can feed a dial. The full spec lives in
 [docs/CONNECTOR-CONTRACT.md](docs/CONNECTOR-CONTRACT.md): the row contract, the
 `slug::label` bucket addressing (and its failure modes), the confidence ladder,
@@ -497,21 +491,23 @@ logic lives in `src/derive.js` and `src/ultra-lib.mjs` — pure, importable, and
 unit-tested; `src/app.js` imports React and is therefore only ever a renderer.
 
 **You do not need to serve it yourself.** `node local/src/server.mjs` already
-serves it at http://127.0.0.1:6601/ from the same process that holds the data,
-and generates the config the page reads. There is no URL to paste, no key, and
-no login. Pointing it at a hosted Supabase is no longer a supported route: the
-hosted project is a frozen backup several migrations behind, and a
-dashboard aimed at it reports stale True Cost from pre-migration-39 functions.
+serves it at http://127.0.0.1:6601/ from the same process that holds the data.
+The page talks to its own origin, so there is no URL to paste, no key, no
+login and no config file. `src/store-client.mjs` is the whole client: a few
+dozen lines of `fetch` against the store's `/rest/v1` API.
 
-The one case for serving the folder yourself is that `Tokenburn.app` bundles its
-own copy of `dashboard/`, so edits in this checkout stay invisible to the menu
-bar until the app is rebuilt. To preview the checkout against the live store,
-serve this folder on another port and hand it a same-origin config pointing at
-your static server, proxying `/rest/v1/` and `/auth/v1/` through to 6601 — the
-API sets `Access-Control-Allow-Origin: *`, but the client sends an
-`x-retry-count` header the server does not allow, so a cross-origin page is
-refused at preflight and a same-origin proxy is the way through. TT-075 tracks a
-`TOKENBURN_DASHBOARD` override that would make this unnecessary.
+`Tokenburn.app` bundles its own copy of `dashboard/`, so edits in this checkout
+stay invisible to the menu bar until the app is rebuilt. To preview the
+checkout against a store without rebuilding, start that store with
+`TOKENBURN_DASHBOARD` naming this folder:
+
+```bash
+TOKENBURN_DASHBOARD="$PWD/dashboard" TOKENBURN_DATA_DIR=/tmp/tokenburn-scratch \
+  TOKENBURN_PORT=6799 node local/src/server.mjs
+```
+
+That is a scratch store, not your real one; see
+[Testing your own changes](#testing-your-own-changes).
 
 Every surface answers two questions: what's **left**, and what happens **next**
 in clock time — no consumed-framing, no bare percents of abstractions.
@@ -839,18 +835,15 @@ Plus, across the app:
 - Prepaid credit rows show **"≈ N days at"** with **"your pace"** on the next
   line — remaining balance ÷
   recent daily burn from the `daily_burn` view (needs migration 7 and some
-  accrued history; hidden otherwise). React app only, not `standalone.html`.
+  accrued history; hidden otherwise).
 
-The Connect form uses your password **once** to sign in, then drops it — only
-the URL, anon key, and email persist; reloads reconnect via the Supabase
-session (refresh token), and any password stored by older versions is purged
-on first load.
+If the store never answers (in the app it starts with the window, so this means
+it failed to start), both pages say so, name the address they tried, and offer
+**Try again**. There is nothing to configure.
 
 Semantic colors: green = ready/on pace, cyan = burn/behind, purple = over pace,
 **orange `#FC8000` = use-it-or-lose-it heat**, red `#ef4444` = failures only,
-and grey = stale or pooled-credit context. `standalone.html` is the earlier
-zero-dependency single-file version, kept as a fallback (same
-no-password-at-rest credential handling).
+and grey = stale or pooled-credit context.
 
 ## Privacy
 
@@ -858,19 +851,11 @@ Tokenburn has no servers and no accounts. Your usage data and your API keys live
 **only on your own machine**, in a database file in your own home directory, and
 the API that reads it is bound to loopback. Nothing is ever sent to us or
 centralized. It's a mechanism you run against your own accounts.
+The store has no login at all, so there is no password or session anywhere to
+leak. API keys you give the helper for its pollers sit in
+`local-config.json` in plain text; treat that file like any local credential.
 
-One current caveat, in the same spirit of honesty — it applies only if you point
-Tokenburn at a hosted Supabase instead of the local store:
-
-- Your Supabase login is stored in plain text in `helper/local-config.json`
-  (and `dashboard/local-config.js` if you use it). The dashboard's Connect form
-  and the extension never store your password — only URL / anon key / email
-  persist, plus the Supabase session (refresh token) in localStorage /
-  `chrome.storage.local`. Still: treat these like any local credentials, and
-  use a dedicated password for this Supabase project. The local store has no
-  login at all, so on the default path there is nothing to leak.
-
-Everything the dashboard needs — React, Tailwind, fonts, the Supabase client —
+Everything the dashboard needs — React, Tailwind, fonts —
 is vendored under `dashboard/vendor/` and served locally, so a running dashboard
 makes **no third-party requests at all**: the only host it talks to is the store
 on your own machine. It works fully offline. (Tool logos are
@@ -915,7 +900,9 @@ A native shell under `desktop/` (Tauri v2, ~750 lines of Rust) wraps the same
   white (like every other menu-bar icon), % left, status dot, and ⚡ when a
   use-it-or-lose-it push window is open. Stale tools keep a full-brightness
   mark; it's the last-known percentage that dims, next to a hollow ring.
-  Rendered by the popover webview, handed to the tray as two frames that
+  With nothing to show (no tools yet, only prepaid pools, or every tool
+  hidden) it is the Tokenburn mark alone, so there is always something to
+  click. Rendered by the popover webview, handed to the tray as two frames that
   differ only while something is flashing; Rust alternates them.
 - **Interruptions** (TT-053). Exactly two things interrupt, and nothing else
   does. *Overflow*: while a plan cap reads 100% and the last scrape showed
@@ -937,7 +924,7 @@ A native shell under `desktop/` (Tauri v2, ~750 lines of Rust) wraps the same
 - **Popover** — click the strip: compact per-tool rows laid out as a left-side
   drag grip, icon, window/cap information, burn bolt when applicable, and
   color-coded percentage. The row center cycles the visible window when a
-  tool has more than one. The refresh button re-reads Supabase now, kicks the
+  tool has more than one. The refresh button re-reads the store now, kicks the
   local helper (the bundled one, or `TOKENTOOL_HELPER`), and opens every known visit-fed usage surface it can refresh. Right-click:
   Open dashboard / Kiosk mode / Quit.
 - **Pin** — a pushpin button in the popover header. Pinned, the popover stops
@@ -963,14 +950,21 @@ A native shell under `desktop/` (Tauri v2, ~750 lines of Rust) wraps the same
   helper right then (rate-limited) instead of waiting for the next scheduled
   run. Stale web-fed dials are one click from their site.
 
-Build it yourself: install Xcode CLT + [rustup](https://rustup.rs) +
+Download it from the
+[latest release](https://github.com/seanjosephs/tokenburn/releases/latest) (Apple
+silicon; `release/build-dmg.sh` builds that DMG from the published source), or
+build it yourself: install Xcode CLT + [rustup](https://rustup.rs) +
 `cargo install tauri-cli --locked`, then `cd desktop && cargo tauri build`
 (ad-hoc signed `.app` in `desktop/src-tauri/target/release/bundle/macos/`).
-Dev loop: `cargo tauri dev`. One caution: never change `identifier` in
-`tauri.conf.json` (it keys the webview's stored session — changing it signs
-you out and orphans settings; this is why it stays `com.seanjosephs.tokentool`
-after the rename, as do the LaunchAgent label and the `tokentool.*`
-localStorage keys).
+Dev loop: `cargo tauri dev`. The bundle `identifier` in `tauri.conf.json` is
+`com.seanjosephs.tokenburn`. It keys the webview's storage (hidden-card,
+row-order and strip settings), so changing it is never casual. It was
+`com.seanjosephs.tokentool` until macOS 26 poisoned that ID's menu bar state on
+a real machine: Control Center stopped hosting any menu bar item for it, through
+reinstalls, reboots and the Allow in the Menu Bar switch, while any other ID
+showed at once. On first launch the app copies the old ID's WebKit storage to
+the new one, so settings carry over; the old folder is left in place. The
+LaunchAgent label and the `tokentool.*` localStorage keys did not change.
 
 The renewal banner rides `tauri-plugin-notification` (declared in
 `desktop/src-tauri/Cargo.toml`, granted as `notification:default` in
@@ -979,9 +973,13 @@ ad-hoc signature is enough. macOS asks once for notification permission the
 first time a banner posts, and not again. The strip mark does not wait on that
 answer; it reads from the store.
 
-**The app ships its own runtime (TT-066).** `beforeBundleCommand` runs
-`src-tauri/stage-resources.sh`, which stages the local store, its
-`node_modules` (PGlite), all of `supabase/migrations` + `seed.sql`, the
+**The app ships its own runtime (TT-066).** `beforeBuildCommand` runs
+`src-tauri/stage-resources.sh` before the Rust build, because tauri's build
+script refuses to compile while `resources/` is empty: staged at bundle time,
+as it once was, it worked only in a checkout that had built before, and a fresh
+clone could not build at all. `cargo tauri dev` does not run it, so in a fresh
+clone run the script once (or build once) first. It stages the local store, its
+`node_modules` (PGlite), all of `db/migrations` + `seed.sql`, the
 dashboard, and the helper into `src-tauri/resources/`; `bundle.resources` then
 copies that into `Contents/Resources/resources/`. The repo's directory shape is
 preserved on purpose, because `server.mjs` and `db.mjs` find their siblings
@@ -1011,23 +1009,18 @@ page and API from one plain-http origin is what makes the local store reachable
 at all (TT-070). `Info.plist` carries an ATS exception for loopback, required
 once the top-level document itself loads over cleartext.
 
-Because of that, `dashboard/local-config.js` no longer ships: the staging step
-excludes it explicitly, and the store generates its own copy per request. It
-used to travel inside every `.app` and `.dmg`, since `frontendDist` embedded
-the whole `dashboard/` folder.
+The pages read no config file: their own origin is the store. The staging step
+still excludes a checkout's gitignored `dashboard/local-config.js`, which an
+older dashboard read and which may name a personal backend.
 On the first launch of this asset revision, the macOS shell reloads embedded
 assets from their origin so WKWebView cannot reuse a prior build's modules.
 The cache-only eviction is then marked complete, so later launches skip it. It
-does not clear the stored Supabase session, local ledgers, notes, or row order.
+does not clear local ledgers, notes, or row order.
 
-That file held `url`, `anonKey` and `email` only. **No password**, which is
-what the dashboard has always claimed — `app.js` says the password never lives
-at rest and purges any it finds persisted. Without one the app reconnects from
-the stored session and asks for the password only when that session is gone.
-The helper reads its password from the macOS Keychain instead
-(`security find-generic-password -s tokenburn-supabase -a <email>`), falling
-back to `TOKENTOOL_PASSWORD` or a `password` key in `helper/local-config.json`.
-Prefer the Keychain: the helper's config is plain text on disk.
+The helper has no password to read: the store is on loopback, so there is
+nothing to prove to it. It used to look one up in the macOS Keychain, and
+`docs/UNINSTALL.md` still says how to delete that entry if an older version
+left you one.
 
 Build with `--bundles app` unless you actually want a `.dmg`. A DMG is a
 shareable artifact, and anything embedded in the bundle travels with it.
@@ -1050,14 +1043,14 @@ paths inside are repo-relative, so running from a package directory gives
 
 ```bash
 node --test dashboard/test/*.test.mjs    # derive logic, Ultra, Settings, the setup guide, logos
-node --test local/test/*.test.mjs        # real PGlite, all 58 migrations + seed (~50s); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56
+node --test local/test/*.test.mjs        # real PGlite, all 59 migrations + seed (~50s); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56
 node --test extension/test/*.test.mjs
 node --test helper/test/*.test.mjs
 node --test release/test/*.test.mjs      # the publish step, incl. the stale-file regression
 ```
 
 `local/test/` is the only suite that applies the real migrations: it boots a
-throwaway PGlite store, stubs `auth.uid()`, applies `supabase/migrations/*` in
+throwaway PGlite store, stubs `auth.uid()`, applies `db/migrations/*` in
 filename order and then `seed.sql`. Copy that `before()` block for any new SQL
 test — the `pglite` package resolves only from `local/`, so SQL tests live there.
 
@@ -1080,46 +1073,11 @@ scratch directory:
 TOKENBURN_DATA_DIR=/tmp/tokenburn-scratch TOKENBURN_PORT=6799 node local/src/server.mjs
 ```
 
-That's a full first-run install — 58 migrations, 26 catalog presets, zero tools
+That's a full first-run install — 59 migrations, 26 catalog presets, zero tools
 — on http://127.0.0.1:6799/, leaving your real store untouched. Delete the
 directory to start over. The helper's `--dry-run` and reader logic still read
 your **real local files** (`~/.claude/projects`, `~/.codex/sessions`) whichever
 store you point it at, so this is a genuine end-to-end test, not a mock.
-
-### Testing the hosted path
-
-Only needed if you actually run against a hosted Supabase. The Supabase CLI runs
-a full stack in Docker — free and disposable:
-
-```bash
-git clone https://github.com/seanjosephs/tokenburn a-test-clone
-cd a-test-clone
-supabase start                       # first run pulls Docker images; can take a few minutes
-# if it finishes with fewer than 58 migrations applied (silent — see
-# "Optional: a hosted Supabase instead" above), fix it with:
-supabase db reset
-```
-
-`supabase start` prints a **Publishable key** and a local **Project URL**
-(`http://127.0.0.1:<port>`) — that's your `url`/`anonKey` pair for both
-`helper/local-config.json` and `dashboard/local-config.js`. There's no sign-up
-flow here either, so create your test login directly against the Auth admin
-API (the **Secret key** from the same `supabase start` output stands in for
-`service_role`):
-
-```bash
-curl -X POST "http://127.0.0.1:<port>/auth/v1/admin/users" \
-  -H "apikey: <secret key>" -H "Authorization: Bearer <secret key>" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"you@test.local","password":"...","email_confirm":true}'
-```
-
-From there it's the same setup as ["a hosted Supabase
-instead"](#legacy-a-hosted-supabase-instead), pointed at `127.0.0.1` instead
-of `*.supabase.co`. `supabase db reset` wipes and reapplies everything
-(migrations + seed) in one shot when you want to start over — it also wipes
-any auth users you created, so recreate the login after. `supabase stop` tears
-the containers down when you're done.
 
 ## What's next
 
@@ -1179,8 +1137,9 @@ the containers down when you're done.
 - **Tier 3 — dashboard.** Burn-history charts on the `daily_burn` view. (One
   dial per pool shipped: a prepaid balance with a ceiling now draws its own
   ring, and anything the stage can't fit keeps its number on the rail.)
-- **Desktop polish.** Signed/notarized builds for sharing the .app; a
-  light-menu-bar template-icon mode (mono logo variants are already vendored).
+- **Desktop polish.** Notarized builds, so a downloaded copy opens without the
+  Open Anyway steps; a light-menu-bar template-icon mode (mono logo variants are
+  already vendored).
 
 ## License
 
@@ -1205,7 +1164,7 @@ MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Sean Josephs.
 - **[Uninstalling](docs/UNINSTALL.md)** — short, and nothing is left behind.
 - **[Build your own connector](docs/CONNECTOR-CONTRACT.md)** — the full row
   contract, plus [copy-paste prompts](prompts/README.md) for a coding agent.
-- Schema details, seeding model, and the hardening notes: [supabase/README.md](supabase/README.md)
+- Schema details, seeding model, and the hardening notes: [db/README.md](db/README.md)
 - The store itself — what it is, its API surface, and where your data lives:
   [local/README.md](local/README.md)
 

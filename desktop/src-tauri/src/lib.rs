@@ -1,15 +1,19 @@
 // Tokenburn desktop shell — windowed dashboard + menu-bar strip.
 //
 // The popover webview (compact.html) does all the thinking: it watches the
-// user's Supabase, renders the menu-bar strip to a PNG, and hands it here.
+// local store, renders the menu-bar strip to a PNG, and hands it here.
 // Rust stays a thin platform layer: one tray, a dozen commands, click-to-toggle,
 // and the strip's 1 Hz flash beat (TT-053), which lives here only because a
 // hidden webview cannot keep time.
 //
-// NOTE on identity: the bundle identifier stays com.seanjosephs.tokentool even
-// though the product is named Tokenburn — macOS keys the WKWebView session
-// (localStorage, the user's saved Supabase creds) to the identifier, so
-// changing it would silently wipe every user's settings.
+// NOTE on identity: macOS keys the WKWebView's storage (localStorage: hidden
+// cards, row order, preferences) to the bundle identifier. The identifier was
+// com.seanjosephs.tokentool until macOS 26 poisoned that ID's menu-bar state
+// on a real machine: Control Center stopped hosting any status item for it,
+// through reinstalls, reboots and the Allow in the Menu Bar switch, while any
+// other ID showed at once. It is now com.seanjosephs.tokenburn, and
+// carry_webkit_storage() copies the old storage across on first launch so
+// nobody's settings are lost in the move.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -160,7 +164,7 @@ fn set_popover_pinned(app: AppHandle, pinned: bool) {
 /// Refresh-button kick: run the local helper once so Codex/Claude re-read now.
 /// Looks for the helper via TOKENTOOL_HELPER (file path) or the conventional
 /// clone location; silently absent otherwise — the LaunchAgent still runs on
-/// schedule regardless, and the button's Supabase re-query already happened.
+/// schedule regardless, and the button's store re-query already happened.
 #[tauri::command]
 fn run_helper(app: AppHandle) -> Result<(), String> {
     let Some(path) = bundled_or_checkout(&app, "TOKENTOOL_HELPER", "helper/src/index.mjs") else {
@@ -561,8 +565,53 @@ fn toggle_popover(app: &AppHandle) {
     }
 }
 
+const PREVIOUS_APP_ID: &str = "com.seanjosephs.tokentool";
+const APP_ID: &str = "com.seanjosephs.tokenburn";
+
+// First launch under APP_ID: copy the WebKit storage (localStorage and the
+// salt its folder names are derived from) from the previous identifier, so
+// settings survive the rename. A copy, not a move: the old folder stays as a
+// fallback. It must run before any webview exists, and the main window is
+// created from tauri.conf.json while the setup hook is still running, so it
+// runs first thing in run(). A failed copy is removed so the next launch retries.
+fn carry_webkit_storage() {
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let base = std::path::PathBuf::from(home).join("Library").join("WebKit");
+    let (old, new) = (base.join(PREVIOUS_APP_ID), base.join(APP_ID));
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let dest = to.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                copy_dir(&entry.path(), &dest)?;
+            } else {
+                std::fs::copy(entry.path(), &dest)?;
+            }
+        }
+        Ok(())
+    }
+    if copy_dir(&old, &new).is_err() {
+        let _ = std::fs::remove_dir_all(&new);
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    #[test]
+    fn app_id_matches_the_bundle_identifier() {
+        let conf = include_str!("../tauri.conf.json");
+        assert!(conf.contains(&format!("\"identifier\": \"{}\"", super::APP_ID)),
+            "APP_ID must equal tauri.conf.json's identifier, or the storage lands where nothing reads it");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    carry_webkit_storage();
     tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_notification::init())
@@ -636,8 +685,8 @@ pub fn run() {
 
             // WKWebView can reuse an older embedded JS module after an update.
             // Evict cache data once for this asset revision, then reload from
-            // origin. Cookies, localStorage, IndexedDB, and the Supabase session
-            // stay untouched. The marker avoids paying this cost every launch.
+            // origin. Cookies, localStorage and IndexedDB stay untouched. The
+            // marker avoids paying this cost every launch.
             #[cfg(target_os = "macos")]
             if let Ok(app_data) = app.path().app_data_dir() {
                 let cache_marker = app_data.join(".asset_cache_evicted_tt052_three_panel");

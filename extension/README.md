@@ -60,16 +60,17 @@ passive text readers, all frames  ──▶   src/background/service-worker.js  
 - **Pure modules.** Parsers, row mapping, change detection, the store client
   and the options page's wording live in `src/lib/` with no `chrome.*`, and run
   under `node --test`.
-- The store client speaks PostgREST, the shape a hosted Supabase project also
-  speaks. The options page and the manifest's permissions only allow the local
-  store.
+- The store client (`src/lib/store.js`) is three `fetch` calls against the
+  store's `/rest/v1` API, with no credentials: the store has none to check.
+  Only a loopback address is ever used, and the manifest's permissions allow
+  nothing else.
 
 ## What is stored where
 
 `chrome.storage.local` (this browser profile only, never synced):
 
-- `config` — the store address. For the local store there is no secret in it.
-- `session` — the local store's placeholder session. It grants nothing.
+- `config` — the store's loopback address, and nothing else. Connecting is
+  saving it; Disconnect removes it.
 - `lastWritten` / `lastSeen` — last values per dial, for change detection
   (identical readings are skipped, with a 450s heartbeat), the popup and the
   options page.

@@ -1089,7 +1089,7 @@ test("ending a plan is soft, armed by the band's Cancel and committed by End it"
 // TT-071 — the Add-anything card, and TT-064 — the catalog picker beside it.
 // =============================================================================
 const customMigration = () =>
-  readFileSync(resolve("supabase/migrations/20260701000044_custom_onboarding.sql"), "utf8");
+  readFileSync(resolve("db/migrations/20260701000044_custom_onboarding.sql"), "utf8");
 
 const CUSTOM_BRANCHES = {
   prepaid:  { name: "Pika", provider: "Pika", amount: "250", unit: "usd", resetDate: "", rollover: false, price: "", chargeCadence: "" },
@@ -1308,9 +1308,9 @@ test("the number and its unit are what make the dial exist", () => {
   // unable to express a shape the catalog already ships.
   assert.deepEqual(subs.CUSTOM_UNITS.map(([value]) => value).sort(),
     ["credits", "messages", "minutes", "percent", "requests", "tokens", "usd"]);
-  const unitEnum = readFileSync(resolve("supabase/migrations/20260701000001_foundation.sql"), "utf8");
+  const unitEnum = readFileSync(resolve("db/migrations/20260701000001_foundation.sql"), "utf8");
   assert.match(unitEnum, /create type usage_unit as enum \('tokens', 'requests', 'credits', 'usd', 'messages', 'percent'\)/);
-  assert.match(readFileSync(resolve("supabase/migrations/20260701000022_credit_grants.sql"), "utf8"),
+  assert.match(readFileSync(resolve("db/migrations/20260701000022_credit_grants.sql"), "utf8"),
     /alter type usage_unit add value if not exists 'minutes'/);
   // A unit the enum does not carry can never be sent.
   assert.equal(subs.validateCustomDraft({ ...CUSTOM_BRANCHES.renewing, unit: "bananas" }).value.unit, "credits");
@@ -1769,12 +1769,30 @@ test("healthz reports what the browser cannot see for itself", async () => {
   const src = await import("node:fs").then(fs =>
     fs.readFileSync(new URL("../../local/src/server.mjs", import.meta.url), "utf8"));
   assert.match(src, /helperDir: helperRunnable \? helperDir : null,/);
-  assert.match(src, /helperInstalled: existsSync\(join\(homedir\(\), 'Library', 'LaunchAgents', 'com\.tokentool\.helper\.plist'\)\),/);
+  // Installed means a job whose node and script still exist (local/src/helper-job.mjs),
+  // not merely a plist on disk; the setup guide names what went missing.
+  assert.match(src, /const helperJob = helperJobStatus\(\)/);
+  assert.match(src, /helperInstalled: helperJob\.installed,/);
+  assert.match(src, /helperProblem: helperJob\.problem,/);
+  const app = appSource();
+  assert.match(app, /health\.helperProblem\?\.kind === "node-missing"/);
+  assert.match(app, /health\.helperProblem\?\.kind === "script-missing"/);
   // Resolved as a sibling of local/, the shape the .app bundle preserves.
   assert.match(src, /const helperDir = join\(HERE, '\.\.', '\.\.', 'helper'\)/);
 });
 
 // ---- TT-090: the bundle must carry what the setup guide tells you to run ---
+
+test("the runtime is staged before the Rust build, or a fresh clone cannot compile", async () => {
+  // tauri's build script checks bundle.resources' glob while compiling. Staged
+  // in beforeBundleCommand, resources/ only existed in a checkout that had built
+  // before; building the release DMG from the payload found it.
+  const fs = await import("node:fs");
+  const conf = JSON.parse(fs.readFileSync(new URL("../../desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  assert.equal(conf.build.beforeBuildCommand, "sh src-tauri/stage-resources.sh");
+  assert.equal(conf.build.beforeBundleCommand, undefined);
+  assert.deepEqual(conf.bundle.resources, ["resources/**/*"]);
+});
 
 test("stage-resources.sh stages helper/schedule, or the guide's command cannot run", async () => {
   const fs = await import("node:fs");
@@ -1872,7 +1890,7 @@ test("no helper command is offered while running from a mounted disk image", asy
 test("documents that state the current migration total state the real one", async () => {
   const fs = await import("node:fs");
   const root = new URL("../../", import.meta.url);
-  const actual = fs.readdirSync(new URL("supabase/migrations", root)).filter(f => f.endsWith(".sql")).length;
+  const actual = fs.readdirSync(new URL("db/migrations", root)).filter(f => f.endsWith(".sql")).length;
   const CURRENT_TOTAL = [
     /applied (\d+) new migration/,        // the server's own first-run line
     /all (\d+) migrations/,               // "all 56 migrations + seed"
@@ -1967,3 +1985,33 @@ test("the extension card says how to update a copy Chrome is already running", (
   assert.match(card, /invoke\("reveal_folder", \{ which: "extension" \}\)/);
   assert.match(card, /Application Support\\\/Tokenburn\\\/extension\$/);
 });
+
+// ---- Settings leads with the thing you came to do -------------------------
+//
+// The setup guide's step 1 is "Tell it what you pay for", and its button opens
+// Settings. On a store with nothing tracked that landed above two blocks that
+// could not mean anything yet: a note explaining what headroom implies about
+// rows that do not exist, and Ultra placement offering to save a list of
+// nothing. Both wait for a first tool now, so "Add a tool" is what you arrive
+// at. Found by Sean, walking through a first run.
+
+test("with an empty ledger, Settings opens on Add a tool", () => {
+  const app = appSource()
+  // One signal, derived from the ledger rather than from the catalog, so a tool
+  // added through "Add anything" counts as much as a preset does.
+  assert.match(app, /const hasLedger = orderedRows\.length > 0;/)
+  // Both blocks are gated on it.
+  assert.match(app, /\$\{!openKey && hasLedger\?html`<div class="text-\[12px\] text-faint mt-1\.5">Headroom is never waste/)
+  assert.match(app, /\$\{!openKey && hasLedger \? html`<\$\{UltraPlacementSettings\}/)
+})
+
+test("the Add a tool section itself is never gated on having tools", () => {
+  // It is the way out of the empty state; hiding it would be a trap.
+  const app = appSource()
+  const addHeader = app.indexOf('>Add a tool</div>')
+  assert.ok(addHeader > 0, "the Add a tool header is rendered")
+  // The block it lives in opens on !openKey alone — no ledger condition.
+  const blockStart = app.lastIndexOf('${!openKey?html`<div>', addHeader)
+  assert.ok(blockStart > 0 && blockStart < addHeader,
+    "Add a tool is inside the plain !openKey block, not a hasLedger one")
+})

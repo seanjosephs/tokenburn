@@ -6,7 +6,7 @@
 //
 // The store must be STOPPED — PGlite holds one connection to the directory.
 //
-//   node local/src/run-sql.mjs supabase/examples/demo-stack.sql
+//   node local/src/run-sql.mjs db/examples/demo-stack.sql
 //
 // Honors TOKENBURN_DATA_DIR and TOKENBURN_PORT, same as the server.
 import { readFileSync, existsSync } from 'node:fs'
