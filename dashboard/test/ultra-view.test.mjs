@@ -520,13 +520,14 @@ test("focus is keyed on the slot, not on the tool name", () => {
   assert.match(source, /stage\.slots\.some\(\(slot\) => slot\.id === focusedId\)/);
 });
 
-test("the fitGauges column arithmetic is untouched", () => {
+test("the fitGauges column arithmetic measures one real row", () => {
   // A drafted rewrite hardcoded three columns against a stylesheet that says
-  // one below 1200px. Leaving it measuring the real children is the honest
-  // option, so this pins it rather than replacing it.
+  // one below 1200px. It measures the real children of the first row, taking
+  // the column count from the grid the stylesheet actually produced.
   const source = appSource();
   const fit = source.slice(source.indexOf("const fitGauges = () => {"), source.indexOf("// Both, deliberately."));
-  assert.match(fit, /slots\.reduce\(\(n, el\) => n \+ el\.offsetWidth, 0\)/);
+  assert.match(fit, /const row = slots\.slice\(0, css\.gridTemplateColumns\.split\(" "\)\.filter\(Boolean\)\.length \|\| 1\);/);
+  assert.match(fit, /row\.reduce\(\(n, el\) => n \+ el\.offsetWidth, 0\)/);
   assert.match(fit, /Math\.min\(1, have \/ need\)/);
   assert.doesNotMatch(fit, /\b3\b/, "no hardcoded column count");
 });
@@ -549,6 +550,13 @@ test("index.html defines every class the pool ring and the stage note use", () =
   // The pool's ring is absolutely placed so the rail row's grid columns do not
   // move when a pool appears on it.
   assert.match(css, /\.ultra-credit-icon-compact\.is-pool>svg\{position:absolute/);
+});
+
+test("the gauge row has one column per dial, up to three", () => {
+  // A fixed three columns, anchored right, put a stack with one or two dials
+  // off the left edge behind the empty columns.
+  assert.match(htmlSource(), /\.ultra-gauge-grid\{[^}]*grid-template-columns:repeat\(var\(--ultra-gauge-cols,3\),440px\)/);
+  assert.match(appSource(), /class="ultra-gauge-grid" ref=\$\{gridRef\} style=\$\{\{"--ultra-gauge-cols": Math\.min\(3, stage\.slots\.length\)\}\}>/);
 });
 
 test("the <=1200px rule still owns the layout, and a pool dial obeys it", () => {

@@ -204,7 +204,7 @@ The same warning-triangle character carries two meanings. The colour is the diff
 
 "On pace" allows a 20-point slack either side before it flips to `⚡︎` or `⚠︎`.
 
-Pace needs a clock. A window with no elapsed-time reading behind it, which is what you get on the `most constrained` setting or on the fallback described above, can only ever report `✓` or `✕`.
+Pace needs a clock. The `most constrained` setting, and the fallback described above, show the window that binds tightest, and when that window has a clock it gets its pace like any other: ChatGPT's weekly cap reads the same glyph on the strip as in the popover. A reading with no elapsed-time clock behind it, a credit pool for example, can only ever report `✓` or `✕`.
 
 ### Stale tools on the strip
 

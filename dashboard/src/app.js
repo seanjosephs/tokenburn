@@ -3378,7 +3378,9 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
     if (focusedId && !stage.slots.some((slot) => slot.id === focusedId)) setFocusedId(null);
   }, [focusedId, slotIds]);
   const refresh = (g) => { setFlash((f)=>({tool:g.tool,n:f.n+1})); onRefresh?.(g); };
-  // WHY THIS EXISTS. The gauge row is three fixed 440px gauges and is anchored
+  // WHY THIS EXISTS. The gauge row is up to three 440px gauges, one column per
+  // dial (--ultra-gauge-cols: a fixed three put a lone dial off the left edge,
+  // behind two empty columns), and is anchored
   // with justify-content:end, so when the stage is narrower than the row the
   // overflow goes off the LEFT and gets clipped by the page's overflow:hidden.
   // The casualty is always the first gauge — Claude, by default order — which
@@ -3396,11 +3398,15 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
       // Natural width has to be summed from the children: the row overflows to
       // the LEFT (justify-content:end), and scrollWidth does not count leftward
       // overflow, so it under-reports and the fix silently does nothing.
+      // Only one row counts: a fourth dial wraps below, and below 1200px the
+      // grid is a single stacked column.
       grid.style.setProperty("--ultra-gauge-scale", "1");
       const slots = [...grid.children];
       if (!slots.length) return;
-      const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-      const need = slots.reduce((n, el) => n + el.offsetWidth, 0) + gap * (slots.length - 1);
+      const css = getComputedStyle(grid);
+      const gap = parseFloat(css.columnGap) || 0;
+      const row = slots.slice(0, css.gridTemplateColumns.split(" ").filter(Boolean).length || 1);
+      const need = row.reduce((n, el) => n + el.offsetWidth, 0) + gap * (row.length - 1);
       const have = stage.clientWidth;
       const scale = need > 0 && have > 0 ? Math.min(1, have / need) : 1;
       grid.style.setProperty("--ultra-gauge-scale", String(scale));
@@ -3426,7 +3432,7 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
   const hasRail = stage.railEntries.length > 0;
   return html`<main class=${`ultra-dashboard ${focusedId?"has-focus":""} ${hasRail?"":"no-rail"}`}>
     <section class="ultra-gauge-stage" aria-label="Availability gauges" ref=${stageRef}>
-      ${stage.slots.length ? html`<div class="ultra-gauge-grid" ref=${gridRef}>
+      ${stage.slots.length ? html`<div class="ultra-gauge-grid" ref=${gridRef} style=${{"--ultra-gauge-cols": Math.min(3, stage.slots.length)}}>
         ${stage.slots.map((slot, index) => {
           const focused = focusedId === slot.id;
           const muted = !!focusedId && !focused;

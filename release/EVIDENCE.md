@@ -14,8 +14,15 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**Revision:** `cef2ab2`, the tree everything below was run against unless a row
-says otherwise.
+**Revision:** `b0fbcd6`, v0.1.1, the tree everything below was run against
+unless a section or row says otherwise. Rows marked `5672113` ran one change
+earlier: `b0fbcd6` adds only the menu bar strip's glyph rule
+(`dashboard/src/menubar-lib.mjs` and its test), and the one row that exercises
+it was run again at `b0fbcd6`. Sections not re-run for v0.1.1 name `cef2ab2`,
+where they last ran. Between `cef2ab2` and `5672113`, the only product changes
+are the Ultra gauge row's column count (`dashboard/index.html`,
+`dashboard/src/app.js` and one test), Claude Code added to the demo stack, and
+the version strings. None of the carried sections exercises any of them.
 
 The payload is cut from a later commit, and always will be: this document, the
 harness it describes and the release tooling all live in the repo, so recording
@@ -23,15 +30,25 @@ a run necessarily commits after the run. Here is the claim that matters, and
 how to check it:
 
 ```sh
-git diff --name-only cef2ab2 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+git diff --name-only b0fbcd6 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
   | grep -E '^(local|dashboard|extension|helper|desktop|db)/'
 ```
 
 That prints nothing. **No product code differs between the verified tree and
 the payload**: only this document, the other docs and the release tooling.
 
-Previous passes: `964d634`, `14a731b`, `494a852`, `66017a8`. This pass ran a
-stranger's install on macOS 26 at `40d3b71`, which found six first-run
+This pass, v0.1.1: taking the README's screenshots on the demo stack found
+that Ultra cut off the first dial of a stack with one or two dials whenever
+anything was on the credit rail: the row was always three columns wide,
+anchored right. `c2dfc26` sizes it to the dials. `5672113` is that fix, the
+demo stack with Claude Code added, and the version at 0.1.1. Its DMG was built
+from its payload and run on a fresh macOS 26 VM, under *A DMG sent to a
+stranger on macOS 26*. That run showed the strip and the popover rating the
+same window differently; `b0fbcd6` gives the strip's fallback window its pace,
+and its DMG was installed over the tested one on the same VM.
+
+Previous passes: `964d634`, `14a731b`, `494a852`, `66017a8`, `cef2ab2`. The
+`cef2ab2` pass ran a stranger's install on macOS 26 at `40d3b71`, which found six first-run
 problems; `2f3b3a5` fixes them, and the stranger's path was run again there on
 a fresh machine. Building the release DMG from the payload then found a
 seventh: a fresh clone could not build the app at all. `cef2ab2` fixes that and
@@ -48,6 +65,8 @@ under *A DMG sent to a stranger on macOS 26*.
 
 ## Install from nothing
 
+*Carried over from `cef2ab2`: nothing this section exercises changed.*
+
 | Check | Result |
 |---|---|
 | `npm install` in `local/` | 1 package added (PGlite), 0 vulnerabilities |
@@ -59,6 +78,8 @@ under *A DMG sent to a stranger on macOS 26*.
 | dashboard rendered in a browser (at `2f3b3a5`, whose `dashboard/` differs only in one test) | on the demo stack: the ChatGPT ring with the flame, the credit rail carrying Flow 820, Grok $4, Nimbus 320; 44 requests, all 200; **no console errors** |
 
 ## Onboarding, readings, staleness
+
+*Carried over from `cef2ab2`: nothing this section exercises changed.*
 
 | Check | Result |
 |---|---|
@@ -74,6 +95,8 @@ under *A DMG sent to a stranger on macOS 26*.
 
 ## Backup and restore
 
+*Carried over from `cef2ab2`: nothing this section exercises changed.*
+
 | Check | Result |
 |---|---|
 | dump the store that is open | **refused**, exit 1, names that directory and its port |
@@ -87,6 +110,8 @@ under *A DMG sent to a stranger on macOS 26*.
 
 ## Helper
 
+*Carried over from `cef2ab2`: nothing this section exercises changed.*
+
 | Check | Result |
 |---|---|
 | `helper --dry-run` from the payload against a scratch store | exit 0; reported ChatGPT's weekly cap and Claude Code's three windows; the store still had exactly its **5** readings: **wrote nothing** |
@@ -97,7 +122,8 @@ under *A DMG sent to a stranger on macOS 26*, run on a clean VM with real
 
 ## Chrome extension
 
-Structural only, from this revision's payload. What a browser actually does
+*Carried over from `cef2ab2`*: only the version in `manifest.json` changed.
+Structural only, from that revision's payload. What a browser actually does
 with it is in *On a real machine, with real data* and in the macOS 15.7 VM.
 
 | Check | Result |
@@ -109,8 +135,29 @@ with it is in *On a real machine, with real data* and in the macOS 15.7 VM.
 
 ## Desktop app
 
-The release DMG, built from this revision's payload by `release/build-dmg.sh`,
+The release DMG, built from the revision's payload by `release/build-dmg.sh`,
 the way every release DMG is built.
+
+At `b0fbcd6`, the v0.1.1 release candidate:
+
+| Check | Result |
+|---|---|
+| `build-dmg.sh` | payload verified against its manifest (424 files); `npm ci`; `cargo tauri build`; exit 0 |
+| the app inside the DMG | `com.seanjosephs.tokenburn` 0.1.1; 59 migrations bundled; signature valid |
+| the DMG | 16 MB, sha256 `5fd4b7fa…a29fe1` |
+
+At `5672113`, the first v0.1.1 candidate:
+
+| Check | Result |
+|---|---|
+| `build-dmg.sh` | payload verified against its manifest (420 files); `npm ci`; `cargo tauri build`; exit 0 |
+| the app inside the DMG | `com.seanjosephs.tokenburn` 0.1.1; 59 migrations bundled; 598 resource files |
+| bundle size | **42 MB**, of which the staged runtime is 28 MB |
+| runtime staged inside the bundle | `dashboard`, `db`, `extension`, `helper`, `local` |
+| `codesign --verify --deep --strict` | `valid on disk`, `satisfies its Designated Requirement`; arm64 only |
+| the DMG | 16 MB, sha256 `ea46c4da…e330`; not byte-reproducible, as below |
+
+At `cef2ab2`, v0.1.0:
 
 | Check | Result |
 |---|---|
@@ -130,12 +177,12 @@ Run from the clean export, from its root:
 
 | Suite | Tests | Failures |
 |---|---|---|
-| `dashboard/test` | 630 | 0 |
+| `dashboard/test` | 633 | 0 |
 | `local/test` (applies the real 59 migrations) | 185 | 0 |
 | `extension/test` | 58 | 0 |
 | `helper/test` | 102 | 0 |
 | `release/test` | 11 | 0 |
-| **total** | **986** | **0** |
+| **total** | **989** | **0** |
 
 One run from this export failed 7 `local/test` tests, the count in
 `store-client.test.mjs`, one of the two files that start a store of their own.
@@ -156,34 +203,39 @@ store on this machine was open.
 | Check | Result |
 |---|---|
 | applied to a fresh empty store | succeeded |
-| dials produced | 5, one in each state the instrument draws |
-| ChatGPT weekly cap | 41% used, 14h left → **`underutilized`** |
+| tools, buckets, charges | **5** tools, **8** buckets, **5** subscriptions for True Cost |
+| ChatGPT weekly cap | 41% used, 14h left → **`underutilized`**, the flame |
+| Claude Code: 5-hour, weekly, weekly · Fable | 58%, 64% and 91% used, at 57%, 66% and 66% of their windows → `ok`, `ok`, `ok`: a window meant to be used up alerts only on underuse |
 | Grok prepaid | $4.00 → **`warning`** |
+| Nimbus Render (the custom tool) | 36% used → `warning`; the `maximize` elapsed-time rule, so this field depends on the day you run it |
 | ChatGPT usage credits, Flow | `ok` |
-| Nimbus Render (the custom tool) | 36% used → `warning`; the same `maximize` elapsed-time rule as above |
-| charges recorded for True Cost | 4 subscriptions |
-| rendered in a browser | the *Install from nothing* row above |
+| rendered in a browser at 1440×900 | two dials, Claude Code and ChatGPT with the flame, both whole, beside a rail of Flow 820, Grok $4, Nimbus 320; **no console errors** |
+| every request the dashboard made, across Ultra, the popover page and Settings | **131, all to the store on loopback**: nothing from any other host |
+| the same, before `c2dfc26` | the first dial at x = −320: off the left edge, behind two empty columns |
 
 ## The release payload itself
 
-Built by `release/make-public-bundle.sh` from `cef2ab2`, then unpacked into a
-scratch directory and installed from, as a stranger would.
+Built by `release/make-public-bundle.sh` from `b0fbcd6`, then unpacked into a
+scratch directory and tested from, as a stranger would.
 
 | Check | Result |
 |---|---|
-| files | 433 tracked → **420 published** (13 excluded, each with a reason in `EXCLUDE.txt`) |
+| files | 437 tracked → **424 published** (13 excluded, each with a reason in `EXCLUDE.txt`) |
 | private files present | **none**: AGENTS/CLAUDE/GEMINI.md, `.claude/`, `docs/superpowers/`, mockups all absent |
 | clone path rewritten | `github.com/seanjosephs/tokenburn` |
 | self-scans (absolute home paths, private constitution import, private vault pointer, private checkout layout, links into excluded files) | clean |
-| `MANIFEST.sha256` verification after unpacking the tarball | **420 of 420 OK** |
+| `MANIFEST.sha256` verification after unpacking the tarball | **424 of 424 OK** |
 | reproducibility: manifest digest across two cuts | identical |
 | reproducibility: tarball across two cuts | **byte-identical** |
-| `npm install`, first start, `/healthz`, fresh counts, dashboard | the *Install from nothing* rows above, all run from this export |
+| `npm install`, first start, `/healthz`, fresh counts, dashboard | the *Install from nothing* rows above, run from the `cef2ab2` export |
 | all five suites from the export | the *Tests* table above |
+| manifest digest of the `b0fbcd6` cut | `041a593…b882` |
+| manifest digest of the `5672113` cut | `adaf950…08f9` |
 | manifest digest of the `cef2ab2` cut | `9faafd5…ea9e31` |
 
 ## On a real machine, with real data
 
+*Carried over from `cef2ab2`*: v0.1.1 was not installed on this machine.
 The opposite kind of evidence, kept separate on purpose: one installed build,
 one store with months of readings in it. The build installed on this machine is
 `40d3b71`, the one that changed the bundle ID; `cef2ab2` adds the first-run and
@@ -216,6 +268,40 @@ found no `node`, `npm` or `brew`. SIP stayed off; the image has no recovery
 volume to turn it back on from. The DMG reached the guest the way a download
 does: Safari fetched it from a server on the guest's own loopback, which is what
 puts macOS's quarantine mark on it.
+
+At `5672113`, the v0.1.1 candidate DMG, on its own fresh clone at 1728×1080:
+
+| Check | Result |
+|---|---|
+| the image, as it shipped | Gatekeeper assessments disabled, SIP disabled, Homebrew's `node@24`; after `strip.sh`, assessments enabled and a login shell finds no `node`, `npm` or `brew` |
+| Safari, from the guest's loopback | "Do you want to allow downloads on "127.0.0.1"?" Allow; after the drag to Applications the app carries `com.apple.quarantine` (`0183;…;Safari;…`) |
+| the four steps | exactly as at `2f3b3a5` below: **"Tokenburn" Not Opened** with Done; **"Tokenburn" was blocked to protect your Mac.** and Open Anyway; **Open "Tokenburn"?** with Open Anyway; an administrator's name and password |
+| the password | not typed; cancelled, and finished with `sudo xattr -d com.apple.quarantine`. A launch while the password prompt was still on screen failed with LaunchServices error −10673 until it was cancelled |
+| first launch, no Node | the no-Node screen; "tb —" in the menu bar |
+| Node | `node-v24.21.0.pkg` from `nodejs.org/dist/latest-v24.x`, sha256 checked against its `SHASUMS256.txt`, installed with `installer`; v24.21.0 |
+| **Try again** | the dashboard and the setup guide at **0 of 3**; `/healthz` 59 migrations; the app `com.seanjosephs.tokenburn` 0.1.1, signature valid; 26 presets, 0 tools |
+| Add ChatGPT: Go, $8, monthly, don't know, Provider | **1 of 3**; the card reads renewal not set; ChatGPT's mark in the menu bar |
+| Ultra with that one dial, at the app's 1600-point window, nothing on the rail | the dial whole |
+| the helper command, typed as the guide shows it | "loaded com.tokentool.helper — runs every 300s and at login"; `helperInstalled: true`; **App Background Activity** names the Node.js Foundation |
+| one manual reading, written through the store's API rather than typed in Settings | 30% used; the guide at **3 of 3** and gone; 70% in the menu bar |
+| the demo stack, into a fresh store with the first set aside | 5 tools; Ultra at the same window: Claude Code and ChatGPT **both whole beside the rail**, the layout v0.1.0 cut off |
+| the menu bar and the popover on the demo stack | the strip: ChatGPT 59% ✓, Claude Code 42% ✓. The popover: ChatGPT's weekly cap ⚠ 59%, resets 13h 56m; Claude Code's 5-hour window ✓ 42%; Flow 820 credits; Nimbus 320 credits; Grok $4.00. The strip rated ChatGPT by headroom alone and the popover by pace, so they disagreed; `b0fbcd6` fixes that, below |
+
+At `b0fbcd6`, the release candidate, installed over the `5672113` one on the
+same VM:
+
+| Check | Result |
+|---|---|
+| Tokenburn quit, the new DMG downloaded in Safari | saved as `Tokenburn_0.1.1_aarch64-2.dmg` beside the first; sha256 identical to the build |
+| dragged over the installed copy | "An older item named "Tokenburn" already exists in this location." Replace |
+| the replaced app | quarantined by Safari; carries the new strip rule |
+| first launch | **"Tokenburn" Not Opened** again: an update takes the four steps again; approved as above |
+| the demo stack, reloaded so its readings were fresh | the strip: ChatGPT **59% ⚠ in orange**, Claude Code 42% ✓, **agreeing with the popover** (ChatGPT's weekly cap ⚠ 59%) and with the flame on the dashboard |
+
+Not re-run in this pass, and unchanged since `2f3b3a5`: a date picked in the
+form, the helper losing its Node, nvm, Quit, backup, and whether a store
+survives an update: the update above replaced the store with the demo stack
+straight after, so data continuity rests on the `cef2ab2` row.
 
 At `2f3b3a5`, a fresh clone:
 
