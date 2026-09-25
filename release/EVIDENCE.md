@@ -31,8 +31,14 @@ how to check it:
 
 ```sh
 git diff --name-only b0fbcd6 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
-  | grep -E '^(local|dashboard|extension|helper|desktop|db)/'
+  | grep -E '^(local|dashboard|extension|helper|desktop|db)/' | grep -v '^db/examples/'
 ```
+
+`db/examples/` is left out because the app never carries it:
+`desktop/stage-resources.sh` copies only `db/migrations` and `db/seed.sql`. The
+demo stack there changed after `b0fbcd6`, to give the screenshots a money side;
+*The shipped example* below was re-run on the commit that last changed it
+(`git log -1 --format=%h -- db/examples/demo-stack.sql`).
 
 That prints nothing. **No product code differs between the verified tree and
 the payload**: only this document, the other docs and the release tooling.
@@ -197,20 +203,24 @@ store here was checked afterwards and held no test-shaped rows.
 
 ## The shipped example
 
-`db/examples/demo-stack.sql`, applied to a fresh store while the installed app's
-store on this machine was open.
+`db/examples/demo-stack.sql` at the commit that last changed it, applied to a
+fresh store while the installed app's store on this machine was open.
 
 | Check | Result |
 |---|---|
 | applied to a fresh empty store | succeeded |
+| applied a second time | **refused**: `duplicate key value violates unique constraint "tools_user_catalog_name_key"`, nothing written |
 | tools, buckets, charges | **5** tools, **8** buckets, **5** subscriptions for True Cost |
+| activity | **22** days for `claude-code` (weekdays), **6** for `codex`, within the last 30 |
+| renewal reviews on first load | a 7-day and a 1-day review for each of the 3 subscriptions with a billing date; Claude Max 5x renews in 5 days, so its 7-day review is due |
 | ChatGPT weekly cap | 41% used, 14h left → **`underutilized`**, the flame |
 | Claude Code: 5-hour, weekly, weekly · Fable | 58%, 64% and 91% used, at 57%, 66% and 66% of their windows → `ok`, `ok`, `ok`: a window meant to be used up alerts only on underuse |
 | Grok prepaid | $4.00 → **`warning`** |
 | Nimbus Render (the custom tool) | 36% used → `warning`; the `maximize` elapsed-time rule, so this field depends on the day you run it |
 | ChatGPT usage credits, Flow | `ok` |
-| rendered in a browser at 1440×900 | two dials, Claude Code and ChatGPT with the flame, both whole, beside a rail of Flow 820, Grok $4, Nimbus 320; **no console errors** |
-| every request the dashboard made, across Ultra, the popover page and Settings | **131, all to the store on loopback**: nothing from any other host |
+| rendered in a browser at 1440×900 | two dials, Claude Code with the renewal mark and ChatGPT with the flame, both whole, beside a rail of Flow 820, Grok $4, Nimbus 320; **no console errors** |
+| Settings, same store | Claude Code: 22 of 30 days, 51.3h, **$1.94 / hr** ($4.52 an active day); ChatGPT: 6 of 30 days, 3.4h, **$5.85 / hr**; Claude Code's review offering Keep, Upgrade, Downgrade, Cancel |
+| every request the dashboard made, across Ultra, the popover page and Settings | **131, all to the store on loopback**: nothing from any other host (at `5672113`) |
 | the same, before `c2dfc26` | the first dial at x = −320: off the left edge, behind two empty columns |
 
 ## The release payload itself
@@ -297,6 +307,13 @@ same VM:
 | the replaced app | quarantined by Safari; carries the new strip rule |
 | first launch | **"Tokenburn" Not Opened** again: an update takes the four steps again; approved as above |
 | the demo stack, reloaded so its readings were fresh | the strip: ChatGPT **59% ⚠ in orange**, Claude Code 42% ✓, **agreeing with the popover** (ChatGPT's weekly cap ⚠ 59%) and with the flame on the dashboard |
+
+On the same VM and app, with this demo stack loaded:
+
+| Check | Result |
+|---|---|
+| first renewal review due | the app stamped `notified_at`; macOS showed its first-time **"Tokenburn" Notifications** request instead of a banner |
+| Options → Allow, then the demo reloaded into a fresh store | the review stamped again and, in Notification Center, **"Claude Max 5x renews Sep 30 · $100.00. Decide in Tokenburn. Nothing is sent to Anthropic."** |
 
 Not re-run in this pass, and unchanged since `2f3b3a5`: a date picked in the
 form, the helper losing its Node, nvm, Quit, backup, and whether a store
@@ -416,7 +433,6 @@ Stated so the tables above are not read as more than they are.
   and the Tauri CLI.
 - **Homebrew's Node on macOS 26.** The stranger's path there took nodejs.org's
   installer, then nvm.
-- **The renewal notification.** Not posted on any machine.
 - **The extension on macOS 26, and its options page at this revision.** The
   macOS 26 VM has no Chrome; the extension rows are from the 15.7 VM and this
   machine, at the revisions they name.
