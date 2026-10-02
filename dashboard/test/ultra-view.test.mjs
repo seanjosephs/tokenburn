@@ -16,12 +16,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { groupByTool, ultraLayoutModel, gaugeBuckets, isWindowGauge, windowRingModel } from "../src/derive.js";
+import { groupByTool, ultraLayoutModel, gaugeBuckets, isWindowGauge, windowRingModel, windowDays } from "../src/derive.js";
 import {
   monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
   gaugeBandModels, bandGeometry, worstBandVerdict, bandBadgeLabel,
 } from "../src/ultra-lib.mjs";
-import { indexSubscriptions, ultraCostConf, subscriptionStorageKey } from "../src/subs.js";
+import { indexSubscriptions, ultraCostConf, subscriptionStorageKey, withWindowCost, planMonthlyPrice } from "../src/subs.js";
 
 const appSource = () => readFileSync(resolve("dashboard/src/app.js"), "utf8");
 const htmlSource = () => readFileSync(resolve("dashboard/index.html"), "utf8");
@@ -733,13 +733,72 @@ test("Ultra cost resolves for a server-backed row: the stable key first, then th
 
 test("UltraView receives the subscription tables and builds its rows through ultraCostConf", () => {
   const app = codeOnly(appSource());
-  assert.match(app, /function buildUltraValueRows\(\{ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, now \}\)/);
+  assert.match(app, /function buildUltraValueRows\(\{ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now \}\)/);
   assert.match(app, /const subIndex = indexSubscriptions\(subscriptions \|\| \[\], subscriptionTools \|\| \[\], tools \|\| \[\]\);/);
-  assert.match(app, /costs\[s\.key\] = ultraCostConf\(s, subCosts, subIndex, tools, seedFor\);/);
+  assert.match(app, /costs\[s\.key\] = ultraCostConf\(s, subCosts, subIndex, tools, seedFor, subscriptionWindowCost\);/);
   assert.doesNotMatch(app, /s\.key in subCosts \? subCosts\[s\.key\]/, "the display-key read is gone");
-  assert.match(app, /function UltraView\(\{[^)]*subscriptions, subscriptionTools, now, onRefresh, renewals, onFocusSubscription, ultraPlacement \}\)/);
-  assert.match(app, /buildUltraValueRows\(\{ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, now \}\)/);
-  assert.match(app, /<\$\{UltraView\}[\s\S]*?subscriptions=\$\{data\.subscriptions\} subscriptionTools=\$\{data\.subscriptionTools\}[\s\S]*?renewals=\$\{data\.renewals\}/);
+  assert.match(app, /function UltraView\(\{[^)]*subscriptions, subscriptionTools, subscriptionWindowCost, now, onRefresh, renewals, onFocusSubscription, ultraPlacement \}\)/);
+  assert.match(app, /buildUltraValueRows\(\{ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now \}\)/);
+  assert.match(app, /<\$\{UltraView\}[\s\S]*?subscriptions=\$\{data\.subscriptions\} subscriptionTools=\$\{data\.subscriptionTools\} subscriptionWindowCost=\$\{data\.subscriptionWindowCost\}[\s\S]*?renewals=\$\{data\.renewals\}/);
+});
+
+// ---- TT-096 (Sean 2026-10-02): True Cost divides the last 30 days' cost on both surfaces ----
+// Settings swapped in tokenburn_subscription_cost_in_window's dollars; Ultra
+// divided today's flat price, so a $200 plan read $7.98 / active day in one
+// place and $8 in the other.
+test("Ultra's cost conf takes the 30-day cost, whether it came from the mirror or the server row", () => {
+  const seed = () => null;
+  const stable = subscriptionStorageKey(GOOGLE_ROW, ULTRA_SUBS[0], ULTRA_TOOLS);
+  const win = { "s-google": 19.95 };
+  assert.deepEqual(ultraCostConf(GOOGLE_ROW, { [stable]: { price: 22, cadence: "monthly" } }, ultraIndex(), ULTRA_TOOLS, seed, win),
+    { price: 19.95, cadence: "monthly" });
+  assert.equal(ultraCostConf(GOOGLE_ROW, {}, ultraIndex(), ULTRA_TOOLS, seed, win).price, 19.95);
+  // No 30-day figure for this charge: the conf is left as it was.
+  assert.equal(ultraCostConf(GOOGLE_ROW, {}, ultraIndex(), ULTRA_TOOLS, seed, {}).price, 20);
+  assert.equal(ultraCostConf(GOOGLE_ROW, {}, ultraIndex(), ULTRA_TOOLS, seed).price, 20);
+});
+
+test("the 30-day swap drops an annual price so annual/12 cannot put the flat rate back", () => {
+  const server = { id: "s-hey" };
+  assert.deepEqual(withWindowCost({ priceYr: 288, cadence: "annual" }, server, { "s-hey": 23.67 }), { price: 23.67, cadence: "annual" });
+  // A row with no server charge, or a seed number, is never touched.
+  assert.deepEqual(withWindowCost({ price: 12 }, null, { "s-hey": 1 }), { price: 12 });
+  assert.equal(withWindowCost(9, server, { "s-hey": 1 }), 9);
+});
+
+test("a credit plan's Plan Cost is its price as billed per month, never a 30-day accrual", () => {
+  assert.equal(planMonthlyPrice({ price: "8.00", cadence: "monthly" }), 8);
+  assert.equal(planMonthlyPrice({ price: "29.00", cadence: "monthly" }), 29);
+  assert.equal(planMonthlyPrice({ price: "288.00", cadence: "annual" }), 24);
+  assert.equal(planMonthlyPrice({ price: null, cadence: "monthly" }), null);
+  assert.equal(planMonthlyPrice(null), null);
+});
+
+test("Settings shows True Cost per use for a service plan and the plan price for a credit plan", () => {
+  const app = codeOnly(appSource());
+  assert.match(app, /const base = withWindowCost\(confFromSubscription\(server\), server, subscriptionWindowCost\);/);
+  assert.match(app, /const trueCostLead = perHrEff \?\? perDayEff \?\? null;/);
+  assert.match(app, /const planMonthly = server \? planMonthlyPrice\(server\) : s\.cost;/);
+  // No monthly fallback under a service plan's True Cost, and no 30-day total in the dial panel.
+  assert.doesNotMatch(app, /settingsMoneyWhole\(s\.cost\)\} \/ mo/);
+  assert.doesNotMatch(app, /effective 30-day cost/);
+});
+
+test("the 30-day cost is asked for over the same local days the activity is counted in", () => {
+  const app = codeOnly(appSource());
+  assert.match(app, /const days = windowDays\(Date\.now\(\), 30\);\s*const p_start = days\[0\];\s*const p_end = days\[days\.length - 1\];/);
+  assert.doesNotMatch(app, /p_end = endDay\.toISOString\(\)/);
+  // windowDays is local: at 9pm Central on Oct 2 (02:00 UTC Oct 3) the window still ends Oct 2.
+  const prevTz = process.env.TZ;
+  try {
+    process.env.TZ = "America/Chicago";
+    const nineInTheEvening = Date.parse("2026-10-03T02:00:00Z");
+    const span = windowDays(nineInTheEvening, 30);
+    assert.equal(span.at(-1), "2026-10-02");
+    assert.equal(span[0], "2026-09-03");
+  } finally {
+    if (prevTz === undefined) delete process.env.TZ; else process.env.TZ = prevTz;
+  }
 });
 
 // ---- TT-079: the saved placement reaches Ultra and Settings ----

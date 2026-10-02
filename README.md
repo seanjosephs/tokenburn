@@ -64,12 +64,12 @@ and no sync between machines.
 week is 92% gone and only 41% used, so 59% of it is still available for the
 next 14 hours:
 
-![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, about 14 hours left. Below, its last 30 days: 3.4 hours over 6 days, True Cost $5.88 an hour.](docs/images/dashboard-chatgpt-focus.png)
+![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, about 14 hours left. Below, its last 30 days: 3.4 hours over 6 days, True Cost $5.87 an hour and $3.33 an active day.](docs/images/dashboard-chatgpt-focus.png)
 
 **One plan, several clocks.** Claude Code's 5-hour, weekly and Fable windows
 share one dial, and each gets its own line against its own pace:
 
-![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker. Below, its last 30 days: 51.3 hours, True Cost $1.95 an hour, and a small orange mark for the renewal coming up.](docs/images/dashboard-claude-focus.png)
+![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker. Below, its last 30 days: 51.3 hours, True Cost $1.95 an hour and $4.54 an active day, and a small orange mark for the renewal coming up.](docs/images/dashboard-claude-focus.png)
 
 **What each plan is worth to you.** Settings keeps one row per plan: the last
 30 days of use, how many of those days you used it, and, where Tokenburn can
@@ -78,7 +78,7 @@ lays out the numbers and asks Keep, Upgrade, Downgrade or Cancel. Tokenburn
 records your answer and never contacts the provider; you change the plan
 where you bought it.
 
-![Claude Code's row in Settings on fictional data: renews Sep 30, 30 days of hands-on bars totalling 51.3 hours, 22 of 30 days used, True Cost $1.94 an hour, and a renewal review with Keep, Upgrade, Downgrade and Cancel.](docs/images/settings-renewal.png)
+![Claude Code's row in Settings on fictional data: renews Oct 7, 30 days of hands-on bars totalling 51.3 hours, 22 of 30 days used, True Cost $1.95 an hour and $4.54 an active day, and a renewal review with Keep, Upgrade, Downgrade and Cancel.](docs/images/settings-renewal.png)
 
 **Renewals reach you.** When a review comes due, macOS shows one notification:
 
@@ -786,7 +786,10 @@ Two tabs:
   and right-aligned True Cost. The provider mark carries the same orange
   renewal mark Ultra shows while a review is due, and clicking it opens the
   drawer. Credit-only services substitute Credits and
-  two-line runway for Days Used, plus Plan Cost for True Cost. Every money
+  two-line runway for Days Used, plus Plan Cost (the plan's price per month as
+  billed) for True Cost. A service plan's True Cost is per hour and per active
+  day only, from the last 30 days' cost, the same dollars Ultra's dial panel
+  divides; with no hours recorded, per active day leads (TT-096). Every money
   figure renders to two decimal places. The lower grid gives Plan/Credits,
   one reverse-chronological PLAN/CREDIT/MONEY Timeline, and Notes stable columns.
   Saved notes accumulate newest-first as separate locally dated rows. Close

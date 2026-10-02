@@ -14,8 +14,17 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**Revision:** `c28a579`, v0.1.2, for the two sections this pass ran: *Tests*
-and *The first renewal banner on macOS 26*. Every other section was last run at
+**Revision:** `9d13ff1`, v0.1.3, for the two sections this pass ran: *Tests*
+and *True Cost on both surfaces* (its browser rows at `ed60443`, one change
+earlier: `9d13ff1` only moves the 30-day cost window onto local days, and the
+rows that exercise it were run again there). *The first renewal banner on macOS 26* ran at
+`c28a579` (v0.1.2); between `c28a579` and `9d13ff1` the product changes are
+`dashboard/src/app.js` and `dashboard/src/subs.js` (how True Cost and Plan Cost
+are computed and shown) and the version strings, which that section does not
+exercise.
+
+Within v0.1.2, `c28a579` is where *Tests* and *The first renewal banner on
+macOS 26* ran. Every other section was last run at
 `b0fbcd6` (v0.1.1) or earlier and says so. Between `b0fbcd6` and `c28a579` the
 product changes are the `notify` command in `desktop/src-tauri/src/lib.rs` (with
 its Cargo dependency and the capability's description), the popover's banner
@@ -37,7 +46,7 @@ a run necessarily commits after the run. Here is the claim that matters, and
 how to check it:
 
 ```sh
-git diff --name-only c28a579 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+git diff --name-only 9d13ff1 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
   | grep -E '^(local|dashboard|extension|helper|desktop|db)/' | grep -v '^db/examples/'
 ```
 
@@ -50,7 +59,20 @@ demo stack there changed after `b0fbcd6`, to give the screenshots a money side;
 That prints nothing. **No product code differs between the verified tree and
 the payload**: only this document, the other docs and the release tooling.
 
-This pass, v0.1.2: on a new install the first renewal review's banner was
+This pass, v0.1.3: True Cost was shown two ways. Settings divided what a plan
+actually cost over the last 30 days; Ultra's dial panel divided today's flat
+price, so a $200 plan read $7.98 an active day in one place and $8 in the
+other, and the panel added a "$200 effective 30-day cost" line. Credit plans'
+Plan Cost was that 30-day accrual labelled "/ mo" ($7.96 for an $8 plan). On
+Sean's ruling (TT-096), `4fb17a6` makes a service plan's True Cost per hour and
+per active day only, from the 30-day cost on both surfaces, with per active day
+leading when no hours are tracked, and makes a credit plan's Plan Cost its
+price per month as billed. `ed60443` is that and the version at 0.1.3. Checking
+it found the cost window in UTC dates while hours and active days count local
+ones, a day apart from 7pm Central; `9d13ff1` puts both on the same local days.
+Both are under *True Cost on both surfaces*.
+
+The v0.1.2 pass: on a new install the first renewal review's banner was
 lost. macOS showed its one-time notification request in its place and the app
 recorded the review as notified anyway, so it never posted (seen at `b0fbcd6`,
 below). `a6dfe7d` reads Tokenburn's notification setting before sending and
@@ -83,7 +105,7 @@ release DMG has the same 598 resource files, byte for byte, as the app the
 second macOS 26 pass ran, and was itself installed and run there. All three are
 under *A DMG sent to a stranger on macOS 26*.
 
-**Date:** 2026-10-02 (the v0.1.2 pass; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
+**Date:** 2026-10-02 (the v0.1.3 and v0.1.2 passes; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
@@ -198,21 +220,21 @@ At `cef2ab2`, v0.1.0:
 
 ## Tests
 
-Run from the clean export of `c28a579`, from its root:
+Run from the clean export of `9d13ff1`, from its root:
 
 | Suite | Tests | Failures |
 |---|---|---|
-| `dashboard/test` | 633 | 0 |
+| `dashboard/test` | 638 | 0 |
 | `local/test` (applies the real 59 migrations) | 185 | 0 |
 | `extension/test` | 58 | 0 |
 | `helper/test` | 102 | 0 |
 | `release/test` | 11 | 0 |
-| **total** | **989** | **0** |
+| **total** | **994** | **0** |
 
 The desktop shell's own Rust tests (`cargo test` in `desktop/src-tauri`, at
-`c28a579`): 4, 0 failures, including the mapping from macOS's notification
-setting to what `notify` answers. The same five suites from the export of
-`1a66f57`, the first candidate: 989, 0 failures. No whole-file failure of the
+`c28a579`, unchanged since): 4, 0 failures, including the mapping from macOS's notification
+setting to what `notify` answers. At `ed60443` the five suites gave 993, 0 failures; at `c28a579`, 989, 0 failures, and from the export of
+`1a66f57`, the v0.1.2 pass's first candidate, the same. No whole-file failure of the
 kind described next appeared in either run; logs kept.
 
 One run from this export failed 7 `local/test` tests, the count in
@@ -400,6 +422,30 @@ with, and what it cannot do (type a password, scroll with the wheel, rewrite a
 shared file in place). Re-run it yourself; a fresh VM clones from the base image
 in under a second.
 
+## True Cost on both surfaces
+
+`ed60443`'s dashboard, served by a store on a scratch port, in a browser at
+1440×900 (2x for the README images) and 1600×1000.
+
+| Check | Result |
+|---|---|
+| the demo stack, Claude Code (Claude Max 5x, $100/month, 30-day cost $99.78) | the dial panel and Settings both **$1.95 / hr, $4.54 / active day**; before, the panel divided $100 and read $4.55 |
+| the same, ChatGPT | both **$5.87 / hr, $3.33 / active day** |
+| the dial panel | no "effective 30-day cost" or re-ups line |
+| credit plans on the demo stack | Plan Cost **$19.99 / mo** (Google AI Pro, through Flow) and **$12 / mo** (Nimbus Studio): their prices, not the 30-day accrual |
+| a copy of Sean's store, restored from that day's backup into a scratch directory and deleted afterwards | Claude Max 20x **$3.39 / hr, $7.98 / active day** on both surfaces; ChatGPT Pro $2.17 / $8.68 on both; Google AI Pro (Gemini, no hours) **$2.49 / active day** leading on both; Opus Pro **$29 / mo** (downgraded from $129 on Sep 6; its 30-day cost is $38.94); HeyGen Creator **$24 / mo** ($288 a year) |
+| console errors, every page above | none |
+| the README's dial-panel and Settings images | recaptured together from one fresh demo stack, so their figures agree |
+| the 0.1.3 candidate DMG (sha256 `d8e30f54…9dc1`) over 0.1.2 on `tokenburn-tahoe-v012-allow` (macOS 26.6.2) | 0 migrations; the served `app.js` carries the change; Settings in the app window: Claude Code $1.95 / hr, $4.54 / active day; ChatGPT $5.87 / $3.33; Flow Plan Cost $19.99 / mo |
+| `9d13ff1`: the window's ends at 9pm Central on Oct 2 (02:00 UTC Oct 3), in a test pinned to America/Chicago | Sep 3 through **Oct 2**; the old `toISOString` ends gave Oct 3 |
+| `9d13ff1` on the demo stack, in the browser | unchanged figures on both surfaces (local and UTC dates agreed at that hour); no console errors |
+| `9d13ff1`'s candidate DMG (sha256 `d6588231…ebe1`) over the first one on the same VM | 0 migrations; the served `app.js` asks for the cost over `windowDays`; Settings in the app window unchanged: $1.95 / $4.54, $5.87 / $3.33, Plan Cost $19.99 / mo |
+
+Seen on the way, not changed in this pass: that VM had been stopped hard with
+`tart stop` (a power cut, in effect). On the next boot, v0.1.2, reopened at login,
+showed "Tokenburn's database did not start" after its 30-second wait. The store
+was serving 41 seconds after launch, so Try again would have worked.
+
 ## The first renewal banner on macOS 26
 
 Fresh clones of `ghcr.io/cirruslabs/macos-tahoe-base` (macOS 26.6.2, 25G83) at
@@ -428,6 +474,16 @@ At `c28a579`, DMG sha256 `02219ed9…a377`:
 | a second clone, Options → **Don't Allow** at 07:52:47 | "allow: NO"; nothing added, the review `notified_at: null` after three more ticks |
 | System Settings → Notifications → Tokenburn → Allow notifications, at 07:54:28 | the waiting review posted at 07:54:32, presented as a banner, stamped 07:54:32.400 |
 | a third clone, driven only by the committed `renewal-install.sh` and `renewal-state.sh` | request presented 07:58:39; unmarked until Allow at 08:02:19; added and presented 08:02:30; stamped 08:02:30.160 |
+
+The update path, with the release DMG built from payload `cf998f2` (sha256
+`a9d9453a…3bcb`, its app identical to the `c28a579` candidate's: 599
+resource files, Info.plist and binary), on `tokenburn-tahoe-v011`: the VM that
+ran v0.1.1 with the demo stack and had allowed notifications through the old
+app's first-time request, a week later by its clock.
+
+| Check | Result |
+|---|---|
+| 0.1.1 quit, the 0.1.2 app copied over it, both due reviews' stamps cleared (test only), relaunched at 10:30:57 | no permission request; the 7-day review added and presented at 10:30:58, the 1-day review at 10:31:00, oldest first; both stamped. An Allow given to 0.1.1 carries over |
 
 Not covered: a review that comes due while the app is running (each run here
 had it due at launch, which is the same tick path), Focus modes, and the
