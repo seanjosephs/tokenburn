@@ -1178,6 +1178,16 @@ and once a process has used UNUserNotificationCenter macOS refuses its legacy
 posts, which is why the bundled app does not use it. The strip mark does not
 wait on any of this; it reads from the store.
 
+**Waiting for the store (TT-097).** The window and the popover that draws
+the menu-bar strip both wait for the store as long as the process the app
+started is alive; there is no fixed deadline. A store that exits is reported at
+once on the cannot-start page. One still starting after 30 seconds gets a
+"still starting" page, and the window switches to the dashboard the
+moment the store answers, without a relaunch. A fixed 30-second wait once turned
+a 41-second start (a macOS 26 VM logging in after a hard stop) into "did not
+start" for good, with a blank menu bar. The store's log records how long the
+database took to open and how long after Node started it began listening.
+
 **The app ships its own runtime (TT-066).** `beforeBuildCommand` runs
 `src-tauri/stage-resources.sh` before the Rust build, because tauri's build
 script refuses to compile while `resources/` is empty: staged at bundle time,

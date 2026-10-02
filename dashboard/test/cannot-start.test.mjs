@@ -31,9 +31,23 @@ test("a two-digit minor version is not mistaken for an old one", () => {
   assert.equal(tooOld(""), false);
 });
 
-test("the app shows it for both failures and never leaves the window blank", () => {
+test("the app shows it for every store problem and never leaves the window blank", () => {
   assert.match(rust, /reason: "no-node"/);
-  assert.match(rust, /reason: "no-start"/);
+  assert.match(rust, /store_problem\("no-start"\)/);
+  assert.match(rust, /store_problem\("slow"\)/);
   assert.match(rust, /tauri:\/\/localhost\/cannot-start\.html/);
   assert.doesNotMatch(rust, /the window will stay blank/);
+});
+
+// TT-097: a slow store is not a dead one. The page says it is still starting,
+// with no deadline it has missed, and the app replaces it with the dashboard.
+test("a slow start reads as still starting, not as a failure", () => {
+  const branch = page.match(/if \(reason === "slow"\) \{[\s\S]*?\n  \}/)[0];
+  assert.match(branch, /is still starting/);
+  assert.match(branch, /opens here by itself/);
+  assert.match(branch, /Tokenburn-store\.log/);
+  assert.doesNotMatch(page, /within 30 seconds/);
+  // the wait that shows it keeps going, and hands over to the dashboard
+  assert.match(rust, /StoreWait::Slow if !said_slow =>/);
+  assert.match(rust, /StoreWait::Ready => \{/);
 });

@@ -14,8 +14,15 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**Revision:** `9d13ff1`, v0.1.3, for the two sections this pass ran: *Tests*
-and *True Cost on both surfaces* (its browser rows at `ed60443`, one change
+**Revision:** `81e5cad`, v0.1.4, for the two sections this pass ran: *Tests*
+and *A slow store on macOS 26*. *True Cost on both surfaces* ran at `9d13ff1`
+(v0.1.3); between `9d13ff1` and `81e5cad` the product changes are the store
+wait in `desktop/src-tauri/src/lib.rs`, the "still starting" page in
+`dashboard/cannot-start.html`, one log line in `local/src/server.mjs`, and the
+version strings, none of which that section exercises.
+
+Within v0.1.3, `9d13ff1` is where *Tests* and *True Cost on both surfaces* ran
+(its browser rows at `ed60443`, one change
 earlier: `9d13ff1` only moves the 30-day cost window onto local days, and the
 rows that exercise it were run again there). *The first renewal banner on macOS 26* ran at
 `c28a579` (v0.1.2); between `c28a579` and `9d13ff1` the product changes are
@@ -46,7 +53,7 @@ a run necessarily commits after the run. Here is the claim that matters, and
 how to check it:
 
 ```sh
-git diff --name-only 9d13ff1 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+git diff --name-only 81e5cad $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
   | grep -E '^(local|dashboard|extension|helper|desktop|db)/' | grep -v '^db/examples/'
 ```
 
@@ -59,7 +66,18 @@ demo stack there changed after `b0fbcd6`, to give the screenshots a money side;
 That prints nothing. **No product code differs between the verified tree and
 the payload**: only this document, the other docs and the release tooling.
 
-This pass, v0.1.3: True Cost was shown two ways. Settings divided what a plan
+This pass, v0.1.4: on a slow start the app gave up for good. It waited 30
+seconds for its store, showed "did not start" and stopped watching, and the
+popover that draws the menu-bar strip loaded against the dead port and stayed
+blank; both needed a relaunch, even once the store was serving. Seen once at
+41 seconds on a macOS 26 VM logging in after a hard stop, and not reproduced by
+a crashed database, a cold file cache or a launch under load (measured below).
+`8fefbdd` waits as long as the store process lives, says "still starting" at 30
+seconds and opens the dashboard by itself when the store answers, reports a
+store that exits at once, and logs how long the database took to open.
+`81e5cad` is that and the version at 0.1.4, under *A slow store on macOS 26*.
+
+The v0.1.3 pass: True Cost was shown two ways. Settings divided what a plan
 actually cost over the last 30 days; Ultra's dial panel divided today's flat
 price, so a $200 plan read $7.98 an active day in one place and $8 in the
 other, and the panel added a "$200 effective 30-day cost" line. Credit plans'
@@ -105,7 +123,7 @@ release DMG has the same 598 resource files, byte for byte, as the app the
 second macOS 26 pass ran, and was itself installed and run there. All three are
 under *A DMG sent to a stranger on macOS 26*.
 
-**Date:** 2026-10-02 (the v0.1.3 and v0.1.2 passes; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
+**Date:** 2026-10-02 (the v0.1.4, v0.1.3 and v0.1.2 passes; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
@@ -220,20 +238,20 @@ At `cef2ab2`, v0.1.0:
 
 ## Tests
 
-Run from the clean export of `9d13ff1`, from its root:
+Run from the clean export of `81e5cad`, from its root:
 
 | Suite | Tests | Failures |
 |---|---|---|
-| `dashboard/test` | 638 | 0 |
+| `dashboard/test` | 639 | 0 |
 | `local/test` (applies the real 59 migrations) | 185 | 0 |
 | `extension/test` | 58 | 0 |
 | `helper/test` | 102 | 0 |
 | `release/test` | 11 | 0 |
-| **total** | **994** | **0** |
+| **total** | **995** | **0** |
 
 The desktop shell's own Rust tests (`cargo test` in `desktop/src-tauri`, at
-`c28a579`, unchanged since): 4, 0 failures, including the mapping from macOS's notification
-setting to what `notify` answers. At `ed60443` the five suites gave 993, 0 failures; at `c28a579`, 989, 0 failures, and from the export of
+`81e5cad`): 5, 0 failures, including the store wait's decisions, including the mapping from macOS's notification
+setting to what `notify` answers. At `9d13ff1` the five suites gave 994, 0 failures; at `ed60443`, 993, 0 failures; at `c28a579`, 989, 0 failures, and from the export of
 `1a66f57`, the v0.1.2 pass's first candidate, the same. No whole-file failure of the
 kind described next appeared in either run; logs kept.
 
@@ -441,10 +459,38 @@ in under a second.
 | `9d13ff1` on the demo stack, in the browser | unchanged figures on both surfaces (local and UTC dates agreed at that hour); no console errors |
 | `9d13ff1`'s candidate DMG (sha256 `d6588231…ebe1`) over the first one on the same VM | 0 migrations; the served `app.js` asks for the cost over `windowDays`; Settings in the app window unchanged: $1.95 / $4.54, $5.87 / $3.33, Plan Cost $19.99 / mo |
 
-Seen on the way, not changed in this pass: that VM had been stopped hard with
-`tart stop` (a power cut, in effect). On the next boot, v0.1.2, reopened at login,
-showed "Tokenburn's database did not start" after its 30-second wait. The store
-was serving 41 seconds after launch, so Try again would have worked.
+Seen on the way: that VM had been stopped hard with `tart stop` (a power cut,
+in effect). On the next boot, v0.1.2, reopened at login, showed "Tokenburn's
+database did not start" after its 30-second wait while the store came up at 41
+seconds. v0.1.4 fixes the waiting; see *A slow store on macOS 26*.
+
+## A slow store on macOS 26
+
+`tokenburn-tahoe-v012-allow` (macOS 26.6.2, 1920×1200, the demo stack). A slow
+store was made on demand: `TOKENBURN_NODE` set through `launchctl setenv` to a
+script that answers `--version` at once and otherwise sleeps before running the
+real Node, or exits with an error.
+
+Where a 37-second open could come from, measured on the same VM with the app
+quit:
+
+| Database open (`PGlite.create`) | Result |
+|---|---|
+| warm, after a clean close | 0.8 to 1.0s |
+| file cache purged (`sudo purge`), after a clean close | 0.4s |
+| warm, after the holding process was killed with `kill -9` | 3.0s |
+| cache purged, after `kill -9` | 0.6 to 1.2s |
+| the whole app launched 2 minutes after a boot that followed a hard stop, load average 35 | listening 4.0s after launch |
+
+| Check | Result |
+|---|---|
+| v0.1.3, a store that starts after 45s | the store serving at +46s (17:44:24); at 17:45 the window still "did not come up within 30 seconds" and the menu bar "tb —" |
+| v0.1.4 (`81e5cad`, DMG sha256 `b30889e2…3f43`), the same 45s store | +20s a blank window; +36s "Tokenburn's database is still starting … Your dashboard opens here by itself as soon as it is ready"; the store serving at +47s; +56s the dashboard, and the menu-bar strip drawing 9% and 59% |
+| v0.1.4, a store that exits at once | "Tokenburn's database did not start" on screen by +8s, the first look (v0.1.3 waited 30s to say it) |
+| v0.1.4, an ordinary launch | listening 1.3s after launch; the dashboard and the strip as usual; the store's log: "database opened in 0.5s; listening 0.7s after node started" |
+
+Not covered: a real Mac losing power, and a store that never starts while
+staying alive (it stays on "still starting", with Try again).
 
 ## The first renewal banner on macOS 26
 
