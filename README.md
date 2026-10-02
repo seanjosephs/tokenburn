@@ -1160,12 +1160,20 @@ showed at once. On first launch the app copies the old ID's WebKit storage to
 the new one, so settings carry over; the old folder is left in place. The
 LaunchAgent label and the `tokentool.*` localStorage keys did not change.
 
-The renewal banner rides `tauri-plugin-notification` (declared in
-`desktop/src-tauri/Cargo.toml`, granted as `notification:default` in
-`capabilities/default.json`), which posts through the app's own bundle, so the
-ad-hoc signature is enough. macOS asks once for notification permission the
-first time a banner posts, and not again. The strip mark does not wait on that
-answer; it reads from the store.
+The renewal banner is posted through macOS's UNUserNotificationCenter under
+the app's own bundle ID, so the ad-hoc signature is enough (TT-095). Before
+each post the app reads Tokenburn's notification setting. The first due review
+raises macOS's one-time request instead of posting, and a review is recorded as
+notified only once macOS has accepted its banner, so after Allow it posts on the
+next refresh. With notifications off, nothing is posted and due reviews wait
+until they are turned back on. A banner shows even while Tokenburn is the
+frontmost app. `tauri-plugin-notification` (granted as `notification:default`
+in `capabilities/default.json`) remains only for a binary run outside a `.app`
+bundle, such as `tauri dev`, where UNUserNotificationCenter is unavailable; the
+plugin's own permission calls answer "granted" on desktop without asking macOS,
+and once a process has used UNUserNotificationCenter macOS refuses its legacy
+posts, which is why the bundled app does not use it. The strip mark does not
+wait on any of this; it reads from the store.
 
 **The app ships its own runtime (TT-066).** `beforeBuildCommand` runs
 `src-tauri/stage-resources.sh` before the Rust build, because tauri's build

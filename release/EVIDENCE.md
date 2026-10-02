@@ -14,13 +14,20 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**Revision:** `b0fbcd6`, v0.1.1, the tree everything below was run against
-unless a section or row says otherwise. Rows marked `5672113` ran one change
-earlier: `b0fbcd6` adds only the menu bar strip's glyph rule
-(`dashboard/src/menubar-lib.mjs` and its test), and the one row that exercises
-it was run again at `b0fbcd6`. Sections not re-run for v0.1.1 name `cef2ab2`,
-where they last ran. Between `cef2ab2` and `5672113`, the only product changes
-are the Ultra gauge row's column count (`dashboard/index.html`,
+**Revision:** `c28a579`, v0.1.2, for the two sections this pass ran: *Tests*
+and *The first renewal banner on macOS 26*. Every other section was last run at
+`b0fbcd6` (v0.1.1) or earlier and says so. Between `b0fbcd6` and `c28a579` the
+product changes are the `notify` command in `desktop/src-tauri/src/lib.rs` (with
+its Cargo dependency and the capability's description), the popover's banner
+handling in `dashboard/src/compact.js`, and the version strings. None of the
+carried sections exercises them except the renewal notification rows under *A
+DMG sent to a stranger on macOS 26*, which this pass's section replaces.
+
+Within v0.1.1, rows marked `5672113` ran one change earlier than `b0fbcd6`,
+which adds only the menu bar strip's glyph rule
+(`dashboard/src/menubar-lib.mjs` and its test). Sections not re-run for v0.1.1
+name `cef2ab2`, where they last ran. Between `cef2ab2` and `5672113`, the only
+product changes are the Ultra gauge row's column count (`dashboard/index.html`,
 `dashboard/src/app.js` and one test), Claude Code added to the demo stack, and
 the version strings. None of the carried sections exercises any of them.
 
@@ -30,7 +37,7 @@ a run necessarily commits after the run. Here is the claim that matters, and
 how to check it:
 
 ```sh
-git diff --name-only b0fbcd6 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+git diff --name-only c28a579 $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
   | grep -E '^(local|dashboard|extension|helper|desktop|db)/' | grep -v '^db/examples/'
 ```
 
@@ -43,7 +50,19 @@ demo stack there changed after `b0fbcd6`, to give the screenshots a money side;
 That prints nothing. **No product code differs between the verified tree and
 the payload**: only this document, the other docs and the release tooling.
 
-This pass, v0.1.1: taking the README's screenshots on the demo stack found
+This pass, v0.1.2: on a new install the first renewal review's banner was
+lost. macOS showed its one-time notification request in its place and the app
+recorded the review as notified anyway, so it never posted (seen at `b0fbcd6`,
+below). `a6dfe7d` reads Tokenburn's notification setting before sending and
+records only a banner macOS accepted. Its candidate, run on a fresh macOS 26
+VM, held the review through the request and stamped it one tick after Allow,
+but no banner arrived: once a process has used UNUserNotificationCenter,
+`usernoted` refuses the notification plugin's legacy posts ("You can't mix
+modern clients with legacy clients"). `c28a579` posts through
+UNUserNotificationCenter as well. Its DMG was run on three more fresh clones,
+under *The first renewal banner on macOS 26*.
+
+The v0.1.1 pass: taking the README's screenshots on the demo stack found
 that Ultra cut off the first dial of a stack with one or two dials whenever
 anything was on the credit rail: the row was always three columns wide,
 anchored right. `c2dfc26` sizes it to the dials. `5672113` is that fix, the
@@ -53,7 +72,7 @@ stranger on macOS 26*. That run showed the strip and the popover rating the
 same window differently; `b0fbcd6` gives the strip's fallback window its pace,
 and its DMG was installed over the tested one on the same VM.
 
-Previous passes: `964d634`, `14a731b`, `494a852`, `66017a8`, `cef2ab2`. The
+Previous passes: `964d634`, `14a731b`, `494a852`, `66017a8`, `cef2ab2`, `b0fbcd6`. The
 `cef2ab2` pass ran a stranger's install on macOS 26 at `40d3b71`, which found six first-run
 problems; `2f3b3a5` fixes them, and the stranger's path was run again there on
 a fresh machine. Building the release DMG from the payload then found a
@@ -64,7 +83,7 @@ release DMG has the same 598 resource files, byte for byte, as the app the
 second macOS 26 pass ran, and was itself installed and run there. All three are
 under *A DMG sent to a stranger on macOS 26*.
 
-**Date:** 2026-09-24 · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
+**Date:** 2026-10-02 (the v0.1.2 pass; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
@@ -179,7 +198,7 @@ At `cef2ab2`, v0.1.0:
 
 ## Tests
 
-Run from the clean export, from its root:
+Run from the clean export of `c28a579`, from its root:
 
 | Suite | Tests | Failures |
 |---|---|---|
@@ -189,6 +208,12 @@ Run from the clean export, from its root:
 | `helper/test` | 102 | 0 |
 | `release/test` | 11 | 0 |
 | **total** | **989** | **0** |
+
+The desktop shell's own Rust tests (`cargo test` in `desktop/src-tauri`, at
+`c28a579`): 4, 0 failures, including the mapping from macOS's notification
+setting to what `notify` answers. The same five suites from the export of
+`1a66f57`, the first candidate: 989, 0 failures. No whole-file failure of the
+kind described next appeared in either run; logs kept.
 
 One run from this export failed 7 `local/test` tests, the count in
 `store-client.test.mjs`, one of the two files that start a store of their own.
@@ -308,7 +333,7 @@ same VM:
 | first launch | **"Tokenburn" Not Opened** again: an update takes the four steps again; approved as above |
 | the demo stack, reloaded so its readings were fresh | the strip: ChatGPT **59% ⚠ in orange**, Claude Code 42% ✓, **agreeing with the popover** (ChatGPT's weekly cap ⚠ 59%) and with the flame on the dashboard |
 
-On the same VM and app, with this demo stack loaded:
+On the same VM and app, with this demo stack loaded (the defect v0.1.2 fixes; see *The first renewal banner on macOS 26*):
 
 | Check | Result |
 |---|---|
@@ -374,6 +399,39 @@ The harness is in this payload at `release/vm-test/`: what the base image ships
 with, and what it cannot do (type a password, scroll with the wheel, rewrite a
 shared file in place). Re-run it yourself; a fresh VM clones from the base image
 in under a second.
+
+## The first renewal banner on macOS 26
+
+Fresh clones of `ghcr.io/cirruslabs/macos-tahoe-base` (macOS 26.6.2, 25G83) at
+1920×1200, none of which had ever decided Tokenburn's notifications. Each got
+the candidate DMG through the share folder (the install path itself is the
+section above, unchanged in this pass) and `release/vm-test/renewal-install.sh`:
+first launch on an empty store, quit, the demo stack, second launch with the
+Claude Max 5x 7-day review already due. `renewal-state.sh` read the store's due
+reviews and `usernoted`'s log. Times are the guest's, UTC.
+
+At `1a66f57`, the first candidate (permission check, plugin still posting):
+
+| Check | Result |
+|---|---|
+| second launch | macOS's **"Tokenburn" Notifications** request; the review `notified_at: null` while it was up |
+| Options → Allow at 07:37:20 | the review stamped 07:37:32; no banner, and Notification Center read "No recent notifications" |
+| `usernoted` at 07:37:32 | "Legacy client com.seanjosephs.tokenburn connecting to modern client. You can't mix modern clients with legacy clients." then "Denying message" |
+
+At `c28a579`, DMG sha256 `02219ed9…a377`:
+
+| Check | Result |
+|---|---|
+| second launch | "Requesting authorization with options 6" and the request presented; the review **`notified_at: null`** at 07:47:35, two minutes after the request |
+| Options → **Allow** at 07:48:02 | "Authorization set for com.seanjosephs.tokenburn to allow: YES"; at 07:48:11.8 the banner request added, "Presenting … as banner"; **"Claude Max 5x renews Oct 7 · $100.00 / Decide in Tokenburn. Nothing is sent to Anthropic."** on screen; stamped 07:48:12.007, after macOS accepted it |
+| the stamp cleared, the app relaunched, Tokenburn the frontmost app | the banner shown over it; stamped 07:49:28 |
+| a second clone, Options → **Don't Allow** at 07:52:47 | "allow: NO"; nothing added, the review `notified_at: null` after three more ticks |
+| System Settings → Notifications → Tokenburn → Allow notifications, at 07:54:28 | the waiting review posted at 07:54:32, presented as a banner, stamped 07:54:32.400 |
+| a third clone, driven only by the committed `renewal-install.sh` and `renewal-state.sh` | request presented 07:58:39; unmarked until Allow at 08:02:19; added and presented 08:02:30; stamped 08:02:30.160 |
+
+Not covered: a review that comes due while the app is running (each run here
+had it due at launch, which is the same tick path), Focus modes, and the
+Persistent alert style.
 
 ## On a machine that had never seen it (macOS 15.7)
 

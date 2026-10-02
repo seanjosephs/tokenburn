@@ -100,8 +100,9 @@ install rather than after. These are not bugs and most are not going away.
 ## Notifications
 
 - The renewal banner is the only notification the app posts. "Notified" means
-  handed to macOS, not that you saw it — macOS decides whether to draw a banner,
-  and Tokenburn cannot know the difference.
+  macOS accepted the banner while Tokenburn's notifications were allowed, not
+  that you saw it — Focus and the banner style decide whether one is drawn, and
+  Tokenburn cannot know the difference.
 - Exactly two things interrupt: an overflow wallet being drawn while a cap reads
   100%, and a renewal review coming due. Stale feeds and critical dials never
   escalate past what the menu-bar strip already draws.

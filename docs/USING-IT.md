@@ -239,7 +239,7 @@ Both survive being hidden. If a tool is off the strip, because you unchecked it 
 
 Nothing else on the strip moves.
 
-A due renewal also posts one macOS notification, once, reading something like *"Claude Max 20x renews Sep 10 · $200.00 / Decide in Tokenburn. Nothing is sent to Anthropic."* It never re-posts, even after a restart. Whether macOS actually draws the banner is out of Tokenburn's hands. The app hands the notification to the system and gets no answer back, so if no banner appears, check Notifications in System Settings.
+A due renewal also posts one macOS notification, once, reading something like *"Claude Max 20x renews Sep 10 · $200.00 / Decide in Tokenburn. Nothing is sent to Anthropic."* It never re-posts, even after a restart. The app checks that notifications are allowed before it sends one, but whether macOS then draws the banner (Focus, banner style) is out of Tokenburn's hands, so if no banner appears, check Notifications in System Settings.
 
 ### Clicking the strip
 
@@ -738,7 +738,7 @@ The menu-bar side of the app runs from launch whether or not you have opened the
 - **Title**: the plan, the date, the price. For example `Claude Max 20x renews Sep 10 · $200.00`.
 - **Body**: `Decide in Tokenburn. Nothing is sent to <provider>.` The provider is whoever is recorded as billing that subscription, so a Claude plan reads "Nothing is sent to Anthropic." For a tool you added yourself, it is the name you typed under **Who bills you**. With no provider recorded it falls back to "the provider".
 - **Once per review.** Two reviews per renewal means at most two banners: one a week out, one the day before. Posting is recorded in the database, so restarting the app never re-posts one you have already had.
-- The first banner triggers macOS's one-time permission prompt for Tokenburn. Decline it and you get no banners; the marks still appear.
+- The first due review raises macOS's one-time request to allow notifications from Tokenburn. Its banner waits for your answer: choose Allow and it appears within about 15 seconds. Choose Don't Allow and you get no banners; the marks still appear, and due reviews post if you later turn Tokenburn's notifications on in System Settings.
 - Clicking the banner is not promised to open anything. Open Tokenburn yourself.
 - If the app is closed when a review comes due, the banner fires on the next launch. Several waiting reviews post oldest-first.
 

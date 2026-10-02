@@ -2279,6 +2279,8 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e"
 dependencies = [
+ "bitflags 2.13.0",
+ "block2",
  "objc2",
  "objc2-foundation",
 ]
@@ -3734,11 +3736,12 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "token-tool-desktop"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "block2",
  "objc2",
  "objc2-foundation",
+ "objc2-user-notifications",
  "objc2-web-kit",
  "serde",
  "serde_json",
