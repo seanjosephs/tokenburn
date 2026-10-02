@@ -39,7 +39,11 @@ const query = (sql, bind) => db.query(sql, bind, PARSERS)
 let chain = Promise.resolve()
 const serial = fn => (chain = chain.then(fn, fn))
 
+// Timed because a start that once took 37s on a slow login left nothing behind
+// to say where the time went (TT-097).
+const openStarted = performance.now()
 const { db, migrationsRun, dataDir } = await openDb()
+const openSeconds = ((performance.now() - openStarted) / 1000).toFixed(1)
 // Say which host process holds this directory, and where to reach it. The tools
 // that must not open a store twice (backup.mjs, run-sql.mjs) read this instead
 // of assuming the only store on the machine is the one on 6601.
@@ -215,5 +219,6 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Tokenburn local store  ->  ${dataDir}`)
   if (migrationsRun) console.log(`applied ${migrationsRun} new migration(s)`)
+  console.log(`database opened in ${openSeconds}s; listening ${(process.uptime()).toFixed(1)}s after node started`)
   console.log(`API + dashboard        ->  http://127.0.0.1:${PORT}/`)
 })

@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Tokenburn cannot start</title>
-<!-- Shown by the app when its own store never came up (desktop/src-tauri/src/lib.rs).
+<!-- Shown by the app when its own store is not running (desktop/src-tauri/src/lib.rs):
+     no Node, a store that stopped, or one still starting after 30 seconds. In
+     that last case the app keeps watching and replaces this page with the
+     dashboard the moment the store answers (TT-097).
      It is served from the app's embedded files, not from the store, because the
      store not running is the whole reason it is on screen. No scripts from the
      dashboard are loaded, and nothing here needs the network. -->
@@ -42,7 +45,7 @@
   const $ = (id) => document.getElementById(id);
   if (reason === "no-start") {
     $("title").textContent = "Tokenburn's database did not start";
-    $("lead").textContent = "Node was found, but the database it runs did not come up within 30 seconds.";
+    $("lead").textContent = "Node was found, but the database it runs did not start.";
     // Compared as numbers, part by part: v22.10 is newer than v22.5.
     const m = node.match(/^v(\d+)\.(\d+)/);
     const tooOld = !!m && (+m[1] < 22 || (+m[1] === 22 && +m[2] < 5));
@@ -52,6 +55,15 @@
     add("If you started the store by hand in Terminal, stop it. Only one process can hold the database at a time.");
     add("The reason is usually in the log. In Terminal: <code>tail -40 ~/Library/Logs/Tokenburn-store.log</code>");
     add("Press Try again.");
+  }
+  if (reason === "slow") {
+    $("title").textContent = "Tokenburn's database is still starting";
+    $("lead").textContent = "It is taking longer than usual. Your dashboard opens here by itself as soon as it is ready.";
+    $("steps").innerHTML = "";
+    const add = (html) => { const li = document.createElement("li"); li.innerHTML = html; $("steps").append(li); };
+    add("A Mac that has just started up, or is short on memory, can make the first start slow. Leaving it is fine.");
+    add("If it stays here, the reason is usually in the log. In Terminal: <code>tail -40 ~/Library/Logs/Tokenburn-store.log</code>");
+    add("Try again restarts Tokenburn.");
   }
   const bits = [];
   if (node) bits.push("<b>Node found:</b> " + node.replace(/[<>&]/g, ""));

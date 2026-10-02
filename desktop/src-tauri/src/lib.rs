@@ -503,6 +503,74 @@ fn local_server_up() -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok()
 }
 
+/// Where the store this app spawned stands (TT-097).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum StoreChild {
+    Running,
+    Exited,
+    /// This app spawned nothing: something else was already serving, or the
+    /// spawn itself failed.
+    None,
+}
+
+fn store_child(app: &AppHandle) -> StoreChild {
+    let state = app.state::<LocalServer>();
+    let Ok(mut slot) = state.0.lock() else { return StoreChild::Running };
+    match slot.as_mut() {
+        None => StoreChild::None,
+        Some(child) => match child.try_wait() {
+            Ok(Some(_)) => StoreChild::Exited,
+            _ => StoreChild::Running,
+        },
+    }
+}
+
+/// What a window waiting on the store should do now (TT-097).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum StoreWait {
+    Ready,
+    Waiting,
+    /// Still starting after STORE_SLOW_AFTER: say so, and keep watching.
+    Slow,
+    /// It is not going to answer: the process ended, or none was started.
+    Failed,
+}
+
+/// A store this app started is waited on as long as it is alive. A fixed 30s
+/// deadline turned a slow start (41s, a macOS 26 VM logging in after a hard
+/// stop) into "did not start" for good: the window stopped watching and the
+/// popover loaded against a dead port, so the menu bar stayed blank until a
+/// relaunch. 30s is still when the window says something, but what it says is
+/// "still starting", and it keeps watching. A dead process is reported at once.
+const STORE_SLOW_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+/// With no process of ours starting it, the port is all there is to wait on.
+const STORE_UNOWNED_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+fn store_wait(up: bool, child: StoreChild, elapsed: std::time::Duration) -> StoreWait {
+    if up {
+        return StoreWait::Ready;
+    }
+    match child {
+        StoreChild::Exited => StoreWait::Failed,
+        StoreChild::None if elapsed >= STORE_UNOWNED_WAIT => StoreWait::Failed,
+        StoreChild::None => StoreWait::Waiting,
+        StoreChild::Running if elapsed >= STORE_SLOW_AFTER => StoreWait::Slow,
+        StoreChild::Running => StoreWait::Waiting,
+    }
+}
+
+/// The node and its version, for the window that explains a store problem.
+fn store_problem(reason: &'static str) -> StartProblem {
+    let path = NODE_FOUND.get().cloned().unwrap_or_default();
+    let node = std::process::Command::new(&path)
+        .arg("--version")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    StartProblem { reason, node, path }
+}
+
 fn local_server_entry(app: &AppHandle) -> Option<String> {
     bundled_or_checkout(app, "TOKENBURN_SERVER", "local/src/server.mjs")
 }
@@ -848,27 +916,35 @@ pub fn run() {
                         show_cannot_start(&handle, problem);
                         return;
                     }
-                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-                    while std::time::Instant::now() < deadline {
-                        if local_server_up() {
-                            if let Some(win) = handle.get_webview_window("main") {
-                                if let Ok(url) = format!("http://127.0.0.1:{LOCAL_PORT}").parse() {
-                                    let _ = win.navigate(url);
+                    // TT-097: no deadline while our store lives. A slow one gets a
+                    // "still starting" page after STORE_SLOW_AFTER and this loop
+                    // keeps watching, so the dashboard replaces it on its own.
+                    let started = std::time::Instant::now();
+                    let mut said_slow = false;
+                    loop {
+                        match store_wait(local_server_up(), store_child(&handle), started.elapsed()) {
+                            StoreWait::Ready => {
+                                if let Some(win) = handle.get_webview_window("main") {
+                                    if let Ok(url) = format!("http://127.0.0.1:{LOCAL_PORT}").parse() {
+                                        let _ = win.navigate(url);
+                                    }
                                 }
+                                return;
                             }
-                            return;
+                            StoreWait::Failed => {
+                                eprintln!("[store] never came up on {LOCAL_PORT}");
+                                show_cannot_start(&handle, &store_problem("no-start"));
+                                return;
+                            }
+                            StoreWait::Slow if !said_slow => {
+                                said_slow = true;
+                                eprintln!("[store] still starting after {}s", STORE_SLOW_AFTER.as_secs());
+                                show_cannot_start(&handle, &store_problem("slow"));
+                            }
+                            StoreWait::Slow | StoreWait::Waiting => {}
                         }
                         std::thread::sleep(std::time::Duration::from_millis(250));
                     }
-                    eprintln!("[store] never came up on {LOCAL_PORT}");
-                    let path = NODE_FOUND.get().cloned().unwrap_or_default();
-                    let node = std::process::Command::new(&path)
-                        .arg("--version")
-                        .output()
-                        .ok()
-                        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                        .unwrap_or_default();
-                    show_cannot_start(&handle, &StartProblem { reason: "no-start", node, path });
                 });
             }
 
@@ -1032,8 +1108,14 @@ pub fn run() {
                 // set_tray_frames from dashboard/src/compact.js), so losing this race
                 // costs the whole tray, silently: the window is hidden, so there is no
                 // blank page to notice. Wait for the store instead of guessing.
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-                while !local_server_up() && std::time::Instant::now() < deadline {
+                // TT-097: as long as the store is alive, however slow. A 30s cap
+                // built the popover against a dead port and left the menu bar
+                // blank until a relaunch.
+                let started = std::time::Instant::now();
+                while matches!(
+                    store_wait(local_server_up(), store_child(&handle), started.elapsed()),
+                    StoreWait::Waiting | StoreWait::Slow
+                ) {
                     std::thread::sleep(std::time::Duration::from_millis(250));
                 }
                 let h = handle.clone();
@@ -1160,6 +1242,26 @@ mod tests {
         assert!(url.contains("/Users/some%20one/.nvm"));
         assert!(!url.contains(' '));
         assert!(url.parse::<tauri::Url>().is_ok());
+    }
+
+    #[test]
+    fn a_live_store_is_waited_on_however_long_it_takes() {
+        use std::time::Duration;
+        let s = |n| Duration::from_secs(n);
+        assert_eq!(store_wait(true, StoreChild::Running, s(41)), StoreWait::Ready);
+        // 30s used to be the end of the wait; a live store is still waited on
+        assert_eq!(store_wait(false, StoreChild::Running, s(29)), StoreWait::Waiting);
+        assert_eq!(store_wait(false, StoreChild::Running, s(30)), StoreWait::Slow);
+        assert_eq!(store_wait(false, StoreChild::Running, s(41)), StoreWait::Slow);
+        assert_eq!(store_wait(false, StoreChild::Running, s(900)), StoreWait::Slow);
+        // and it is still read as ready the moment it answers
+        assert_eq!(store_wait(true, StoreChild::Running, s(900)), StoreWait::Ready);
+        // a store that died is reported at once, not after a timeout
+        assert_eq!(store_wait(false, StoreChild::Exited, s(1)), StoreWait::Failed);
+        // nothing of ours starting it: the port alone, for 30s
+        assert_eq!(store_wait(false, StoreChild::None, s(29)), StoreWait::Waiting);
+        assert_eq!(store_wait(false, StoreChild::None, s(30)), StoreWait::Failed);
+        assert_eq!(store_wait(true, StoreChild::None, s(0)), StoreWait::Ready);
     }
 
     #[test]

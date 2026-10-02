@@ -144,10 +144,15 @@ anything that can measure a quota can feed one.
 ## The app opened and says it cannot start.
 
 It needs Node 22.5 or newer and did not find one, or found one and the database
-still did not come up. The screen says which, and what it looked for. The whole
-list of what Tokenburn needs is in [REQUIREMENTS.md](REQUIREMENTS.md). When Node
-is present and it still fails, the reason is in
+stopped before it was ready. The screen says which, and what it looked for. The
+whole list of what Tokenburn needs is in [REQUIREMENTS.md](REQUIREMENTS.md). When
+Node is present and it still fails, the reason is in
 `~/Library/Logs/Tokenburn-store.log`.
+
+A database that is only slow is not a failure. The app waits as long as it is
+still starting. After 30 seconds it says it is still starting, and it opens
+your dashboard by itself the moment the database is ready. The log records how
+long the database took to open.
 
 ## Will this work on Windows or Linux?
 
