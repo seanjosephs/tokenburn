@@ -431,7 +431,7 @@ test("the NAME cell is absent entirely on a catalog plan, and stays a field for 
   // The whole cell is gated on nameMode==="shown", not just its content.
   assert.match(band, /\$\{nameMode==="shown"\?html`<label class="settings-band-cell"/);
   assert.match(band, /<input class="settings-adjust-label" value=\$\{editConf\.label \?\? ""\}/);
-  assert.match(app, /nameFieldMode, ultraCostConf,?[\s\S]{0,400}\} from "\.\/subs\.js"/);
+  assert.match(app, /nameFieldMode, ultraCostConf,[\s\S]{0,600}\} from "\.\/subs\.js"/);
 });
 
 // ---- TT-092: the identity tooltip names a charge by its stored name ----

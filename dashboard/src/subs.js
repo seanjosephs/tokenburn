@@ -661,15 +661,45 @@ export function nameFieldMode(editConf, editPlan) {
 // Resolution order: the stable key, then the row's current and legacy text keys
 // (a mirror written before the effect ran), then the server row itself, then
 // the per-tool seed.
-export function ultraCostConf(clientSub, subCosts, index, tools = [], seedFor = null) {
+//
+// windowCost (subscription id -> dollars, from tokenburn_subscription_cost_in_window)
+// is what a server-backed charge actually cost over the last 30 days. When it
+// is there it replaces the conf's price, exactly as Settings' confFor does, so
+// Ultra's True Cost divides the same dollars Settings does (TT-096). Before,
+// Ultra divided today's flat price and read $8 / active day where Settings read
+// $7.98.
+export function ultraCostConf(clientSub, subCosts, index, tools = [], seedFor = null, windowCost = null) {
   const store = subCosts && typeof subCosts === "object" ? subCosts : {};
   const server = clientSub?.subId != null ? index?.byId?.get(clientSub.subId) ?? null : null;
   const stableKey = subscriptionStorageKey(clientSub, server, tools);
-  for (const key of [stableKey, clientSub?.key, ...(clientSub?.legacyKeys || [])]) {
-    if (key && Object.prototype.hasOwnProperty.call(store, key)) return store[key];
-  }
-  if (server) return confFromSubscription(server);
-  return seedFor ? seedFor(clientSub?.tools || []) : null;
+  let conf;
+  const storedKey = [stableKey, clientSub?.key, ...(clientSub?.legacyKeys || [])]
+    .find((key) => key && Object.prototype.hasOwnProperty.call(store, key));
+  if (storedKey) conf = store[storedKey];
+  else if (server) conf = confFromSubscription(server);
+  else return seedFor ? seedFor(clientSub?.tools || []) : null;
+  return withWindowCost(conf, server, windowCost);
+}
+
+// The 30-day swap Settings and Ultra share: a server-backed conf object takes
+// the window's dollars as its price, and loses priceYr so subscriptionsOf's
+// annual/12 branch cannot put the flat rate back.
+export function withWindowCost(conf, server, windowCost) {
+  const win = server && windowCost ? windowCost[server.id] : null;
+  if (win == null || !isFinite(win) || !conf || typeof conf !== "object") return conf;
+  const out = { ...conf, price: win };
+  delete out.priceYr;
+  return out;
+}
+
+// What a plan costs per month as billed: a monthly charge's price, an annual
+// one's price over twelve. Credit plans show this as Plan Cost (TT-096), since
+// for them the plan price is the number that matters; it is never a 30-day
+// accrual. null when the charge has no price recorded.
+export function planMonthlyPrice(server) {
+  const price = server?.price;
+  if (price == null || price === "" || !isFinite(+price)) return null;
+  return server.cadence === "annual" ? +price / 12 : +price;
 }
 
 // Where the number in the price field came from.

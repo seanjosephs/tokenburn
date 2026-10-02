@@ -1,7 +1,7 @@
 {
   "name": "tokentool-extension",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Tokenburn MV3 extension — node metadata only (Chrome ignores this file). Enables ESM .js for node --test.",
   "type": "module",
   "scripts": {

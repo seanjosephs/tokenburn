@@ -134,9 +134,9 @@ The bar colour is that subscription's verdict: green for keep, purple for review
 
 - **$/hr**: everything the plan cost you over the 30 days, divided by hands-on hours.
 - **$/active day**: the same total, divided by the number of days you actually touched it.
-- The line under them spells the total out: `$20 plan + $213.45 re-ups = $233.45`, or `$20 effective 30-day cost` when there were none. The extra is named for what it is: re-ups, overflow, or both. A trailing zero is dropped, so $233.20 prints as `$233.2`.
+- With no hours recorded, $/active day leads on its own.
 
-**Plan cost** is the monthly figure from Settings. An annual price is divided by twelve. If you configured a credit pack (a price for a number of credits), what you actually burned in the 30 days is priced at that rate and added on. Re-ups and credit purchases count on the day they happened, inside the 30-day window only. For a pay-as-you-go dollar wallet, the money that left the wallet counts, not the money that filled it. Otherwise the same dollars count twice.
+These are the same two numbers Settings shows for that subscription, from the same dollars. The 30-day total is what the plan actually cost over those days, counted day by day on the calendar, so a plan you upgraded, downgraded or cancelled partway through is charged at each price only for its own days. An annual plan counts as its daily share of the year. If you configured a credit pack (a price for a number of credits), what you actually burned in the 30 days is priced at that rate and added on. Re-ups and credit purchases count on the day they happened, inside the 30-day window only. For a pay-as-you-go dollar wallet, the money that left the wallet counts, not the money that filled it. Otherwise the same dollars count twice.
 
 The panel is grouped by subscription, not by tool. Two tools on one plan share one 30-day output and one true cost: Gemini and Google Flow on a single Google AI Pro subscription, for example.
 
@@ -378,7 +378,7 @@ Rows are fixed height. The list scrolls. Every row carries a thin stripe down it
 | Renews | Two lines: `renews` over `Sep 24`, or `renewal` over `not set`. Under it, the **EDIT** button. |
 | 30-day output | Thirty daily bars, one per day, coloured by the row's verdict. Under the bars: hours, conversations, projects, and token count when there is one. A credit-metered tool has no hours, so the box reads `NO HANDS-ON HOURS COLLECTED — COST AND CREDIT BALANCE ONLY`. |
 | Days Used / Credits | A 30-day activity ring. For a credit tool this becomes **Credits**: the balance, an estimated runway (`≈ 12 days at your pace`), and a freshness line. |
-| True Cost / Plan Cost | Dollars per hands-on hour, with dollars per active day under it. With no hours recorded, that second line falls back to dollars per month. A credit tool shows **Plan Cost** in dollars per month instead. |
+| True Cost / Plan Cost | Dollars per hands-on hour, with dollars per active day under it, both from what the plan cost over the last 30 days. With no hours recorded, dollars per active day leads on its own. A credit tool shows **Plan Cost** instead: the plan's price per month as billed, an annual plan's price divided by twelve. |
 
 The freshness line under a credit balance is one of these:
 

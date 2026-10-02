@@ -9,7 +9,7 @@ import { COLORS, brandOf, headroom, groupByTool, walletRunway, fmtDur, staleActi
          subscriptionVerdict,
          ledgerWalletRunway, subscriptionMetaForRollup, ultraLayoutModel, ultraFocusDetailModel, ultraStatusGlyph,
          lastHeadroom, isGhostReading, settingsActivityRingModel, isCustomTool, isPoolGauge,
-         mergeBucketRows, walletAwareCashEntries, walletSpendInWindow, renewalMarks,
+         mergeBucketRows, walletAwareCashEntries, renewalMarks, windowDays,
          displayToolName, ultraPlacementByName, ultraPlacementOptions, ultraPlacementFromLayout,
          offUltraOverBudget, extensionNeedsSetup } from "./derive.js";
 import { logoFor } from "../vendor/logos/manifest.mjs";
@@ -26,7 +26,7 @@ import { indexSubscriptions, resolveSubscription, normalizeConf, onboardDraftMis
          subscriptionStorageKey, rekeyLocalRecord, rekeyLocalOrder, settingsMoney, settingsMoneyWhole,
          settingsRenewalLabel, settingsRenewalLines, settingsRunwayLines, normalizeSettingsNotes,
          appendSettingsNote, migrateSettingsNoteHistories, migrateSettingsNoteDrafts, openSettingsWorkspace,
-         closeSettingsWorkspace, toggleSettingsAdjustment, mergeLocalLedger, nameFieldMode, ultraCostConf,
+         closeSettingsWorkspace, toggleSettingsAdjustment, mergeLocalLedger, nameFieldMode, ultraCostConf, withWindowCost, planMonthlyPrice,
          planEditorSeed, priceProvenance, planEditIntent,
          periodRibbon, periodChainFaults, creditCycleModel, formatPoolAmount,
          CUSTOM_UNITS, emptyCustomDraft, deriveCustomShape, describeCustomShape,
@@ -995,14 +995,11 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const local = normalizeConf(storedFor(subCosts, s));
     const server = serverSubFor(s);
     if (!server) return (stableKey in subCosts || s.key in subCosts) ? local : seedFor(s.tools);
-    const base = confFromSubscription(server);
     // TT-048 step 2: the server conf's price/priceYr is today's rate, applied
     // flatly across the window — exactly the restatement migration 32 exists
-    // to stop. Swap in the time-weighted window sum when the RPC returned
-    // one; clear priceYr so subscriptionsOf's priceYr-first branch can't
-    // override it with the un-weighted annual/12 figure.
-    const winCost = subscriptionWindowCost?.[server.id];
-    if (winCost != null) { base.price = winCost; delete base.priceYr; }
+    // to stop. withWindowCost swaps in the time-weighted window sum when the
+    // RPC returned one, the same swap Ultra makes (TT-096).
+    const base = withWindowCost(confFromSubscription(server), server, subscriptionWindowCost);
     return subscriptionDisplayConf(base, local, {
       staged: stagedKeys.has(stableKey),
       extraFields: NON_SUBSCRIPTION_FIELDS,
@@ -1856,6 +1853,15 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     // hours data.
     const creditOnly = subBalanceBuckets.length > 0 && s.hours == null;
     const usesCreditsMetric = creditOnly || isPureCredit;
+    // TT-096, owner's ruling 2026-10-02. A service plan's money is True Cost
+    // only: per hour used, and per active day, both from the last 30 days'
+    // cost. With no hours tracked, per active day leads. No monthly figure,
+    // which is what a 30-day accrual labelled "/ mo" ($7.96 for an $8 plan)
+    // used to be. A credit plan's money is its Plan Cost: the price as billed
+    // per month (an annual one over twelve), never the 30-day accrual.
+    const trueCostLead = perHrEff ?? perDayEff ?? null;
+    const trueCostUnit = perHrEff==null && perDayEff!=null ? "/ active day" : "/ hr";
+    const planMonthly = server ? planMonthlyPrice(server) : s.cost;
     const primaryTool = s.tools?.[0];
     const brandColor = primaryTool ? brandOf(primaryTool) : "transparent";
     const renewal = server ? tokenburnNextRenewal(server.billing_anchor, server.cadence, now) : null;
@@ -1987,13 +1993,11 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         <div class="settings-zone-title">${usesCreditsMetric?"Plan Cost":"True Cost"}</div>
         <div class="mono settings-cost-primary" style=${{color:usesCreditsMetric?COLORS.wallet:vColor}}>
           <span>${usesCreditsMetric
-            ? settingsMoneyWhole(s.cost)
-            : perHrEff!=null ? settingsMoneyWhole(perHrEff) : s.verdict==="free" ? settingsMoneyWhole(0) : "—"}</span>
-          <small>${usesCreditsMetric?"/ mo":"/ hr"}</small>
+            ? (planMonthly!=null ? settingsMoneyWhole(planMonthly) : "—")
+            : trueCostLead!=null ? settingsMoneyWhole(trueCostLead) : s.verdict==="free" ? settingsMoneyWhole(0) : "—"}</span>
+          <small>${usesCreditsMetric?"/ mo":trueCostUnit}</small>
         </div>
-        ${!usesCreditsMetric?html`<div class="text-faint settings-cost-secondary">${perDayEff!=null
-          ? `${settingsMoneyWhole(perDayEff)} / active day`
-          : s.cost!=null ? `${settingsMoneyWhole(s.cost)} / mo` : ""}</div>`:null}
+        ${!usesCreditsMetric && perHrEff!=null && perDayEff!=null?html`<div class="text-faint settings-cost-secondary">${settingsMoneyWhole(perDayEff)} / active day</div>`:null}
       </div>
       </div>
       ${isOpen?html`<div id=${drawerId} class="settings-workspace-lower px-5 py-4 flex flex-col gap-3" style=${{borderTop:"4px solid #27272a"}}>
@@ -2382,7 +2386,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       ${!openKey && hasLedger?html`<div class="text-[12px] text-faint mt-1.5">Headroom is never waste — "review" needs barely-used AND never-near-the-ceiling on trustworthy data. Hours/conversations come from your local session logs${activity&&activity.length?"":" (collecting — activity table not live yet)"}.</div>`:null}
     </div>
     ${!openKey && hasLedger ? html`<${UltraPlacementSettings} tools=${tools} rollups=${rollups} ultraPlacement=${ultraPlacement}
-        valueRows=${buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, now })}
+        valueRows=${buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now })}
         sb=${sb} onChanged=${onChanged}/>` : null}
     ${!openKey?html`<div>
       ${(()=>{ // TT-064 — the picker, not bulk instantiation. Turning all 26 presets
@@ -2821,7 +2825,7 @@ function UltraPlacementSettings({ tools, rollups, ultraPlacement, valueRows, sb,
   </div>`;
 }
 
-function buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, now }) {
+function buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now }) {
   const settingsByName = keyByName(settings, tools);
   const waste = cycleWaste != null ? wasteStats(cycleWaste) : null;
   const wasteByTool = waste ? Object.fromEntries(waste.tools.map((t) => [t.tool, t])) : {};
@@ -2856,7 +2860,7 @@ function buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activ
   const reliable = !!(activity && activity.length);
   const raw = subscriptionsOf(rollups, { engagement, waste: wasteByTool, engagementReliable: reliable, burn, subIndex });
   const costs = {};
-  raw.forEach((s) => { costs[s.key] = ultraCostConf(s, subCosts, subIndex, tools, seedFor); });
+  raw.forEach((s) => { costs[s.key] = ultraCostConf(s, subCosts, subIndex, tools, seedFor, subscriptionWindowCost); });
   const subs = subscriptionsOf(rollups, { costs, engagement, waste: wasteByTool, engagementReliable: reliable, burn, subIndex });
   const activityBySub = activity && activity.length ? activityBySubscription(activity, rollups, now.getTime(), { days: 30, subIndex }) : null;
   const tokensBySub = tokenUsage && tokenUsage.length ? tokenUsageBySubscription(tokenUsage, rollups, now.getTime(), { days: 30, subIndex }) : null;
@@ -3279,15 +3283,14 @@ function UltraValueDetail({ output, color }) {
     const fixed = (+value).toFixed(2);
     return `$${fixed.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1")}`;
   };
-  const perHour = output.trueCostPerHour != null ? `$${(+output.trueCostPerHour).toFixed(2)}` : "—";
-  // Name the extra for what it is: overflow drawn from a usd wallet, logged
-  // re-ups, or both (TT-078).
-  const overflow = Number(output.overflow) || 0;
-  const extraWord = overflow <= 0 ? "re-ups"
-    : Math.abs(overflow - output.cash.extra) < 0.005 ? "overflow" : "re-ups + overflow";
-  const cashLine = output.cash.extra > 0
-    ? `${money(output.cash.base)} plan + ${money(output.cash.extra)} ${extraWord} = ${money(output.cash.total)}`
-    : `${money(output.cash.total)} effective 30-day cost`;
+  // True Cost is the cost per use and nothing else (TT-096): per hour, and per
+  // active day. The dollars behind both are the last 30 days' cost, the same
+  // ones Settings divides, so the two surfaces always read alike.
+  // With no hours tracked, per active day leads, as it does in Settings.
+  const hasHour = output.trueCostPerHour != null;
+  const hasDay = output.trueCostPerActiveDay != null;
+  const lead = hasHour ? `$${(+output.trueCostPerHour).toFixed(2)}` : hasDay ? money(output.trueCostPerActiveDay) : "—";
+  const leadUnit = !hasHour && hasDay ? "/ active day" : "/ hr";
   return html`<section class="ultra-output-band">
     <div class="ultra-output-main">
       <div class="ultra-output-heading"><span>30-day output</span><strong class="mono">${summary}</strong></div>
@@ -3295,9 +3298,8 @@ function UltraValueDetail({ output, color }) {
     </div>
     <div class="ultra-true-cost">
       <span>TRUE COST</span>
-      <strong class="mono" style=${{color:COLORS.ready}}>${perHour}<small>/ hr</small></strong>
-      ${output.trueCostPerActiveDay != null ? html`<div>${money(output.trueCostPerActiveDay)} / active day</div>` : null}
-      <div>${cashLine}</div>
+      <strong class="mono" style=${{color:COLORS.ready}}>${lead}<small>${leadUnit}</small></strong>
+      ${hasHour && hasDay ? html`<div>${money(output.trueCostPerActiveDay)} / active day</div>` : null}
     </div>
   </section>`;
 }
@@ -3312,7 +3314,6 @@ function UltraFocusedDetail({ gauge, valueRow, now, burn, creditGrants }) {
     burn,
   });
   const detail = ultraFocusDetailModel(gauge, valueRow, entries, now.getTime());
-  if (detail.output) detail.output.overflow = walletSpendInWindow(entries, now.getTime());
   return html`<div class="ultra-focused-detail">
     <${UltraAvailabilityBars} windows=${detail.windows} now=${now}/>
     <${UltraValueDetail} output=${detail.output} color=${VERDICT_COLOR[valueRow?.verdict] || COLORS.ready}/>
@@ -3331,7 +3332,7 @@ function UltraStageNote({ state }) {
   </div>`;
 }
 
-function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, creditGrants, subscriptions, subscriptionTools, now, onRefresh, renewals, onFocusSubscription, ultraPlacement }) {
+function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, creditGrants, subscriptions, subscriptionTools, subscriptionWindowCost, now, onRefresh, renewals, onFocusSubscription, ultraPlacement }) {
   const [prefs] = useState(readUltraLayout);
   const [focusedId, setFocusedId] = useState(null);
   const [flash, setFlash] = useState({ tool:null, n:0 });
@@ -3340,7 +3341,7 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
   // carries, so the lookup below is direct.
   const marks = useMemo(() => renewalMarks(renewals), [renewals]);
   const openRenewal = (mark) => onFocusSubscription?.(mark.subscriptionId);
-  const valueRows = buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, now });
+  const valueRows = buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now });
   const { activeTools, paidTools } = ultraToolFlags(tools, valueRows);
   const layout = ultraLayoutModel(rollups, {
     gaugeOrder: prefs.gaugeOrder,
@@ -3742,9 +3743,13 @@ function App(){
     let subscriptionWindowCost = null;
     if (subscriptions && subscriptions.length) {
       try {
-        const endDay = new Date();
-        const p_end = endDay.toISOString().slice(0, 10);
-        const p_start = new Date(endDay.getTime() - 29 * 86400000).toISOString().slice(0, 10);
+        // windowDays is the window engagementByTool counts active days and
+        // hours in: the last 30 LOCAL calendar days. This used toISOString,
+        // UTC dates, so from 7pm Central the cost window ran a day ahead of
+        // the activity it was divided by (TT-096).
+        const days = windowDays(Date.now(), 30);
+        const p_start = days[0];
+        const p_end = days[days.length - 1];
         const rows = await Promise.all(subscriptions.map(async (s) => {
           const r = await c.rpc("tokenburn_subscription_cost_in_window",
             { p_subscription_id: s.id, p_start, p_end });
@@ -3898,7 +3903,7 @@ function App(){
         tools=${data.tools} settings=${data.settings} rollups=${rollups}
         burn=${data.burn} cycleWaste=${data.cycleWaste} activity=${data.activity}
         tokenUsage=${data.tokenUsage} creditGrants=${data.creditGrants} now=${now} onRefresh=${refreshTool}
-        subscriptions=${data.subscriptions} subscriptionTools=${data.subscriptionTools}
+        subscriptions=${data.subscriptions} subscriptionTools=${data.subscriptionTools} subscriptionWindowCost=${data.subscriptionWindowCost}
         renewals=${data.renewals} onFocusSubscription=${focusSubscription} ultraPlacement=${data.ultraPlacement}/>`
       : html`<${ValueReport} tools=${data.tools} settings=${data.settings} rollups=${rollups} burn=${data.burn} cycleWaste=${data.cycleWaste} activity=${data.activity} tokenUsage=${data.tokenUsage} subscriptions=${data.subscriptions} subscriptionTools=${data.subscriptionTools} subscriptionPeriods=${data.subscriptionPeriods} subscriptionWindowCost=${data.subscriptionWindowCost} renewals=${data.renewals} creditGrants=${data.creditGrants} ultraPlacement=${data.ultraPlacement} now=${now} sb=${sb} onChanged=${()=>safeLoad(sb)}
         focusSubscription=${focusSub} onFocusConsumed=${()=>setFocusSub(null)}/>`}
