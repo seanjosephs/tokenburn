@@ -116,32 +116,220 @@ fn set_tray_frames(app: AppHandle, rest: String, lit: String, flashing: bool) ->
     Ok(())
 }
 
-/// One native macOS banner (TT-053). A thin wrapper over the notification
-/// plugin so the popover never touches the plugin API directly and the grant
-/// stays on the app's own command list (permissions/app-commands.toml).
+/// One native macOS banner (TT-053), posted through UNUserNotificationCenter
+/// so the popover is told what actually happened (TT-095):
+///   "posted"  macOS accepted the banner
+///   "asking"  Tokenburn's notifications were never decided; macOS's one-time
+///             request is up and nothing was sent
+///   "denied"  notifications are off for Tokenburn; nothing was sent
+/// and Err when macOS refused the post or did not answer, which the popover
+/// retries on its next tick. It stamps notified_at only on "posted", so the
+/// first review on a new install posts on the tick after Allow, and one held
+/// by a denial posts if notifications are turned back on.
 ///
-/// Ok means the request was handed to the plugin, not that a banner rendered:
-/// tauri-plugin-notification 2.4.0 spawns the send on the async runtime and
-/// discards its result, and notify-rust 4.18.0's default NSUserNotificationCenter
-/// backend performs the send in a Drop with the error dropped too (read
-/// 2026-09-12). No OS-side failure can surface through this Result, so a post
-/// macOS drops cannot be retried from here; only a failed invoke (command
-/// missing, capability absent, plugin not managed) reaches the popover, and
-/// that is what it retries. A real post/fail signal would need notify-rust's
-/// UNUserNotificationCenter path called directly, which is a separate,
-/// untested change.
+/// Why not tauri-plugin-notification: its desktop permission calls answer
+/// Granted without asking macOS, and it posts through the legacy
+/// NSUserNotificationCenter and discards the result. On a new install that
+/// first send only raised macOS's request, and the review was stamped
+/// regardless. Reading the setting needs UNUserNotificationCenter, and once a
+/// process has used it, usernoted refuses that process's legacy posts ("You
+/// can't mix modern clients with legacy clients", seen on macOS 26.6.2), so
+/// the post moved too. The plugin stays for a binary outside a .app bundle
+/// (`tauri dev`), where UNUserNotificationCenter cannot be used at all.
 ///
-/// Click-to-open is not promised: notify-rust does not reliably deliver click
-/// callbacks on macOS, and the banner names the app, which is enough. The
-/// first send triggers macOS's one-time permission prompt for Tokenburn.
+/// Click-to-open is not promised; the banner names the app, which is enough.
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|e| e.to_string())
+async fn notify(app: AppHandle, title: String, body: String) -> Result<&'static str, String> {
+    let permission = banner_permission()?;
+    if permission == BannerPermission::Unbundled {
+        app.notification()
+            .builder()
+            .title(title)
+            .body(body)
+            .show()
+            .map_err(|e| e.to_string())?;
+        return Ok("posted");
+    }
+    let gate = banner_gate(permission);
+    if gate == "asking" && !app.state::<PermissionAsked>().0.swap(true, Ordering::AcqRel) {
+        request_banner_permission();
+    }
+    if gate == "posted" {
+        post_banner(&title, &body)?;
+    }
+    Ok(gate)
+}
+
+/// macOS's notification setting for this app.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BannerPermission {
+    Granted,
+    Denied,
+    NotDetermined,
+    /// Not a bundled macOS app: no setting to read, the plugin posts.
+    Unbundled,
+}
+
+/// What `notify` answers for each setting.
+fn banner_gate(permission: BannerPermission) -> &'static str {
+    match permission {
+        BannerPermission::Granted | BannerPermission::Unbundled => "posted",
+        BannerPermission::NotDetermined => "asking",
+        BannerPermission::Denied => "denied",
+    }
+}
+
+/// Whether macOS's notification request has been raised in this process.
+/// Asked once per launch: the request stays on screen as a notification of
+/// its own, and every 15s tick re-asking would only stack copies of it.
+/// A request dismissed without a choice is asked again on the next launch.
+struct PermissionAsked(AtomicBool);
+
+/// How long to wait on usernoted for a settings read or a post.
+#[cfg(target_os = "macos")]
+const USERNOTED_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+#[cfg(target_os = "macos")]
+fn in_app_bundle() -> bool {
+    // UNUserNotificationCenter raises (bundleProxyForCurrentProcess is nil)
+    // when the process is not a bundled app, which is what `tauri dev` runs.
+    let bundle = objc2_foundation::NSBundle::mainBundle();
+    bundle.bundleIdentifier().is_some() && bundle.bundlePath().to_string().ends_with(".app")
+}
+
+#[cfg(target_os = "macos")]
+fn banner_permission() -> Result<BannerPermission, String> {
+    use block2::RcBlock;
+    use objc2_user_notifications::{UNAuthorizationStatus, UNNotificationSettings, UNUserNotificationCenter};
+    use std::ptr::NonNull;
+
+    if !in_app_bundle() {
+        return Ok(BannerPermission::Unbundled);
+    }
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let done = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
+        let status = unsafe { settings.as_ref() }.authorizationStatus();
+        let _ = tx.try_send(status);
+    });
+    UNUserNotificationCenter::currentNotificationCenter().getNotificationSettingsWithCompletionHandler(&done);
+    match rx.recv_timeout(USERNOTED_WAIT) {
+        Ok(UNAuthorizationStatus::NotDetermined) => Ok(BannerPermission::NotDetermined),
+        Ok(UNAuthorizationStatus::Denied) => Ok(BannerPermission::Denied),
+        // Authorized, Provisional and Ephemeral all deliver.
+        Ok(_) => Ok(BannerPermission::Granted),
+        Err(_) => Err("macOS did not answer for the notification setting".into()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn banner_permission() -> Result<BannerPermission, String> {
+    Ok(BannerPermission::Unbundled)
+}
+
+/// Raises macOS's one-time request. The answer is not awaited: the next
+/// tick's banner_permission reads it.
+#[cfg(target_os = "macos")]
+fn request_banner_permission() {
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
+    use objc2_foundation::NSError;
+    use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
+
+    let done = RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
+    UNUserNotificationCenter::currentNotificationCenter().requestAuthorizationWithOptions_completionHandler(
+        UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+        &done,
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn request_banner_permission() {}
+
+#[cfg(target_os = "macos")]
+mod banner_delegate {
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{define_class, msg_send, AllocAnyThread};
+    use objc2_foundation::{NSObject, NSObjectProtocol};
+    use objc2_user_notifications::{
+        UNNotification, UNNotificationPresentationOptions, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    };
+
+    define_class!(
+        // SAFETY: NSObject has no subclassing requirements, and this class
+        // has no ivars and no Drop.
+        #[unsafe(super = NSObject)]
+        #[name = "TokenburnBannerDelegate"]
+        struct BannerDelegate;
+
+        unsafe impl NSObjectProtocol for BannerDelegate {}
+
+        unsafe impl UNUserNotificationCenterDelegate for BannerDelegate {
+            // Without this, macOS drops a banner posted while Tokenburn is the
+            // frontmost app instead of showing it or listing it.
+            #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+            fn will_present(
+                &self,
+                _center: &UNUserNotificationCenter,
+                _notification: &UNNotification,
+                handler: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+            ) {
+                handler.call((UNNotificationPresentationOptions::Banner
+                    | UNNotificationPresentationOptions::List
+                    | UNNotificationPresentationOptions::Sound,));
+            }
+        }
+    );
+
+    /// The center holds its delegate weakly, so this one is kept for the life
+    /// of the process. Installed once, before the first post.
+    pub fn install() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let delegate: Retained<BannerDelegate> = unsafe { msg_send![BannerDelegate::alloc(), init] };
+            UNUserNotificationCenter::currentNotificationCenter()
+                .setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+            std::mem::forget(delegate);
+        });
+    }
+}
+
+/// Hands one banner to usernoted and waits for its answer.
+#[cfg(target_os = "macos")]
+fn post_banner(title: &str, body: &str) -> Result<(), String> {
+    use block2::RcBlock;
+    use objc2_foundation::{NSError, NSString};
+    use objc2_user_notifications::{
+        UNMutableNotificationContent, UNNotificationRequest, UNNotificationSound, UNUserNotificationCenter,
+    };
+
+    banner_delegate::install();
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&NSString::from_str(title));
+    content.setBody(&NSString::from_str(body));
+    content.setSound(Some(&UNNotificationSound::defaultSound()));
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let id = NSString::from_str(&format!("tokenburn-banner-{stamp}"));
+    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let done = RcBlock::new(move |error: *mut NSError| {
+        let refused = unsafe { error.as_ref() }.map(|e| e.localizedDescription().to_string());
+        let _ = tx.try_send(refused);
+    });
+    UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, Some(&done));
+    match rx.recv_timeout(USERNOTED_WAIT) {
+        Ok(None) => Ok(()),
+        Ok(Some(refused)) => Err(format!("macOS refused the banner: {refused}")),
+        Err(_) => Err("macOS did not answer for the banner".into()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn post_banner(_title: &str, _body: &str) -> Result<(), String> {
+    Ok(())
 }
 
 /// Text fallback (e.g. "tb stale") for when no strip image is available.
@@ -622,6 +810,7 @@ pub fn run() {
         .manage(Flashing(AtomicBool::new(false)))
         .manage(LitPhase(AtomicBool::new(false)))
         .manage(FrameGen(AtomicU64::new(0)))
+        .manage(PermissionAsked(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
             set_tray_image,
             set_tray_frames,
@@ -971,6 +1160,15 @@ mod tests {
         assert!(url.contains("/Users/some%20one/.nvm"));
         assert!(!url.contains(' '));
         assert!(url.parse::<tauri::Url>().is_ok());
+    }
+
+    #[test]
+    fn a_banner_posts_only_when_macos_lets_it_show() {
+        assert_eq!(banner_gate(BannerPermission::Granted), "posted");
+        assert_eq!(banner_gate(BannerPermission::NotDetermined), "asking");
+        assert_eq!(banner_gate(BannerPermission::Denied), "denied");
+        // outside a .app bundle there is no setting; the plugin posts
+        assert_eq!(banner_gate(BannerPermission::Unbundled), "posted");
     }
 
     #[test]

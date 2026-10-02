@@ -509,18 +509,22 @@ function alertsByTool(rows) {
 }
 
 // ---- renewal banner (TT-053): one native notification per due review ----
-// Rust posts it (`notify` wraps the notification plugin) and the store
-// remembers it (renewal_reviews.notified_at, migration 51), so a restart cannot
-// re-fire. The mark is written only after the notify invoke resolved without
-// error: a failed invoke is retried on the next tick, one that resolved is
-// never repeated. "Resolved" is narrower than "posted": the plugin hands the
-// banner to macOS asynchronously and discards the OS result (lib.rs `notify`
-// states the same contract), so a post the OS dropped cannot be seen from
-// here and that review is marked all the same. In-app only: a plain browser
-// has no banner surface and would burn the one-shot mark on nothing.
+// Rust posts it (lib.rs `notify`) and the store remembers it
+// (renewal_reviews.notified_at, migration 51), so a restart cannot re-fire.
+// In-app only: a plain browser has no banner surface and would burn the
+// one-shot mark on nothing.
 //
-// The 15s tick can overlap a post still in flight (the first send waits on the
-// macOS permission prompt), so each review id carries its session lifecycle:
+// `notify` answers with what macOS did (TT-095): "posted" once macOS accepted
+// the banner, "asking" while its one-time permission request is up, "denied"
+// when notifications are off for Tokenburn, or a rejection when macOS refused
+// the post or did not answer. Only "posted" is marked. "asking" and "denied"
+// sent nothing, so the review stays unmarked and this tick stops (every row
+// would get the same answer); after Allow the next tick posts it. A rejection
+// is retried on the next tick. A binary from before TT-095 resolves null on a
+// send it could not confirm, which is marked as it always was.
+//
+// The 15s tick can overlap a post still in flight, so each review id carries
+// its session lifecycle:
 //   posting  the notify is in flight; an overlapping tick skips it
 //   posted   notify resolved but the mark did not land; only the mark retries
 //   marked   done; a stale row list from an overlapping tick skips it
@@ -531,6 +535,7 @@ function alertsByTool(rows) {
 // unmarked, so a rebuilt binary posts them on its first tick.
 const bannerState = new Map();
 let notifyUnsupported = false;
+let bannerDeniedWarned = false;
 // An older store has no notified_at column and rejects the select; that is
 // not an error, since nothing there can remember a mark. Any other failure of
 // this select is a banner that never posts with no trace anywhere, the same
@@ -567,7 +572,15 @@ async function postRenewalBanners() {
     try {
       if (was !== "posted") {
         const { title, body } = renewalBannerText(r);
-        await tauriInvokeStrict("notify", { title, body });
+        const sent = await tauriInvokeStrict("notify", { title, body });
+        if (sent === "asking" || sent === "denied") {
+          bannerState.delete(id);
+          if (sent === "denied" && !bannerDeniedWarned) {
+            bannerDeniedWarned = true;
+            console.warn("[notify] notifications are off for Tokenburn; due renewal banners wait until they are turned on");
+          }
+          return;
+        }
       }
       bannerState.set(id, "posted");
       const { error } = await sb.rpc("mark_review_notified", { p_review_id: id });

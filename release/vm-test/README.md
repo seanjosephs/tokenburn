@@ -102,6 +102,8 @@ not survive at all.
 | `prep.sh` | `prep.txt` | reads only: macOS version, Gatekeeper, SIP, quarantine default, every Node and Homebrew the app could find, shell rc lines |
 | `strip.sh` | `strip.txt` | turns Gatekeeper back on, removes Homebrew and Node, then proves the login shell finds neither |
 | `serve.sh` | `serve.txt` | serves the share folder on the guest's own loopback, so Safari downloads the DMG and marks it quarantined |
+| `renewal-install.sh` | `renewal-install.txt` | installs the DMG, lets the app make its store, adds the demo stack, and relaunches with a renewal review due |
+| `renewal-state.sh LABEL [MIN]` | `renewal-state-LABEL.txt` | the due reviews and their `notified_at`, and `usernoted`'s lines for Tokenburn: the permission request, the answer, each banner added and presented |
 
 ## macOS 26: a DMG someone sent you
 
@@ -148,3 +150,26 @@ What this harness cannot do, and what was done instead:
 - **Rewrite a file in the share folder in place.** The guest keeps serving the
   old contents. Write every command file under a new name.
 
+## macOS 26: the first renewal banner
+
+The run behind *The first renewal banner on macOS 26* in `EVIDENCE.md`. It
+needs a clone that has never decided Tokenburn's notifications, so clone a new
+one for each answer you want to see (Allow, Don't Allow).
+
+```sh
+SHARE=/tmp/tb-banner && mkdir -p "$SHARE"
+cp release/vm-test/renewal-*.sh db/examples/demo-stack.sql "$SHARE"/
+cp Tokenburn_*_aarch64.dmg "$SHARE"/
+tart clone ghcr.io/cirruslabs/macos-tahoe-base:latest tokenburn-banner
+tart set tokenburn-banner --display 1920x1200
+tart run tokenburn-banner --vnc-experimental --dir="share:$SHARE" &
+```
+
+In the guest's Terminal, `bash ".../renewal-install.sh"`, then
+`bash ".../renewal-state.sh" asking`: the review is due and unmarked, and
+macOS's request is in the top right. Hover it so **Options** appears (about
+1848,98 at 1920x1200), choose Allow or Don't Allow, and run `renewal-state.sh`
+again under a new label. The app window covers the guest's Terminal; click
+Terminal's title bar where it shows above the app, or its Dock icon. Clicking
+the bare wallpaper hides every window (macOS 26's "Click Wallpaper to Show
+Desktop Items"); click it again to bring them back.
