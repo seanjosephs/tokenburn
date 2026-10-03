@@ -359,7 +359,11 @@ real 5-hour/weekly/Fable numbers — nothing to wire up. It asks the CLI's own
 behind, and the only source that sees Fable's own weekly cap at all. Override
 where it finds the binary with `"claudeSdk": { "binPath": "/ABS/PATH/claude" }`
 in `helper/local-config.json` if a LaunchAgent's minimal `PATH` can't find it;
-opt out with `"claudeSdk": { "enabled": false }`.
+opt out with `"claudeSdk": { "enabled": false }`. When the CLI gives no
+readings, the helper's log names the reason (signed out or on an API key, not
+installed, no answer, a failed request), and Ultra's Fable bar reads "not read
+since" a date with the fix (`claude auth login`) once an hour has passed with
+nothing (TT-099); the other two windows fall back to the JSONL estimate.
 
 **Where that file lives.** Running from a clone, it is `helper/local-config.json`,
 as written throughout this README. Running the installed app, the helper reads
@@ -704,7 +708,10 @@ Two tabs:
   quiet two-tab header frame three huge, unframed production split-ring gauges
   on the black canvas in a saved order. Its layout model already supports one or
   two rows so a later Settings density choice or carousel does not need new
-  selection logic. Each center provider icon keeps its existing refresh action.
+  selection logic. Each center provider icon opens its tool: the usage page when
+  one is known (Claude Code: claude.ai's), otherwise the main page, and still
+  runs the helper and reloads (TT-098). The popover's row icons and the credit
+  rail's do the same.
   A subscription with a renewal review to decide wears a small orange Tokenburn
   mark at the bottom-right of its dial, pool ring, or rail row (TT-083);
   clicking it opens that subscription's Settings drawer, where the decision

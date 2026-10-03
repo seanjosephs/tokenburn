@@ -5,13 +5,15 @@ import { createStore, localStoreUrl, RETIRED_CONFIG_KEY } from "./store-client.m
 import { COLORS, brandOf, headroom, groupByTool, walletRunway, fmtDur, staleAction,
          rollupIsStale, wasteStats, dollarPerActiveDay, subscriptionsOf,
          creditsAtRisk, ledgerCreditsAtRisk, gaugeGroups, activityBySubscription, toolForSlug, engagementByTool,
-         tokenUsageBySubscription, paceState, windowRingModel, cardVerdict, headroomVerdict, STATE_META, fmtDurSec, visitUrlFor, refreshUrlFor, rowCashCost, sparkCap,
+         tokenUsageBySubscription, paceState, windowRingModel, cardVerdict, headroomVerdict, STATE_META, fmtDurSec, visitUrlFor, openUrlFor, rowCashCost, sparkCap,
          subscriptionVerdict,
          ledgerWalletRunway, subscriptionMetaForRollup, ultraLayoutModel, ultraFocusDetailModel, ultraStatusGlyph,
          lastHeadroom, isGhostReading, settingsActivityRingModel, isCustomTool, isPoolGauge,
          mergeBucketRows, walletAwareCashEntries, renewalMarks, windowDays,
          displayToolName, ultraPlacementByName, ultraPlacementOptions, ultraPlacementFromLayout,
          offUltraOverBudget, extensionNeedsSetup } from "./derive.js";
+// TT-099, its own statement so the line above stays shared with other changes.
+import { cliUnfedNote } from "./derive.js";
 import { logoFor } from "../vendor/logos/manifest.mjs";
 import { shouldKickHelper, HELPER_KICK_KEY } from "./compact-lib.mjs";
 import { monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
@@ -224,7 +226,7 @@ function Gauge({ g, sel, now, onSel, onRefreshTool, flashNonce }){
   const verdict = stale ? { state:"stale" } : (pool ? null : cardVerdict(g));
   const meta = verdict ? STATE_META[verdict.state] : null;
   const wake = stale ? staleAction(g) : null;
-  const refreshUrl = refreshUrlFor(g.tool);
+  const openUrl = openUrlFor(g.tool);
   const id = slugId(g.tool);
   const winModel = (b) => { const m = windowRingModel(b); return m ? { fill:m.fillPct, elapsed:m.elapsedPct, ps:m.pace } : null; };
   const five = winModel(g.five);
@@ -288,7 +290,7 @@ function Gauge({ g, sel, now, onSel, onRefreshTool, flashNonce }){
           e.stopPropagation();
           e.preventDefault();
           onRefreshTool?.(g);
-        }} title=${refreshUrl ? `refresh — ${refreshUrl.replace(/^https:\/\//, "")}` : wake?.url ? `wake — ${wake.text}` : "refresh data"}>
+        }} title=${openUrl ? `open ${g.tool} — ${openUrl.replace(/^https:\/\//, "")}` : wake?.url ? `wake — ${wake.text}` : "refresh data"}>
           ${icon}
         </span>
         ${flashNonce ? html`<span key=${flashNonce} class="flash-ping"></span>` : null}
@@ -3022,7 +3024,7 @@ function UltraGauge({ g, onRefreshTool, onStatus, flashNonce, mark, onRenewal })
       </div>` : null}
       <button type="button" class="ultra-provider-refresh-bare" data-refresh-logo="true"
         onClick=${(event)=>{event.stopPropagation();event.preventDefault();onRefreshTool?.(g);}}
-        aria-label=${`Refresh ${g.tool}`} title=${`Refresh ${g.tool}`}>
+        aria-label=${`Open ${g.tool}`} title=${openUrlFor(g.tool) ? `Open ${g.tool} — ${openUrlFor(g.tool).replace(/^https:\/\//, "")}` : `Refresh ${g.tool}`}>
         ${/* Full size on every gauge again. Shrinking this to 68 was a
              workaround for the fable ring sitting at r14, which left only a
              92px hole; fable now rides at r22 and the hole is 163px, so the
@@ -3136,7 +3138,7 @@ function UltraPoolGauge({ entry, now, onRefreshTool, onStatus, flashNonce, mark,
       <div class="ultra-pool-center">
         <button type="button" class="ultra-pool-mark" data-refresh-logo="true"
           onClick=${(event)=>{event.stopPropagation();event.preventDefault();onRefreshTool?.(rollup);}}
-          aria-label=${`Refresh ${tool}`} title=${`Refresh ${tool}`}>
+          aria-label=${`Open ${tool}`} title=${openUrlFor(tool) ? `Open ${tool} — ${openUrlFor(tool).replace(/^https:\/\//, "")}` : `Refresh ${tool}`}>
           <${ToolIcon} tool=${tool} size=${96}/>
           ${flashNonce ? html`<span key=${flashNonce} class="flash-ping"></span>` : null}
         </button>
@@ -3202,7 +3204,12 @@ function UltraCreditRail({ credits, now, onRefresh, marks, onRenewal }) {
         return html`<div class="ultra-credit-compact" key=${entry.id}>
           <div class=${`ultra-credit-icon-compact ${pool?"is-pool":""}`}>
             ${ring ? html`<${PoolRing} size=${62} r=${46} stroke=${8} fillPct=${ring.fill} color=${ring.color} dim=${ring.stale}/>` : null}
-            ${autoRefreshed ? html`<button type="button" onClick=${()=>onRefresh?.(rollup)} aria-label=${`Refresh ${tool}`} title=${`Refresh ${tool}`}>${icon}</button>` : icon}
+            ${/* TT-098: a rail icon opens the tool too (onRefresh is refreshTool,
+                 which opens openUrlFor and asks the helper to run). One with no
+                 known page stays a refresh, and only when it auto-refreshes. */''}
+            ${openUrlFor(tool) || autoRefreshed ? html`<button type="button" onClick=${()=>onRefresh?.(rollup)}
+              aria-label=${openUrlFor(tool) ? `Open ${tool}` : `Refresh ${tool}`}
+              title=${openUrlFor(tool) ? `Open ${tool} — ${openUrlFor(tool).replace(/^https:\/\//, "")}` : `Refresh ${tool}`}>${icon}</button>` : icon}
             ${autoRefreshed ? html`<sup title="auto-refreshed">*</sup>` : null}
             <${UltraRenewalBadge} mark=${mark} tool=${tool} onOpen=${onRenewal} className="is-rail"/>
           </div>
@@ -3240,12 +3247,16 @@ function UltraAvailabilityBars({ windows, now }) {
     const timed = measurable && elapsed != null;
     const color = meta?.color
       ?? (!stale && !pace ? (STATE_META[headroomVerdict(left, seconds)]?.color ?? COLORS.wallet) : COLORS.ink);
+    // TT-099: a window only the claude command-line tool can read, silent for
+    // over an hour, says so instead of "no current window".
+    const unfed = cliUnfedNote(bucket, +now);
     return html`<div class="ultra-availability-row" key=${name}>
       <div class="ultra-availability-info">
         <span>${name}</span>
         <strong class="mono" style=${{color:stale ? COLORS.stale : color}}>${left != null ? `${left}% left` : "—"}</strong>
         <em class="mono" style=${{color:stale ? COLORS.stale : COLORS.reset}}>${
           pool ? "no expiry"
+          : unfed ? unfed.short
           : !bucket.reset_at ? "no current window"
           : weekly ? `${seconds != null ? `${fmtDur(seconds)} left · ` : ""}${fmtWallDayFull(bucket.reset_at)}`
           : `${seconds != null ? fmtDurSec(seconds) : ""} · ${fmtWallTime(bucket.reset_at)}`
@@ -3257,6 +3268,7 @@ function UltraAvailabilityBars({ windows, now }) {
         ${timed ? html`<div class="ultra-availability-pace" style=${{left:`clamp(22px, ${elapsed}%, calc(100% - 22px))`}}><span>PACE</span></div>` : null}
         <div class="ultra-availability-segments" style=${{backgroundSize:`calc(100%/${segments}) 100%`}}></div>
       </div>
+      ${unfed ? html`<div class="ultra-availability-note">${unfed.long}</div>` : null}
       ${measurable ? html`<div class="ultra-availability-legend">
         <span style=${{color:delta>0?color:COLORS.wallet}}>${Math.round(used)}% used</span>
         ${timed ? html`<span style=${{color:COLORS.reset}}>${Math.round(elapsed)}% elapsed</span>` : null}
@@ -3816,11 +3828,13 @@ function App(){
     }
   };
   const safeLoad = (c) => load(c).catch(e => setLoadErr(e.message || "data refresh failed"));
+  // A tool's icon opens the tool (TT-098): its usage page, else its main page.
+  // It still asks the helper to run and reloads, as the refresh it was before.
   const refreshTool = (g) => {
     const t = window.__TAURI__;
     const inv = (t && t.core && t.core.invoke) || (t && t.invoke);
     if (typeof inv === "function") Promise.resolve(inv("run_helper")).catch(()=>{});
-    const url = refreshUrlFor(g?.tool);
+    const url = openUrlFor(g?.tool);
     if (url) openSite(url);
     if (sbRef.current) {
       safeLoad(sbRef.current);

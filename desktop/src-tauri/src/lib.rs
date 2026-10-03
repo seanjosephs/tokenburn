@@ -1138,6 +1138,13 @@ pub fn run() {
                         .resizable(false)
                         .always_on_top(true)
                         .skip_taskbar(true)
+                        // TT-098: the popover is never the active window when it
+                        // opens, and macOS spends the first click on an inactive
+                        // window activating it. Measured on macOS 26.6.2: the first
+                        // click on a row icon opened nothing, the second opened
+                        // the page. The popover's clicks all mean something, so
+                        // the first one goes through.
+                        .accept_first_mouse(true)
                         .build();
                     #[cfg(debug_assertions)]
                     eprintln!("[popover] lazy build -> {:?}", built.as_ref().map(|_| "ok").map_err(|e| e.to_string()));

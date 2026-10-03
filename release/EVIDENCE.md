@@ -14,8 +14,18 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**Revision:** `81e5cad`, v0.1.4, for the two sections this pass ran: *Tests*
-and *A slow store on macOS 26*. *True Cost on both surfaces* ran at `9d13ff1`
+**Revision:** `f2192aa`, v0.1.5, for the two sections this pass ran: *Tests*
+and *Icons that open their tool, and a word when Fable goes quiet*. `f2192aa` is
+the merge of the two v0.1.5 branches (TT-098 at `ad13b54`, TT-099 at `d7be2d0`),
+built before they were merged; the merged main carries the same product files.
+*A slow store on macOS 26* ran at `81e5cad` (v0.1.4); between `81e5cad` and
+`f2192aa` the product changes are the icon links (`dashboard/src/derive.js`,
+`app.js`, `compact.js`), the popover's first click (`compact.js` and one line in
+`desktop/src-tauri/src/lib.rs`), the Fable signal (`helper/src/readers/claude-sdk.mjs`,
+`helper/src/index.mjs`, `derive.js`, `app.js`, `index.html`) and the version
+strings, none of which that section exercises.
+
+Within v0.1.4, `81e5cad` is where *Tests* and *A slow store on macOS 26* ran. *True Cost on both surfaces* ran at `9d13ff1`
 (v0.1.3); between `9d13ff1` and `81e5cad` the product changes are the store
 wait in `desktop/src-tauri/src/lib.rs`, the "still starting" page in
 `dashboard/cannot-start.html`, one log line in `local/src/server.mjs`, and the
@@ -53,7 +63,7 @@ a run necessarily commits after the run. Here is the claim that matters, and
 how to check it:
 
 ```sh
-git diff --name-only 81e5cad $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
+git diff --name-only f2192aa $(sed -n 's/^source revision: //p' SOURCE-REVISION) \
   | grep -E '^(local|dashboard|extension|helper|desktop|db)/' | grep -v '^db/examples/'
 ```
 
@@ -66,7 +76,18 @@ demo stack there changed after `b0fbcd6`, to give the screenshots a money side;
 That prints nothing. **No product code differs between the verified tree and
 the payload**: only this document, the other docs and the release tooling.
 
-This pass, v0.1.4: on a slow start the app gave up for good. It waited 30
+This pass, v0.1.5, on two of Sean's reports (2026-10-03). Clicking Claude's
+icon in the centre of Ultra opened nothing, and the popover's tool icons should
+open each tool: those icons were refresh controls that opened a page only for
+tools with a re-feed page, which Claude has not had since the helper took it
+over. TT-098 makes every tool icon open the tool's usage page where known,
+otherwise its main page; checking it on macOS 26 found the popover losing its
+first click to a redraw, fixed in the same branch. And Fable was not being read:
+its only source, the claude command-line tool, had been signed out since
+2026-10-01 10:32 UTC, and nothing said so. TT-099 makes the helper's log and
+Ultra's Fable bar say so, with the fix (`claude auth login`, which Sean runs).
+
+The v0.1.4 pass: on a slow start the app gave up for good. It waited 30
 seconds for its store, showed "did not start" and stopped watching, and the
 popover that draws the menu-bar strip loaded against the dead port and stayed
 blank; both needed a relaunch, even once the store was serving. Seen once at
@@ -123,7 +144,7 @@ release DMG has the same 598 resource files, byte for byte, as the app the
 second macOS 26 pass ran, and was itself installed and run there. All three are
 under *A DMG sent to a stranger on macOS 26*.
 
-**Date:** 2026-10-02 (the v0.1.4, v0.1.3 and v0.1.2 passes; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
+**Date:** 2026-10-03 (the v0.1.5 pass; v0.1.4, v0.1.3 and v0.1.2 ran 2026-10-02; v0.1.1 ran 2026-09-24) · **macOS** 26.7 (Darwin 25.6.0) on this machine, 26.6.2 and 15.7.7 in the VMs · **Node** v24.17.0 · **npm** 11.13.0
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
@@ -238,19 +259,19 @@ At `cef2ab2`, v0.1.0:
 
 ## Tests
 
-Run from the clean export of `81e5cad`, from its root:
+Run from the clean export of `f2192aa`, from its root:
 
 | Suite | Tests | Failures |
 |---|---|---|
-| `dashboard/test` | 639 | 0 |
+| `dashboard/test` | 648 | 0 |
 | `local/test` (applies the real 59 migrations) | 185 | 0 |
 | `extension/test` | 58 | 0 |
-| `helper/test` | 102 | 0 |
+| `helper/test` | 104 | 0 |
 | `release/test` | 11 | 0 |
-| **total** | **995** | **0** |
+| **total** | **1006** | **0** |
 
-The desktop shell's own Rust tests (`cargo test` in `desktop/src-tauri`, at
-`81e5cad`): 5, 0 failures, including the store wait's decisions, including the mapping from macOS's notification
+The desktop shell's own Rust tests (`cargo test` in `desktop/src-tauri`, on
+the TT-098 branch): 5, 0 failures, including the store wait's decisions, including the mapping from macOS's notification
 setting to what `notify` answers. At `9d13ff1` the five suites gave 994, 0 failures; at `ed60443`, 993, 0 failures; at `c28a579`, 989, 0 failures, and from the export of
 `1a66f57`, the v0.1.2 pass's first candidate, the same. No whole-file failure of the
 kind described next appeared in either run; logs kept.
@@ -463,6 +484,29 @@ Seen on the way: that VM had been stopped hard with `tart stop` (a power cut,
 in effect). On the next boot, v0.1.2, reopened at login, showed "Tokenburn's
 database did not start" after its 30-second wait while the store came up at 41
 seconds. v0.1.4 fixes the waiting; see *A slow store on macOS 26*.
+
+## Icons that open their tool, and a word when Fable goes quiet
+
+Where Fable's reading went, on Sean's Mac (read-only):
+
+| Check | Result |
+|---|---|
+| Claude Code's buckets in the live store | 5-hour and weekly fresh (via `local_file`, the estimate); Fable last read 2026-10-01 10:31:59 UTC via `api_endpoint`, expired |
+| the helper's get_usage request, sent by hand to `~/.local/bin/claude` (2.1.222) | `rate_limits_available: false`, `subscription_type: null` |
+| `claude auth status` | `"loggedIn": false` |
+| the Keychain item "Claude Code-credentials" | modified 2026-10-01 10:32:00 UTC, 28 seconds after the last Fable reading |
+
+| Check | Result |
+|---|---|
+| the reader run by hand at TT-099, against that signed-out tool | logs "[claude] usage request gave no readings: the claude command-line tool has no plan usage to report: it is signed out, or signed in with an API key rather than a Claude plan. Fable has no other source; run claude auth login" |
+| a copy of Sean's store (backup restored to a scratch port, deleted after), Ultra, Claude's Fable bar | "not read since Oct 1", and under the bar "Fable is read only through the claude command-line tool, which has not answered since Oct 1. If it is signed out, run claude auth login in Terminal."; before, "—" and "no current window" |
+| a scratch demo store in Chromium, each icon clicked with `window.open` recorded | Ultra's centre icons and rail icons and the popover's row icons: Claude Code `https://claude.ai/new#settings/usage`, ChatGPT `https://chatgpt.com`, Google Flow its Google One credits page, Grok `https://x.ai`; Nimbus Render (no known site) opens nothing; no console errors |
+| a reload fired while a click on Flow's popover icon was held, v0.1.4's popover against this one | v0.1.4 redrew once mid-click and lost it; here the redraw waited and the page opened |
+| the candidate DMG (sha256 `e969ead5…168b`) over 0.1.4 on `tokenburn-tahoe-v012-allow` (macOS 26.6.2) | 0 migrations; clicking Claude's centre icon on Ultra opened Safari at claude.ai (the VM is not signed in, so its sign-in page); with Safari the active app, one click on Grok's popover icon opened x.ai |
+| an earlier candidate, without the redraw hold | the first popover click opened nothing and the second did, with or without the main window under the popover; `accept_first_mouse` alone did not change it |
+
+Not covered: Sean signing the tool in and Fable reading again (his step); the
+other tools' usage pages behind their sign-ins.
 
 ## A slow store on macOS 26
 

@@ -49,11 +49,11 @@ The rail is a narrow column. It disappears when there is nothing on it, and it s
 
 **Upper left, the big glyph.** This is the detail trigger. Click it and the dial's **side panel** swings open to the right, the other dials fade out, and the rail collapses to make room. The glyph is always there, on every dial and every pool ring. What changes is which symbol it is. Press Escape, or click anywhere outside the dial and its panel, to close it. Clicking the dial itself will not close it. In a narrow window the panel opens below the dial instead of beside it.
 
-**Centre, the tool's logo.** Click it to refresh. Three things happen: the local helper runs, that tool's usage page opens in your browser if it has one (the extension reads the page when it loads), and the screen reloads its data immediately and again six seconds later. A cyan ring pulses around the logo so you know the click registered. Not every tool has a page to open. Claude Code does not, because the helper reads it directly, so clicking its logo runs the helper and stops there; the same goes for any tool Tokenburn holds no usage page for, including one you added by hand. Codex has no dial of its own: it is folded into the ChatGPT dial, and refreshing that one does open chatgpt.com.
+**Centre, the tool's logo.** Click it to open the tool in your browser: its usage page when Tokenburn knows one, otherwise its main page. Claude Code opens claude.ai's usage page; ChatGPT opens chatgpt.com, since no usage page is on record for it. The click also runs the local helper and reloads the screen's data immediately and again six seconds later, and a cyan ring pulses around the logo so you know it registered. A tool you added by hand, with no site Tokenburn knows, has nothing to open, so its logo only refreshes. Codex has no dial of its own: it is folded into the ChatGPT dial.
 
 **Bottom right, a small orange Tokenburn mark.** This is the round app logo: a flame with a lightning notch, inside a broken ring. It is a different shape from the bare flame glyph in the table below, and it means something else entirely. It appears only when a renewal review is waiting on that subscription. Click it to jump to that subscription in Settings. It stays until you record a decision; opening it changes nothing. Pool rings and rail rows wear the same mark.
 
-On the rail, the logo is clickable only for balances something feeds automatically. Those rows carry a small cyan `*`, and a line at the foot of the rail reads "* AUTO-REFRESHED". A hand-entered balance has no refresh to run, so its logo does nothing.
+On the rail, a balance's logo opens its tool the same way. Balances something feeds automatically carry a small cyan `*`, and a line at the foot of the rail reads "* AUTO-REFRESHED". A hand-entered balance for a tool with no known site has nothing to open and no refresh to run, so its logo does nothing.
 
 ### The symbols
 
@@ -293,10 +293,11 @@ Two things to know:
 
 ### Clicking a row's logo
 
-Clicking the logo, rather than the row, tries to refresh that one tool.
+Clicking the logo, rather than the row, opens that tool in your normal browser and refreshes it.
 
-- If Tokenburn knows a usage page for the tool, that page opens in your normal browser. Being logged in and loading the page is what feeds the dial. The extension reads it as it renders.
-- If there is no such page, the background helper runs and the panel re-queries.
+- The page is the tool's usage page when Tokenburn knows one (Claude Code opens claude.ai's), otherwise its main page (ChatGPT opens chatgpt.com). A stale row opens the page that re-feeds its dial instead. For an extension-read tool, being logged in and loading the page is what feeds the dial.
+- The background helper also runs, and the panel re-queries.
+- A tool you added by hand, with no site Tokenburn knows, opens nothing; the click only refreshes.
 
 ### The header buttons
 
@@ -569,7 +570,7 @@ A dial only ever shows a number that something wrote into your store. There are 
 |---|---|---|
 | ChatGPT, weekly cap | Helper, reading Codex's own logs in `~/.codex/sessions` | The helper is scheduled, and you use Codex on this Mac |
 | ChatGPT, usage credits | You, in Settings | Nothing. You type the balance |
-| Claude Code: 5-hour window, weekly cap, weekly cap · Fable | Helper, by asking the `claude` command-line tool for your usage | The helper is scheduled, and `claude` is installed and signed in on this Mac |
+| Claude Code: 5-hour window, weekly cap, weekly cap · Fable | Helper, by asking the `claude` command-line tool for your usage | The helper is scheduled, and `claude` is installed and signed in on this Mac. If it is signed out, the 5-hour and weekly windows fall back to an estimate from your local session logs, but Fable has no other source: its bar in a dial's detail reads "not read since" a date, with the fix underneath (`claude auth login` in Terminal), and the helper's log, `~/Library/Logs/token-tool-helper.log`, says why on every run. |
 | Gemini: 5-hour window, weekly cap | Extension, reading `gemini.google.com/usage` | The extension is installed and connected. Its hourly wake does the visit for you |
 | Google Flow, monthly credits | Extension, reading the Google One AI activity page | Same as Gemini |
 | HeyGen, credits | Extension, reading the credits panel on `app.heygen.com` | **You open that page yourself.** The hourly wake does not cover HeyGen |

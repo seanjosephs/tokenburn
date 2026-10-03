@@ -126,6 +126,10 @@ export function computeSdkReadings(rateLimits, { now = Date.now(), measuredAt } 
 // resolve with the response's `rate_limits` (or null). Never rejects on a
 // "nothing to report" condition — only on a hard timeout, which the caller
 // treats the same as "no data this tick".
+// Resolves { rateLimits, reason }: rateLimits null with a reason saying why,
+// so the helper's log can name it (TT-099). Every one of these failures used to
+// resolve a bare null, and Fable, which has no other source, read nothing for
+// two days with no trace anywhere.
 function queryRateLimits({ bin, timeoutMs, cwd }) {
   return new Promise((resolve) => {
     let done = false;
@@ -138,7 +142,7 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
       resolve(value);
     };
 
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    const timer = setTimeout(() => finish({ rateLimits: null, reason: `no answer from ${bin} within ${Math.round(timeoutMs / 1000)}s` }), timeoutMs);
 
     try {
       child = spawn(bin, [
@@ -151,11 +155,12 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
         '--setting-sources', '',
       ], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch {
-      finish(null); // spawn threw synchronously (rare; usually surfaces via 'error')
+      finish({ rateLimits: null, reason: `could not run ${bin}` }); // spawn threw synchronously (rare; usually surfaces via 'error')
       return;
     }
 
-    child.on('error', () => finish(null)); // ENOENT (not installed at this path), EACCES, etc.
+    // ENOENT (not installed at this path), EACCES, etc.
+    child.on('error', (e) => finish({ rateLimits: null, reason: `could not run ${bin} (${e?.code || e?.message || 'error'})` }));
 
     const requestId = `tokenburn-${Date.now()}`;
     const rl = createInterface({ input: child.stdout });
@@ -163,8 +168,20 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
       let msg;
       try { msg = JSON.parse(line); } catch { return; } // non-JSON line — ignore
       if (msg?.type !== 'control_response' || msg.response?.request_id !== requestId) return;
-      if (msg.response.subtype !== 'success') { finish(null); return; }
-      finish(msg.response.response?.rate_limits ?? null);
+      if (msg.response.subtype !== 'success') {
+        finish({ rateLimits: null, reason: `the usage request failed: ${msg.response.error || msg.response.subtype}` });
+        return;
+      }
+      const body = msg.response.response;
+      if (body?.rate_limits) { finish({ rateLimits: body.rate_limits, reason: null }); return; }
+      // rate_limits_available false: the tool is signed out, or signed in with
+      // an API key rather than a Claude plan (seen 2026-10-03: loggedIn false).
+      finish({
+        rateLimits: null,
+        reason: body?.rate_limits_available === false
+          ? 'the claude command-line tool has no plan usage to report: it is signed out, or signed in with an API key rather than a Claude plan. Fable has no other source; run claude auth login'
+          : 'the usage request returned no rate limits',
+      });
     });
 
     child.stdin.write(`${JSON.stringify({
@@ -184,10 +201,17 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
  * @param {function} [opts.query]   injectable in place of the real spawn, for tests
  * @returns {Promise<Array>} readings rows per docs/CONNECTOR-CONTRACT.md
  */
-export async function readClaudeSdkReadings({ config = {}, now = Date.now(), query = queryRateLimits } = {}) {
+export async function readClaudeSdkReadings({ config = {}, now = Date.now(), query = queryRateLimits, log = null } = {}) {
   if (config.enabled === false) return [];
   const bin = resolveClaudeBin(config);
   const timeoutMs = Number(config.timeoutMs) || 15_000;
-  const rateLimits = await query({ bin, timeoutMs, cwd: tmpdir() });
-  return computeSdkReadings(rateLimits, { now });
+  const answer = await query({ bin, timeoutMs, cwd: tmpdir() });
+  // query answers { rateLimits, reason }; an injected one may answer the bare
+  // rate_limits object or null, as it always could.
+  const wrapped = answer && typeof answer === 'object' && 'rateLimits' in answer;
+  const rateLimits = wrapped ? answer.rateLimits : answer;
+  const reason = wrapped ? answer.reason : (answer ? null : 'no answer');
+  const rows = computeSdkReadings(rateLimits, { now });
+  if (!rows.length && log) log(`[claude] usage request gave no readings: ${reason || 'every window had lapsed'}`);
+  return rows;
 }

@@ -157,6 +157,22 @@ export function visitUrlFor(tool) {
   return d ? `https://${d}` : null;
 }
 
+// Where clicking a tool's icon goes (TT-098, Sean 2026-10-03): the tool's
+// usage page when one is known, otherwise its main page. Separate from
+// VISIT_URL because that map also answers refreshUrlFor, which must only name
+// pages that re-feed a dial, and claude.ai's usage page no longer does (the
+// helper feeds Claude). Claude's usage route is the one the extension used to
+// open for its usage-panel scrape (TT-034). There is no ChatGPT usage page on
+// record, so ChatGPT opens chatgpt.com.
+const USAGE_URL = {
+  "Claude Code": "https://claude.ai/new#settings/usage",
+};
+
+export function openUrlFor(tool) {
+  const name = displayToolName(tool);
+  return USAGE_URL[name] ?? visitUrlFor(name);
+}
+
 // A stricter URL for manual refresh: only surfaces known to feed a scraper or
 // usage reader. This avoids opening a generic marketing/home domain and calling
 // it a refresh.
@@ -172,6 +188,28 @@ export function refreshUrlFor(tool) {
 // reconstruction), just reached over the CLI's control protocol instead of a
 // local file.
 export const HELPER_ONLY_VIAS = ["local_file", "api_endpoint"];
+
+// TT-099. A window whose only feed is the claude command-line tool's usage
+// request ('api_endpoint': Claude's Fable weekly cap, which no other reader can
+// see) and which has had no current reading for over an hour. The helper asks
+// every five minutes, so an hour of silence means the tool is not answering;
+// the usual reason is that it is signed out (2026-10-01: Fable went blank for
+// two days with no word anywhere). Claude's 5-hour and weekly windows fall back
+// to the local-file estimate in that case, so they never trip this; Fable has
+// no fallback. null when the window is current or not fed this way.
+const CLI_SILENT_AFTER_MS = 60 * 60 * 1000;
+export function cliUnfedNote(bucket, nowMs = Date.now()) {
+  if (!bucket || bucket.via !== "api_endpoint") return null;
+  if (bucket.reset_at && bucket.used_percent != null) return null;
+  const at = Date.parse(bucket.measured_at);
+  if (!Number.isFinite(at) || nowMs - at < CLI_SILENT_AFTER_MS) return null;
+  const since = new Date(at).toLocaleString("en-US", { month: "short", day: "numeric" });
+  const name = String(bucket.label || "This window").replace(/^weekly cap · /, "");
+  return {
+    short: `not read since ${since}`,
+    long: `${name} is read only through the claude command-line tool, which has not answered since ${since}. If it is signed out, run claude auth login in Terminal.`,
+  };
+}
 
 // The stale-row remedy, shared by the main table's ACTION cell and the popover:
 // web-fed tools get a clickable site visit (the extension captures on view);
