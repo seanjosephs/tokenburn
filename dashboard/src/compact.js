@@ -8,7 +8,7 @@
 // Every Tauri touchpoint is guarded — this page must work in a plain browser.
 
 import { createStore, localStoreUrl, RETIRED_CONFIG_KEY } from "./store-client.mjs";
-import { groupByTool, COLORS } from "./derive.js";
+import { groupByTool, COLORS, openUrlFor } from "./derive.js";
 import { TRAY_KEY, TRAY_MODES, validTrayMode, fmtCountdown, agoText, hintFor,
          monogram, nextResetSec, rowModel, nextWindowLabel, orderRollups,
          shouldKickHelper, HELPER_KICK_KEY,
@@ -102,10 +102,12 @@ function rowHTML(m, i) {
   const mark = cyclable
     ? `<span class="wmark" title="click to switch window">${m.windowIdx + 1}/${m.windows}</span>` : "";
   const title = m.visit ? `${m.tool} — click to open and re-feed` : m.tool;
+  const opens = openUrlFor(m.tool);
+  const iconTitle = opens ? `Open ${m.tool} — ${opens.replace(/^https:\/\//, "")}` : `Refresh ${m.tool}`;
   const pctTitle = m.stateLabel ? `${m.stateLabel} indicator` : "availability";
   return `
   <div class="row${m.dim ? " dim" : ""}${cyclable ? " cyclable" : ""}${m.visit ? " visit" : ""}" data-i="${i}" data-tool="${esc(m.tool)}" title="${esc(title)}">
-    <span class="icon" style="cursor:pointer" onclick="handleIconClick(event, ${i})">${iconHTML(m)}</span>
+    <span class="icon" style="cursor:pointer" title="${esc(iconTitle)}" onclick="handleIconClick(event, ${i})">${iconHTML(m)}</span>
     <span class="lines" style="text-align:center">
       <span class="l1"><span data-l1>${esc(m.line1)}</span>${mark}</span>
       <span class="l2" data-l2>${esc(m.line2 ?? "")}</span>
@@ -119,7 +121,16 @@ function rowHTML(m, i) {
 // again -> 5-hour). Session-scoped; default = the binding window.
 const winSel = new Map();
 
+// A redraw replaces every row. The first click on a popover that is not yet
+// focused focuses it, the focus reloads, and the redraw used to land between
+// that click's mouse-down and mouse-up, so the click never fired: on macOS 26
+// the first click on a row icon opened nothing and the second worked (TT-098).
+// While a pointer is held on the rows, a redraw waits for the release.
+let pointerHeld = false;
+let renderWaiting = false;
+
 function render() {
+  if (pointerHeld) { renderWaiting = true; return; }
   const list = $("#rows");
   if (!list) return;
   if (!rollups.length) {
@@ -327,13 +338,16 @@ function onRowClick(e) {
   render();
 }
 
+// A tool's icon opens the tool (TT-098, Sean 2026-10-03): a stale row's
+// re-feed page first, else its usage page, else its main page. It still asks
+// the helper to run and reloads, which is all a helper-fed icon used to do.
 window.handleIconClick = function(e, i) {
   e.stopPropagation();
   const list = document.getElementById("rows");
   const entry = list?._models?.[i];
   if (!entry) return;
-  const url = entry.m.visit || refreshTargets([entry.r])[0];
-  if (url) { openSite(url); return; }
+  const url = entry.m.visit || openUrlFor(entry.r.tool);
+  if (url) openSite(url);
   tauriInvoke("run_helper");
   if (sb) load().catch(() => {});
 };
@@ -770,6 +784,16 @@ async function main() {
   $("#settings")?.addEventListener("click", toggleSettings);
   $("#killapp")?.addEventListener("click", () => tauriInvoke("restart_app"));
   $("#rows")?.addEventListener("click", onRowClick);
+  $("#rows")?.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
+  // pointerup comes before click; the waiting redraw runs after the click.
+  const releasePointer = () => {
+    if (!pointerHeld) return;
+    pointerHeld = false;
+    if (renderWaiting) { renderWaiting = false; setTimeout(render, 0); }
+  };
+  window.addEventListener("pointerup", releasePointer, true);
+  window.addEventListener("pointercancel", releasePointer, true);
+  window.addEventListener("blur", releasePointer);
   wireDragAndDrop();
   // fresh-when-observed: popover show (it gets focus) and wake both re-query
   window.addEventListener("focus", () => { if (sb) load().catch(() => {}); });

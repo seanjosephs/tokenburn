@@ -113,7 +113,7 @@ const readers = [
   // Disable any of the three via claudeSdk / claudeStatusline / claude
   // .enabled=false.
   { name: "claude", run: async (c) => preferByKey(
-      await readClaudeSdkReadings({ config: c.claudeSdk }),
+      await readClaudeSdkReadings({ config: c.claudeSdk, log }),
       preferByKey(
         await readClaudeStatuslineReadings({ config: c.claudeStatusline }),
         await readClaudeReadings({ config: c.claude, statePath: STATE_PATH }),

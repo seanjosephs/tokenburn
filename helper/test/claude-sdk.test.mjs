@@ -125,6 +125,29 @@ test('readClaudeSdkReadings: query receives the resolved bin, cwd, and configure
   assert.ok(seen.cwd.length > 0);
 });
 
+// TT-099: a request that gives no readings says why in the helper's log. Every
+// failure used to be a bare null, and Fable read nothing for two days unseen.
+test('readClaudeSdkReadings: no readings -> the reason is logged', async () => {
+  const lines = [];
+  const rows = await readClaudeSdkReadings({
+    now: NOW,
+    log: (m) => lines.push(m),
+    query: async () => ({ rateLimits: null, reason: 'the claude command-line tool has no plan usage to report: it is signed out' }),
+  });
+  assert.deepEqual(rows, []);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[claude\] usage request gave no readings: the claude command-line tool has no plan usage to report: it is signed out/);
+});
+
+test('readClaudeSdkReadings: readings -> nothing logged; a bare null still reads as no answer', async () => {
+  const lines = [];
+  const rows = await readClaudeSdkReadings({ now: NOW, log: (m) => lines.push(m), query: async () => ({ rateLimits: FIXTURE, reason: null }) });
+  assert.equal(rows.length, 3);
+  assert.deepEqual(lines, []);
+  await readClaudeSdkReadings({ now: NOW, log: (m) => lines.push(m), query: async () => null });
+  assert.match(lines[0], /gave no readings: no answer$/);
+});
+
 // Smoke test against the real machine, when present (non-fatal, no mocking):
 // proves the actual wire protocol still works against whatever `claude`
 // version is installed, and that it costs nothing.
