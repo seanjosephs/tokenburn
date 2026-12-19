@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { keyPaths } from "../../helper/src/observe.mjs";
-import { scrub, findHelperConfig, readJson } from "./lib.mjs";
+import { scrub, findHelperConfig, readJson, isMain } from "./lib.mjs";
 import { readClaudeSdkReadings } from "../../helper/src/readers/claude-sdk.mjs";
 import { readCodexAppServerReadings } from "../../helper/src/readers/codex-app-server.mjs";
 import { readAntigravityReadings } from "../../helper/src/readers/antigravity.mjs";
@@ -97,6 +97,6 @@ async function main() {
   console.log(out.join("\n"));
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { console.error(scrub(e.stack || e.message)); process.exit(1); });
 }

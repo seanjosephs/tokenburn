@@ -106,7 +106,7 @@ export function ultraStageState({ tools = [], activeTools = null, layout = {} } 
       mode: "untracked",
       title: "Nothing is tracked yet.",
       lines: [
-        "Open Settings and pick the tools you pay for. A preset arrives knowing where its numbers come from, so its dial fills itself — and anything the list doesn't carry, you can add by hand.",
+        "Open Settings and pick the tools you pay for. A preset arrives knowing where its numbers come from, so its dial fills itself, and anything the list doesn't carry, you can add by hand.",
       ],
     };
   }
@@ -128,7 +128,7 @@ export function ultraStageState({ tools = [], activeTools = null, layout = {} } 
     mode: "no-numbers",
     title: `${count(on, "tool")} active, and no amount recorded against any of them yet.`,
     lines: [
-      "A dial is a fraction, so it needs a ceiling before it can draw. Set the amount in Settings — a catalog preset gets fed from there automatically; a tool you named yourself is typed in by hand.",
+      "A dial is a fraction, so it needs a ceiling before it can draw. Set the amount in Settings. A catalog preset gets fed from there automatically; a tool you named yourself is typed in by hand.",
     ],
   };
 }
@@ -167,8 +167,8 @@ function railOnlyState(entries, layout) {
   const lines = [];
   if (balances) {
     lines.push(balances === 1
-      ? "One of these is a balance, and a balance reads as a number here rather than a ring — the stage draws windows, not wallets. Nothing is missing."
-      : `${balances} of these are balances, and a balance reads as a number here rather than a ring — the stage draws windows, not wallets. Nothing is missing.`);
+      ? "One of these is a balance, and a balance reads as a number here rather than a ring. The stage draws windows, not wallets. Nothing is missing."
+      : `${balances} of these are balances, and a balance reads as a number here rather than a ring. The stage draws windows, not wallets. Nothing is missing.`);
   }
   if (noAmount) {
     lines.push(noAmount === 1
@@ -177,8 +177,8 @@ function railOnlyState(entries, layout) {
       // very rail while allotment is null, so the old sentence contradicted the
       // number beside it. A ring is a fraction, and it is the denominator that
       // is absent.
-      ? "One of these has no size recorded — a balance with no ceiling is not a fraction, so there is nothing to draw. Put the total in Settings and it gets a ring."
-      : `${noAmount} of these have no size recorded — a balance with no ceiling is not a fraction, so there is nothing to draw. Put the totals in Settings and they get rings.`);
+      ? "One of these has no size recorded. A balance with no ceiling is not a fraction, so there is nothing to draw. Put the total in Settings and it gets a ring."
+      : `${noAmount} of these have no size recorded. A balance with no ceiling is not a fraction, so there is nothing to draw. Put the totals in Settings and they get rings.`);
   }
   if (unpaid) {
     lines.push(unpaid === 1

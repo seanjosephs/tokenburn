@@ -96,7 +96,7 @@ else
   (cd "$WT/local" && npm ci --silent >/dev/null 2>&1) && say "  store dependencies: installed (npm ci)" || say "  store dependencies: npm ci failed"
   suite() {
     local name="$1" glob="$2" out
-    out=$(node --test $glob 2>&1)
+    out=$(node --test --test-reporter=tap $glob 2>&1)
     local s
     s=$(printf '%s\n' "$out" | grep -E '^# (pass|fail|todo|skipped) ' | sed 's/^# //' | tr '\n' ' ')
     say "  $name: ${s:-no summary}"

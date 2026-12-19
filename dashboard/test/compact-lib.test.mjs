@@ -411,8 +411,8 @@ test('flag keys and parsing: tokentool.* prefix unchanged, absent = off', () => 
 });
 
 test('pinTitle: pinned offers unpin, unpinned offers pin', () => {
-  assert.match(pinTitle(true), /^unpin — /);
-  assert.match(pinTitle(false), /^pin — /);
+  assert.match(pinTitle(true), /^unpin: /);
+  assert.match(pinTitle(false), /^pin: /);
 });
 
 test('idle 5-hour is the default and shows "no reading" (never borrows a sibling countdown)', () => {

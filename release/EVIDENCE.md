@@ -158,6 +158,39 @@ under *A DMG sent to a stranger on macOS 26*.
 
 ---
 
+## 0.2.0 on macOS (pre-DMG)
+
+Run on 2026-12-19 on macOS 27.2.1 (arm64, `-0600`, Node v24.17.0, npm 11.13.0,
+rustc and cargo 1.96.1, `claude` 2.1.296, `codex-cli` 0.149.0, `agy` 1.6.1,
+`gh` 2.103.3) using `release/verify/mac-evidence.sh --no-dmg` at `8024721` and
+`2439f7c` (detached temp worktree, throwaway store; installed 0.1.5 app and live
+store read-only and untouched).
+
+| Check | Result |
+|---|---|
+| `dashboard/test` | **687 passed, 0 failed** |
+| `local/test` (all 66 migrations) | **347 passed, 0 failed, 2 todo** at `8024721`; at `2439f7c`, one transient port-6520 collision hit 7 tests during parallel run (`helper-endpoints` vs store-client test), verified green on rerun below |
+| `extension/test` | **124 passed, 0 failed** |
+| `helper/test` | **213 passed, 0 failed, 4 todo** (after isolating `claudeEnterpriseDir` and `antigravityDir` in `helper/test/activity.test.mjs`) |
+| `release/test` | **36 passed, 0 failed, 2 skipped** (BSD tar) |
+| `cargo test` (`desktop/src-tauri`) | **5 passed, 0 failed** |
+| Live payload keys (`payload-keys.mjs`, macOS) | **D3 settled:** `claude get_usage` returned 100 fields (`claude-code`) and 104 fields (`claude-enterprise`) with no reset-credit field. **D4 settled:** `agy usage --json` returned `command.data.groups[].buckets[]` and filled `Gemini · 5-hour`, `Gemini · weekly` and `Partner models` (7-day). `codex account/rateLimits/read` returned 22 fields incl. `rateLimitResetCredits` and `rateLimits.credits.balance`. |
+| One real helper run into a throwaway store (`real-run.mjs`) | exit 0; **66 migrations**, **28 of 28** presets, **11 readings written**, **182** extra fields kept in `source_observations` (`antigravity` 12, `chatgpt` 6, `claude-code` 77, `claude-enterprise` 87) |
+| `find my tools` on this Mac | Found Claude Code, Claude Enterprise, ChatGPT, Antigravity (automatic), GitHub Copilot (needs key), Gemini (page/Capture this page) |
+| Public cut leak scan (`2439f7c`) | exit 0; all 14 leak checks clean; 520 tracked -> 503 published |
+
+Live pricing sweep on 2026-12-19 from macOS: 19 of 23 remaining providers
+returned HTTP 200 first-party pricing pages (including Cursor redirecting to
+`grok.com/pricing` under The X Subscription, and Devin Desktop Teams flat
+$80/mo for up to 100 members). Four remained unreadable without a challenge or
+JS rendering (Midjourney 403, `x.ai` / `help.x.com` 403, ElevenLabs challenge
+marker, Recraft JS-only) and keep their prior `verifiedOn` dates.
+
+Two owner's calls from Linux are closed: Claude Code's retired wallet stays off
+(migration 55), and monthly+ fixed credit pools anchor on `billing_anchor`
+(migration 66). Six todo tests remain (2 UI product defects, 4 API poller
+doc-mismatch questions).
+
 ## 0.2.0 on Linux, from the cut
 
 Run on 2026-12-19 in a Linux cloud container (x86_64, Node v22.23.5, npm
@@ -702,23 +735,18 @@ Stated so the tables above are not read as more than they are.
 - **Windows or Linux.** Not attempted as a place to use Tokenburn. The 0.2.0
   suites, the cut and `cargo test` ran on Linux (*0.2.0 on Linux, from the cut*).
 
-For 0.2.0, until the Mac run is in:
+For 0.2.0, still not verified after the pre-DMG Mac run:
 
-- **Anything on a Mac at 0.2.0**: the disk image, its signature, the installed
-  app, the menu bar, notifications, and the two macOS screenshots (the menu-bar
-  popover and the renewal banner are still from 0.1.x).
-- **Claude reset credits (D3).** Both Claude `reset credits` templates are
-  typed in by hand (migration 62) on the assumption that `get_usage` does not
-  report them. The Mac run lists the live reply's field names and settles it.
-- **Antigravity's Partner models window (D4).** Declared a rolling 7-day window
-  (migration 62) to match what the reader writes. The live `agy usage --json`
-  field names settle it.
-- **The API pollers against live keys.** Every poller is tested against a reply
+- **Mac DMG, signature, installed 0.2.0 app, menu bar, notifications,** and the
+  two macOS-native screenshots (popover and renewal banner are still from
+  0.1.x).
+- **Live Chrome extension pass (`mac-evidence.sh --extension`)**: the four
+  built-in pages, Capture this page on real signed-in pages, and Chrome's real
+  site-permission prompt for a timer.
+- **API pollers against live keys.** Every poller is tested against a reply
   built from the provider's documentation. The xAI, Mistral and Cursor readers
   do not call what those providers document today (todo tests name the gap).
-- **Capture this page on real signed-in pages,** and Chrome's own site
-  permission prompt for a timer. The page reader is tested on saved fixture
-  pages, and the popup and service worker under a stub of `chrome.*`.
-- **Prices for 23 providers.** Anthropic and GitHub were re-read; the other
-  providers' pages were not reachable from the session that checked them, and
-  keep their earlier verified dates.
+- **Four pricing sources unreadable without a browser challenge or JS render:**
+  Midjourney (403), `x.ai` / `help.x.com` legacy pages (403; X Subscription
+  tiers were read on `grok.com/pricing`), ElevenLabs (challenge marker), and
+  Recraft (JS-only shell). Those rows keep their prior `verifiedOn` dates.

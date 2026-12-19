@@ -401,16 +401,16 @@ Two extra marks can appear on the logo:
 
 The mark sits at the upper left of the logo. It is a label, not a button. The verdict also colours the 30-day bars, the activity ring and the cost figure.
 
-| Verdict | Mark | Bars / cost colour | Meaning |
-| --- | --- | --- | --- |
-| keep | thumbs-up image | green | Used on eight or more of the last 30 days, or pushed near its ceiling. It earns its price. |
-| review | burnt thumbs-down image | purple | Used on three days or fewer, and never above about 60% of a window. A cheaper tier likely covers you. |
-| upgrade | cyan up arrow | cyan | Heavy use **and** buying credits on top. The tier is the constraint. |
-| free | green check | grey | No cost recorded. |
-| collecting | purple warning triangle | grey | Not enough measured use yet to judge. Nothing is being claimed about this plan. |
-| cost-needed | no mark | not shown | A paid credit plan with no dollar price set. |
+| Verdict | Bars / cost colour | Meaning |
+| --- | --- | --- |
+| keep | green | Used on eight or more of the last 30 days, or pushed near its ceiling. It earns its price. |
+| review | purple | Used on three days or fewer, and never above about 60% of a window. A cheaper tier likely covers you. |
+| upgrade | cyan | Heavy use **and** buying credits on top. The tier is the constraint. |
+| free | grey | No cost recorded. |
+| collecting | grey | Not enough measured use yet to judge. Nothing is being claimed about this plan. |
+| cost-needed | not shown | A paid credit plan with no dollar price set. |
 
-On a credit-metered row the verdict colour appears nowhere. There are no bars, there is no ring, and the Plan Cost figure is grey. Only the mark carries the verdict there, and a `cost-needed` row has no mark either.
+On a credit-metered row the verdict colour appears nowhere. There are no bars, there is no ring, and the Plan Cost figure is grey.
 
 Under the list sits the rule the verdicts follow: headroom is never waste, so "review" needs barely-used **and** never-near-the-ceiling, on data Tokenburn trusts. Hours and conversations come from your local session logs.
 
@@ -466,7 +466,7 @@ Renew and Downgrade are unavailable until Tokenburn has raised a renewal review 
 
 None of these buttons contact the provider. You still cancel or change the plan on the provider's site, or, for an App Store charge, in iOS Settings → Subscriptions.
 
-When a renewal review is due, a block with a faint orange wash and an orange stripe down its left edge sits above the band: the verdict, the arguments for and against in plus/minus lines, and **Keep / Upgrade / Downgrade / Cancel**. If the renewal date has already passed and you never answered, the stripe is purple and the block says `unanswered`.
+When a renewal review is due, a block with a faint orange wash and an orange stripe down its left edge sits above the band: the verdict, the arguments for and against in plus/minus lines, and **Keep / Upgrade / Downgrade / Cancel**. If the renewal date has already passed and you never answered, the stripe is purple and the block says `to decide`.
 
 **Plan history**, under the band, appears once there is more than one period or a closed one. It is a horizontal chain: each segment is a stretch of time at one price, the open one outlined in cyan and tagged `OPEN`. The line under it reads `one open period · no gaps · no overlaps` when the chain is sound, and turns red naming the fault when it is not.
 
@@ -717,7 +717,7 @@ No review is raised when:
 - The billing cycle is set to none — **Prepaid** in the catalogue picker, **Once** in the Add anything form. A prepaid wallet has no recurring charge.
 - The subscription is ended.
 
-If the renewal date moves — you edit the plan, restate it, a scheduled change lands, you reactivate — reviews already raised for the old date are retired on the next refresh. No mark, no banner. Reviews for a date that has already arrived are never retired; they stay and go **unanswered**.
+If the renewal date moves — you edit the plan, restate it, a scheduled change lands, you reactivate — reviews already raised for the old date are retired on the next refresh. No mark, no banner. Reviews for a date that has already arrived are never retired; they stay and read **to decide**.
 
 ### Where the mark shows up
 
@@ -735,7 +735,7 @@ On the strip, if the tool has no logo showing (you hid it in settings, or it did
 
 The strip flame for a renewal does **not** blink. A flashing Tokenburn mark that has replaced a tool's logo is the overflow alert — a different thing, meaning a capped allowance while a paid wallet is draining.
 
-Overdue looks identical on the strip. In the app, the mark's tooltip reads "overdue" instead of "due", and the decision block turns purple and adds **unanswered**.
+Overdue looks identical on the strip. In the app, the mark's tooltip reads "overdue" instead of "due", and the decision block turns purple and adds **to decide**.
 
 ### The macOS notification
 
@@ -758,7 +758,7 @@ The menu-bar side of the app runs from launch whether or not you have opened the
 
 - Opening the popover, the drawer, or the Plan tab.
 - Receiving or dismissing the macOS banner.
-- The renewal date passing. The mark stays and the review reads **unanswered** until you answer it.
+- The renewal date passing. The mark stays and the review reads **to decide** until you answer it.
 - Quitting and relaunching.
 - Ending the plan with **Cancel → End it** on the Plan band. That closes the charge but records no decision, so a mark already up stays up. The **Cancel** button inside the renewal block does both.
 

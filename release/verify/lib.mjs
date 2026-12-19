@@ -2,13 +2,20 @@
 // report can state facts about a machine and a store without carrying a
 // balance, a date of use, an account name, a key or a home directory.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const INSTALLED_PORT = 6601;
+
+/** True when this ES module is the entry script, resolving symlinks such as /var -> /private/var on macOS. */
+export function isMain(metaUrl, argv1 = process.argv[1]) {
+  if (!argv1) return false;
+  try { return realpathSync(fileURLToPath(metaUrl)) === realpathSync(argv1); }
+  catch { return fileURLToPath(metaUrl) === argv1; }
+}
 
 /** Home directory, login name and anything shaped like an address, id or key, out. */
 export function scrub(text, { homeDir = homedir(), user = process.env.USER || "" } = {}) {

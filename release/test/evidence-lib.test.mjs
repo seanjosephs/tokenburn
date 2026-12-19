@@ -4,7 +4,11 @@
 // balance, a percentage, a reset time, an account name, a key or a home path.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scrub, findHelperConfig, storeFactLines, observationLines, fetchStoreFacts } from '../verify/lib.mjs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { scrub, findHelperConfig, storeFactLines, observationLines, fetchStoreFacts, isMain } from '../verify/lib.mjs'
 import { helperFacts } from '../verify/real-run.mjs'
 
 test('scrub takes out the home folder, the login name, addresses, ids and keys', () => {
@@ -118,4 +122,19 @@ test('the helper log keeps counts and problems, and drops everything else', () =
     '  reader error: codex app-server for <email>: spawn failed',
     '  antigravity gave no readings',
   ])
+})
+
+test('isMain matches the same script reached through a symlink', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tb-ismain-'))
+  try {
+    const target = join(dir, 'script.mjs')
+    const link = join(dir, 'link.mjs')
+    writeFileSync(target, '')
+    symlinkSync(target, link)
+    assert.equal(isMain(pathToFileURL(target).href, link), true)
+    assert.equal(isMain(pathToFileURL(target).href, undefined), false)
+    assert.equal(isMain(pathToFileURL(target).href, join(dir, 'other.mjs')), false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -1166,18 +1166,14 @@ describe('renewals, plan changes and credits over time', () => {
     }
   })
 
-  test('a top-up can be recorded on Claude Code', {
-    todo: 'OWNER\'S CALL (migration 55 retired the Claude Code wallet on purpose): canPurchase is false once a row has any pool and none is purchasable; migration 61 gave Claude Code two such pools, so its Add credits band is hidden and the retired purchase log is unreachable',
-  }, async () => {
+  test('Claude Code keeps its retired wallet off (migration 55)', async () => {
     at('2027-12-08')
     const h = await add('claude-code', 'max20', { lastBilled: '2027-11-28' })
     const view = await loaded(h.uid)
     const pools = poolsOf(view, rowFor(view, 'Claude Code'))
-    // The drawer creates a pool for a first top-up on a tool that has none,
-    // so that "the first purchase could never be recorded at all" stays fixed.
-    // Claude Code has no purchasable pool either, but it is not offered one.
-    assert.ok(canPurchase(pools),
-      `Add credits is hidden: the row's pools are ${pools.map(b => `${b.label} (purchasable ${b.purchasable})`).join(', ')}`)
+    // Owner decision (2026-12-19): keep the migration 55 retired wallet off.
+    assert.equal(canPurchase(pools), false,
+      `expected Add credits hidden for Claude Code; pools are ${pools.map(b => `${b.label} (purchasable ${b.purchasable})`).join(', ')}`)
   })
 
   // ---- rollover -------------------------------------------------------------------
@@ -1226,13 +1222,19 @@ describe('renewals, plan changes and credits over time', () => {
     assert.equal(after.risk.neverExpires, false, 'the button says Expires and the dashboard still reads never expires')
   })
 
-  test('a monthly credit pool resets with the billing cycle it was added on', {
-    todo: 'OWNER\'S CALL: instantiate_tool anchors every fixed-reset pool at the day the card was added, so the dial claims a reset date a month after onboarding whatever last-billed date the form was given',
-  }, async () => {
+  test('a monthly credit pool resets with the billing cycle it was added on', async () => {
     // The form was told the plan last billed on 28 November. The pool's reset
     // is the next billing date, not a month after the day the card was added.
     at('2027-12-09')
     const h = await add('google-flow', 'pro', { lastBilled: '2027-11-28' })
+    const { pool } = await flowPool(h)
+    assert.equal(dayOf(pool.reset_at), '2027-12-28')
+  })
+
+  test('a bundled tool attached to an existing subscription inherits its billing anchor for monthly pools', async () => {
+    at('2027-12-09')
+    const h = await add('gemini-app', 'pro', { lastBilled: '2027-11-28' })
+    await store.rpc('onboard_tool_on_subscription', { p_slug: 'google-flow', p_subscription_id: h.subId })
     const { pool } = await flowPool(h)
     assert.equal(dayOf(pool.reset_at), '2027-12-28')
   })

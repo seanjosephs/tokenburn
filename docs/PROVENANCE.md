@@ -67,7 +67,7 @@ Plan names and prices live in `dashboard/src/catalog.js` — a plain module, not
 table, so staleness is visible in the diff and a correction ships with a
 release rather than mutating underneath you.
 
-At the revision this release was cut from: **25 providers, 119 plans.**
+At the revision this release was cut from: **25 providers, 123 plans.**
 
 Provenance is per row, not per file, because a single file-level "as of" date
 cannot say which entries drifted. A sweep on 2026-08-10 found about 6 of 17
@@ -95,9 +95,18 @@ OpusClip annual, GitHub Copilot Business/Enterprise, Cursor Teams, Suno,
 Recraft, Descript, Replit, and xAI unified X Subscription tiers).
 
 Re-read on 2026-12-18 against the vendor's own page, with no price changed:
-Anthropic (all rows) and GitHub Copilot (Free, Pro, Pro+, Max). The other 23
-providers were not re-read on that date and keep the stamp they had; each row's
-`verifiedOn` says which.
+Anthropic (all rows) and GitHub Copilot (Free, Pro, Pro+, Max).
+
+Re-read live on 2026-12-19 from macOS across the remaining 23 providers: 19
+returned HTTP 200 first-party pricing pages (OpenAI, Google, HeyGen, Opus,
+OpusClip, Runway, GitHub Business/Enterprise docs, Mistral, Grok/X Subscription,
+fal.ai, Cursor legacy + X Subscription, Perplexity landing page, DeepSeek,
+Supabase, Cloudflare, Suno, Luma, Descript, Replit, Cognition/Devin Desktop,
+and Vercel v0). Cursor's prior plans were marked `legacy` and the four unified
+X Subscription tiers were appended; Devin Desktop Teams was updated to flat
+$80/mo. Four providers remained unreadable without a browser challenge or JS
+rendering (Midjourney 403, x.ai / help.x.com 403, ElevenLabs challenge marker,
+Recraft JS-only) and keep their prior `verifiedOn` stamps.
 
 **A plan missing from a pricing page is evidence about availability, never about
 existence.** A plan you still hold and still pay for is real whether or not the

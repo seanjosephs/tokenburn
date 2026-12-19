@@ -101,7 +101,7 @@ export const ACTION = {
   ready:    "Heavy work okay",
   usable:   "Light / medium use",
   conserve: "Save for priority work",
-  critical: "Avoid — near limit",
+  critical: "Avoid: near limit",
   wallet:   "Watch spend",
   limited:  "Tests only",
   stale:    "Check ingestion",
@@ -573,7 +573,7 @@ export function decisionLine(rollups) {
   if (crit.length) parts.push(`avoid ${crit.join(", ")}`);
   if (cons.length) parts.push(`conserve ${cons.join(", ")}`);
   if (staleCount) parts.push(`${staleCount} waiting on feeds`);
-  if (!parts.length) return work.length ? "no fresh signal — check feeds" : "no tools yet";
+  if (!parts.length) return work.length ? "no fresh signal. Check feeds" : "no tools yet";
   return parts.join(" · ");
 }
 
@@ -816,8 +816,8 @@ export function planFitAuto(rollup, settings, waste, engagement) {
   const cost = s.monthly_cost ?? null;
   const util = rollup.effective != null ? Math.round(100 - rollup.effective) : null;
   const mk = (verdict, reason) => ({ verdict, reason, monthlyCost: cost, util });
-  if (!cost) return mk("free", "No cost — keep.");
-  if (rollup.status === "critical") return mk("keep", "Caps bind at peak — the plan is fully used.");
+  if (!cost) return mk("free", "No cost. Keep.");
+  if (rollup.status === "critical") return mk("keep", "Caps bind at peak. The plan is fully used.");
   if (waste && waste.cycles >= 3 && waste.avgExpiredPct >= 60)
     return mk("downgrade-candidate", `≈${waste.avgExpiredPct}% of paid capacity expires unused (${waste.cycles} cycles).`);
   if (waste && waste.cycles >= 3 && waste.avgExpiredPct >= 30)
@@ -826,13 +826,13 @@ export function planFitAuto(rollup, settings, waste, engagement) {
     return mk("watch", "Paying, but no active days in the last 30.");
   if (engagement && engagement.activeDays > 0)
     return mk("keep", engagement.costPerActiveDay != null
-      ? `Active ${engagement.activeDays} of the last 30 days — ≈$${engagement.costPerActiveDay}/active day.`
+      ? `Active ${engagement.activeDays} of the last 30 days, ≈$${engagement.costPerActiveDay}/active day.`
       : `Active ${engagement.activeDays} of the last 30 days.`);
   if (waste && waste.cycles > 0)
     return mk("keep", `≈${100 - waste.avgExpiredPct}% of each cycle used (${waste.cycles} cycle${waste.cycles === 1 ? "" : "s"} so far).`);
   return mk("keep", util != null
-    ? `${util}% of the binding window used right now — cycle history still collecting.`
-    : "Collecting usage history — verdict firms up as cycles close.");
+    ? `${util}% of the binding window used right now. Cycle history still collecting.`
+    : "Collecting usage history. Verdict firms up as cycles close.");
 }
 
 // ---- Value report v1 helpers (manual tagging) ----
@@ -864,7 +864,7 @@ export function planFit(rollup, settings, outputsByTool) {
   // Note: we do NOT flag "low utilization" as waste — for a rate-limited plan,
   // headroom is healthy, not a downgrade signal. "watch" = paying without value.
   let verdict, note;
-  if (!cost) { verdict = "free"; note = "No cost — keep."; }
+  if (!cost) { verdict = "free"; note = "No cost. Keep."; }
   else if (rollup.status === "critical") { verdict = "upgrade-risk"; note = "Caps block work at peak."; }
   else if (accepted === 0) { verdict = "watch"; note = "Paying, nothing accepted yet."; }
   else { verdict = "keep"; note = "Earning its cost."; }
@@ -939,7 +939,7 @@ export function renewalSignals({
     const hourlyFloor = cost / 30; // an hour a day for the month
     if (perHr < hourlyFloor && activeDays >= KEEP_DAYS)
       out.push({ ...SIGNAL.cheapHours, key: "cheap-hours",
-        text: `${hours}h across ${days30(activeDays)} of 30 days brings this to $${perHr}/hr — heavy use is what makes it cheap.` });
+        text: `${hours}h across ${days30(activeDays)} of 30 days brings this to $${perHr}/hr.` });
   }
 
   // CON — this plan is eclipsing others you are still paying for. Names the
@@ -950,7 +950,7 @@ export function renewalSignals({
     const names = quiet.map(p => p.label).join(", ");
     const spend = quiet.reduce((n, p) => n + (p.cost || 0), 0);
     out.push({ ...SIGNAL.eclipsing, key: "eclipsing",
-      text: `You lean on this ${days30(activeDays)} of 30 days while ${names} sat near-idle — $${Math.round(spend)}/mo of quieter plans alongside it.` });
+      text: `Used ${days30(activeDays)} of 30 days. ${names} saw light use ($${Math.round(spend)}/mo).` });
   }
 
   // CON — credit purchases stacking on top of the plan price. This is the
@@ -959,7 +959,7 @@ export function renewalSignals({
   if (bought > 0) {
     const pct = Math.round((bought / cost) * 100);
     out.push({ ...SIGNAL.buyingCredit, key: "buying-credit",
-      text: `$${bought.toFixed(2)} of credit bought on top of a $${cost}/mo plan (${pct}% again) across ${purchases.length} top-up${purchases.length === 1 ? "" : "s"} — the tier may be the thing costing you.` });
+      text: `$${bought.toFixed(2)} of credit bought on top of a $${cost}/mo plan (${pct}% again) across ${purchases.length} top-up${purchases.length === 1 ? "" : "s"}. A higher tier may cost less for this use.` });
   }
   return out;
 }
@@ -1012,8 +1012,8 @@ export function subscriptionVerdict({ cost, activeDays = 0, ceilingPct = null, c
   const buying = signals.find(s => s.key === "buying-credit");
   if (cost && buying && activeDays >= KEEP_DAYS && engagementReliable)
     return { verdict: "upgrade", signals,
-      reason: `You use it hard and still buy credit on top — a bigger tier may cost less than the top-ups.` };
-  if (!cost) return { verdict: "free", reason: "No cost — keep.", signals };
+      reason: `Used heavily with credit bought on top. A higher tier may cost less than the top-ups.` };
+  if (!cost) return { verdict: "free", reason: "No cost. Keep.", signals };
   const realCeiling = REAL_CONF.has(confidence) && ceilingPct != null && cycles >= MIN_CYCLES;
   // Ceiling pressure is independent of engagement (cycle history), so a tool you
   // regularly max is a confident keep even before the activity feed is on.
@@ -1025,14 +1025,14 @@ export function subscriptionVerdict({ cost, activeDays = 0, ceilingPct = null, c
   // it, read "collecting" and point at the fix. Prevents the old wrong "review
   // Claude" verdict from reappearing on missing data.
   if (!engagementReliable)
-    return { verdict: "collecting", signals, reason: "Turn on the activity feed (push migration 13) — hands-on hours and active days aren't flowing yet." };
+    return { verdict: "collecting", signals, reason: "Turn on the activity feed (push migration 13). Hands-on hours and active days aren't flowing yet." };
   if (activeDays >= KEEP_DAYS)
-    return { verdict: "keep", signals, reason: `You lean on it — ${activeDays} of the last 30 days.` };
+    return { verdict: "keep", signals, reason: `Used ${activeDays} of the last 30 days.` };
   if (activeDays <= LOW_DAYS && realCeiling && ceilingPct < 60)
-    return { verdict: "review", signals, reason: `Used ${activeDays} of 30 days, never above ~${Math.round(ceilingPct)}% of a window — a cheaper tier likely covers you.` };
+    return { verdict: "review", signals, reason: `Used ${activeDays} of 30 days, never above ~${Math.round(ceilingPct)}% of a window. A cheaper tier likely covers you.` };
   if (activeDays <= LOW_DAYS)
     return { verdict: "collecting", signals, reason: activeDays === 0
-      ? "No measured use in 30 days yet — need a reliable read before judging."
+      ? "No measured use in 30 days yet. Need a reliable read before judging."
       : `Used ${activeDays} of 30 days; usage confidence still low.` };
   return { verdict: "keep", signals, reason: `Used ${activeDays} of the last 30 days.` };
 }
@@ -1178,7 +1178,7 @@ export function subscriptionsOf(rollups, { costs = {}, engagement = {}, waste = 
     const subReliable = engagementReliable && s.tools.some((t) => engagement[t] != null);
     let { verdict, reason } = subscriptionVerdict({ cost, activeDays, ceilingPct, confidence, cycles, engagementReliable: subReliable });
     if (engagementReliable && !subReliable && verdict === "collecting")
-      reason = "No activity feed covers this plan's tools yet — nothing measured to judge it on.";
+      reason = "No activity feed covers this plan's tools yet. Nothing measured to judge it on.";
     if ((cost == null || cost === 0) && s.tools.some(t => t === "Agent Opus" || t === "HeyGen")) {
       cost = null;
       verdict = "cost-needed";
@@ -1340,11 +1340,21 @@ export function settingsActivityRingModel(days, endDay) {
 
 // Panel 2 — pools where unused genuinely = money: prepaid balances and metered
 // credit pools with a real reset. Rate-limit percent windows never appear here.
+export function creditStaleLabel(cr, { isCustom = false, method = null } = {}) {
+  if (!cr) return "";
+  const m = method ?? cr.method ?? null;
+  if (isCustom || m === "manual") return "stale: enter its balance in Credits";
+  if (m === "browser_extension") return "stale: visit to refresh";
+  return "stale: run helper to refresh";
+}
+
 export function creditsAtRisk(rollups) {
   const out = [];
   for (const r of rollups || []) {
+    const hasPercentWindow = (r.buckets || []).some((x) => x.unit === "percent");
     const b = (r.buckets || []).find((x) => (x.unit === "credits" || x.unit === "usd") && x.reset_at)
-      || (r.buckets || []).find((x) => x.reset_kind === "none" && x.unit && x.unit !== "percent");
+      || (r.buckets || []).find((x) => x.reset_kind === "none" && x.unit && x.unit !== "percent"
+          && (!hasPercentWindow || x.remaining != null));
     if (!b) continue;
     out.push({
       tool: r.tool,
@@ -1352,6 +1362,7 @@ export function creditsAtRisk(rollups) {
       unit: b.unit || "credits",
       resetAt: b.reset_at || null,
       stale: !!b.is_stale,
+      method: b.method ?? null,
       // TT-047: never-expires is the rollover rule, not the reset cadence. A pool
       // can reset its SPEND counter monthly (reset_kind 'fixed') while the balance
       // itself accumulates and never expires — Claude usage credits, Agent Opus.

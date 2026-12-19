@@ -40,7 +40,7 @@ No semantic divergence was found.
 
 Reopening an existing store applies only migrations it has not seen —
 `tokenburn_schema_version` tracks them — so startup is cheap and idempotent.
-There are 65 of them, plus `seed.sql`, which is tracked by the same table under
+There are 66 of them, plus `seed.sql`, which is tracked by the same table under
 its own sentinel rather than by "is `tool_catalog` empty" — later migrations add
 catalog rows, so emptiness stopped being a reliable signal.
 

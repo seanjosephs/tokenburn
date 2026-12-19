@@ -645,8 +645,8 @@ test("the period chain is drawn horizontally, and says so when it is broken", ()
   // not broken (migration 43).
   assert.match(app, /const chainFaults = periodChainFaults\(ribbon, server\?\.status \?\? "active"\);/);
   assert.match(app, /flex:`0 0 \$\{seg\.weight\}%`/, "segment width is proportional to days covered");
-  assert.match(app, /billing history complete — past days keep the rate paid then/);
-  assert.match(app, /history issue — \$\{chainFaults\.join\(" · "\)\}/);
+  assert.match(app, /billing history complete\. Past days keep the rate paid then/);
+  assert.match(app, /history issue: \$\{chainFaults\.join\(" · "\)\}/);
   assert.match(css, /\.settings-ribbon-track\{[^}]*display:flex/s);
   assert.match(css, /\.settings-ribbon-seg\.is-open\{[^}]*border-color:#00E5FF/s);
   assert.match(css, /\.settings-ribbon-note\.is-broken\{color:#ef4444\}/);
@@ -1054,14 +1054,14 @@ test("the preview and migration 44 derive the same row, field for field", () => 
 
 test("the derived row reads back as one plain-English sentence", () => {
   assert.equal(subs.describeCustomShape(CUSTOM_BRANCHES.renewing),
-    "a renewing allotment of 5,000 credits, resetting monthly from 15 Sep at $20 a month — what you don't spend is gone.");
+    "a renewing allotment of 5,000 credits, resetting monthly from 15 Sep at $20 a month. What you don't spend is gone.");
   assert.equal(subs.describeCustomShape(CUSTOM_BRANCHES.rollover),
-    "a balance of 1,500 credits topped up monthly from 6 Sep at $99 a month — what you don't spend carries forward.");
+    "a balance of 1,500 credits topped up monthly from 6 Sep at $99 a month. What you don't spend carries forward.");
   assert.equal(subs.describeCustomShape(CUSTOM_BRANCHES.prepaid),
     "a prepaid balance of $250 that never resets.");
   // The price is optional and never invented.
   assert.equal(subs.describeCustomShape({ ...CUSTOM_BRANCHES.renewing, price: "" }),
-    "a renewing allotment of 5,000 credits, resetting monthly from 15 Sep — what you don't spend is gone.");
+    "a renewing allotment of 5,000 credits, resetting monthly from 15 Sep. What you don't spend is gone.");
   // Dry and factual: no hype, no exclamation, no capitalised announcement.
   for (const draft of Object.values(CUSTOM_BRANCHES)) {
     const line = subs.describeCustomShape(draft);
@@ -1139,7 +1139,7 @@ test("a no-reset monthly pool reads as recurring, never free", () => {
   assert.equal(annual, "a prepaid balance of $40 that never resets, $480 a year.");
   const oneTime = subs.describeCustomShape(
     { name: "Fal", provider: "fal.ai", amount: "40", unit: "usd", resetDate: "", rollover: false, price: "40", chargeCadence: "none" });
-  assert.equal(oneTime, "a prepaid balance of $40 that never resets — $40 recorded as what it cost.");
+  assert.equal(oneTime, "a prepaid balance of $40 that never resets, $40 recorded as what it cost.");
 });
 
 test("a dated grant billed annually is expressible — the HeyGen shape (bills yearly, grants monthly)", () => {
@@ -1150,7 +1150,7 @@ test("a dated grant billed annually is expressible — the HeyGen shape (bills y
   assert.equal(heygen.cadence, "annual");          // billed annually (the charge clock)
   assert.equal(subs.describeCustomShape(
     { name: "HeyGen", provider: "HeyGen", amount: "1706", unit: "credits", resetDate: "2026-09-07", rollover: false, price: "288", chargeCadence: "annual" }),
-    "a renewing allotment of 1,706 credits, resetting monthly from 7 Sep at $288 a year — what you don't spend is gone.");
+    "a renewing allotment of 1,706 credits, resetting monthly from 7 Sep at $288 a year. What you don't spend is gone.");
 });
 
 test("charge is independent of refill in the preview too: a dated grant billed once still shows its price", () => {
@@ -1158,10 +1158,10 @@ test("charge is independent of refill in the preview too: a dated grant billed o
   // charge on the no-reset branch; a dated grant billed 'once' dropped the price.
   assert.equal(subs.describeCustomShape(
     { name: "Freepik", provider: "Freepik", amount: "5000", unit: "credits", resetDate: "2026-09-15", rollover: false, price: "20", chargeCadence: "none" }),
-    "a renewing allotment of 5,000 credits, resetting monthly from 15 Sep, $20 paid once — what you don't spend is gone.");
+    "a renewing allotment of 5,000 credits, resetting monthly from 15 Sep, $20 paid once. What you don't spend is gone.");
   assert.equal(subs.describeCustomShape(
     { name: "Sora", provider: "OpenAI", amount: "1500", unit: "credits", resetDate: "2026-09-06", rollover: true, price: "99", chargeCadence: "none" }),
-    "a balance of 1,500 credits topped up monthly from 6 Sep, $99 paid once — what you don't spend carries forward.");
+    "a balance of 1,500 credits topped up monthly from 6 Sep, $99 paid once. What you don't spend carries forward.");
 });
 
 test("the preview asks, it does not guess: a price with the charge untouched states no cadence", () => {
@@ -1236,7 +1236,7 @@ test("a custom tool is refused the name of a catalog preset, and steered to the 
   assert.match(dup.errors.name, /already track Freepik/);
   assert.match(customMigration(), /you already have a custom tool called % — rename this one/);
   assert.equal(subs.validateCustomDraft({ ...CUSTOM_BRANCHES.renewing, name: "   " }).errors.name,
-    "A name is required — it is the only thing identifying a custom tool.");
+    "A name is required. It is the only thing identifying a custom tool.");
 });
 
 test("the card sends only the answers it was given, under the RPC's own argument names", () => {
@@ -1279,7 +1279,7 @@ test("Custom tool form calls the sibling RPC and keeps its own status line", () 
   assert.ok(handler.indexOf("validateCustomDraft") < handler.indexOf("sb.rpc"));
   assert.match(handler, /if \(!checked\.valid\) \{ setCustomMsg\(""\); return; \}/);
   assert.match(handler, /onChanged\?\.\(\)/);
-  const success = /setCustomMsg\(`added \$\{checked\.value\.name\} — ([^`]+)`\)/.exec(handler);
+  const success = /setCustomMsg\(`added \$\{checked\.value\.name\}: ([^`]+)`\)/.exec(handler);
   assert.ok(success, "the success copy names the tool that was added");
   assert.match(success[1], /nothing can feed it automatically/);
   assert.doesNotMatch(success[1], /helper tick|extension visit|dial appears/);
@@ -1338,7 +1338,11 @@ test("a custom row is never told to refresh a page that cannot exist", () => {
   // "visit to refresh" is the remedy for a catalog tool the extension reads on a
   // page visit. TT-071 makes owner-named tools common, and nothing can ever visit
   // one — the only thing that moves the number is Sean typing it.
-  assert.match(app, /const crStaleText = cr && isCustomTool\(cr\.tool\) \? "stale — enter its balance in Credits" : "stale — visit to refresh";/);
+  assert.match(app, /const crStaleText = creditStaleLabel\(cr, \{ isCustom: cr && isCustomTool\(cr\.tool\), method: creditStaleMethod \}\);/);
+  assert.equal(derive.creditStaleLabel({ tool: "Freepik" }, { isCustom: true, method: "browser_extension" }), "stale: enter its balance in Credits");
+  assert.equal(derive.creditStaleLabel({ tool: "Claude Code" }, { isCustom: false, method: "api_endpoint" }), "stale: run helper to refresh");
+  assert.equal(derive.creditStaleLabel({ tool: "Claude Code" }, { isCustom: false, method: "manual" }), "stale: enter its balance in Credits");
+  assert.equal(derive.creditStaleLabel({ tool: "Google Flow" }, { isCustom: false, method: "browser_extension" }), "stale: visit to refresh");
   assert.equal(derive.isCustomTool("Freepik"), true);
   assert.equal(derive.isCustomTool("Cursor"), false);
   assert.equal(derive.isCustomTool("Google Flow"), false);
@@ -1625,7 +1629,22 @@ test("Ultra's empty state no longer points at the retired --instantiate flag", (
   const app = appSource();
   assert.ok(!app.includes("run the helper (--instantiate)"),
     "the picker replaced --instantiate as the way to add a tool");
-  assert.match(app, /No dials yet — pick the tools you pay for in <b class="text-ink">Settings<\/b>/);
+  assert.match(app, /No dials yet\. Pick the tools you pay for in <b class="text-ink">Settings<\/b>/);
+});
+
+test("Settings summary header resolves serverSubFor and storedFor for commitment and due renewals", () => {
+  const app = appSource();
+  const css = htmlSource();
+  assert.doesNotMatch(app, /monthlyCommitmentForSub\(row\.server, row\.conf\)/);
+  assert.doesNotMatch(app, /activeRows\.filter\(\(row\) => !!row\.dueRenewal\)/);
+  assert.match(app, /monthlyCommitmentForSub\(serverSubFor\(row\), rowConf\)/);
+  assert.match(app, /marks\.bySubscription\[srv\.id\]/);
+  assert.match(css, /\.settings-summary-metrics\{[^}]*gap:12px/);
+  const total =
+    subs.monthlyCommitmentForSub({ cadence: "monthly", price: 100 }, {}) +
+    subs.monthlyCommitmentForSub({ cadence: "annual", price: 240 }, {}) +
+    subs.monthlyCommitmentForSub(null, { cadence: "monthly", price: 20 });
+  assert.equal(total, 140);
 });
 
 test("healthz reports what the browser cannot see for itself", async () => {

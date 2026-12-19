@@ -101,9 +101,9 @@ function rowHTML(m, i) {
   const cyclable = m.windows > 1;
   const mark = cyclable
     ? `<span class="wmark" title="click to switch window">${m.windowIdx + 1}/${m.windows}</span>` : "";
-  const title = m.visit ? `${m.tool} — click to open and re-feed` : m.tool;
+  const title = m.visit ? `${m.tool}: click to open and re-feed` : m.tool;
   const opens = openUrlFor(m.tool);
-  const iconTitle = opens ? `Open ${m.tool} — ${opens.replace(/^https:\/\//, "")}` : `Refresh ${m.tool}`;
+  const iconTitle = opens ? `Open ${m.tool}: ${opens.replace(/^https:\/\//, "")}` : `Refresh ${m.tool}`;
   const pctTitle = m.stateLabel ? `${m.stateLabel} indicator` : "availability";
   return `
   <div class="row${m.dim ? " dim" : ""}${cyclable ? " cyclable" : ""}${m.visit ? " visit" : ""}" data-i="${i}" data-tool="${esc(m.tool)}" title="${esc(title)}">
@@ -144,7 +144,7 @@ function render() {
   const s = readSettings();
   const visible = rollups.filter((r) => !stripHidden(r.tool, s));
   if (!visible.length) {
-    list.innerHTML = `<div class="empty">All tools hidden — use the gear to show them again.</div>`;
+    list.innerHTML = `<div class="empty">All tools hidden. Use the gear to show them again.</div>`;
     list._models = [];
     updatedStamp();
     fitWindow();
@@ -454,7 +454,7 @@ function renderSettings() {
   const s = readSettings();
   panel.innerHTML =
     `<div class="sethead">Menu bar</div>
-     <p class="setnote">Which window each tool shows in the menu bar, and whether it shows at all — unchecked tools leave the menu bar and this panel's list. Every tool stays listed here.</p>` +
+     <p class="setnote">Which window each tool shows in the menu bar, and whether it shows at all. Unchecked tools leave the menu bar and this panel's list. Every tool stays listed here.</p>` +
     rollups.map((r) => {
       const tool = r.tool;
       const win = windowPrefFor(tool, s), shown = !stripHidden(tool, s);

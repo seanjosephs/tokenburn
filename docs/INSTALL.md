@@ -60,7 +60,7 @@ The first start creates the database and applies the schema. It takes about
 
 ```
 Tokenburn local store  ->  /Users/you/Library/Application Support/Tokenburn/pgdata
-applied 65 new migration(s)
+applied 66 new migration(s)
 API + dashboard        ->  http://127.0.0.1:6601/
 ```
 
@@ -79,11 +79,11 @@ curl -s http://127.0.0.1:6601/healthz
 ```
 
 ```json
-{"ok":true,"engine":"pglite","dataDir":"/Users/you/Library/Application Support/Tokenburn/pgdata","migrationsRun":65, …}
+{"ok":true,"engine":"pglite","dataDir":"/Users/you/Library/Application Support/Tokenburn/pgdata","migrationsRun":66, …}
 ```
 
 The real body carries a few more fields after those (where the helper and the
-extension live). `migrationsRun` is 65 on a first start and 0 on every start after.
+extension live). `migrationsRun` is 66 on a first start and 0 on every start after.
 
 ### Where your data lives
 
@@ -345,7 +345,7 @@ commands refuse to run while the store is up, rather than racing it.
 | Check | How | Expect |
 |---|---|---|
 | store is up | `curl -s localhost:6601/healthz` | `"ok":true`, `"engine":"pglite"` |
-| schema applied | same response | `"migrationsRun":65` on a first start |
+| schema applied | same response | `"migrationsRun":66` on a first start |
 | presets loaded | `curl -s 'localhost:6601/rest/v1/tool_catalog?select=slug'` | 28 rows |
 | dashboard serves | open http://127.0.0.1:6601/ | the Tokenburn wordmark, ULTRA / SETTINGS |
 | a dial exists | add one tool in Settings | a ring or a rail number appears |

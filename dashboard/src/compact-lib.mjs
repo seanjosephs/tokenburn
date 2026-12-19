@@ -27,8 +27,8 @@ export const flagOn = (v) => v === "1";
 // Pin button hover text — states the gesture it OFFERS, not the current state.
 export function pinTitle(pinned) {
   return pinned
-    ? "unpin — hide when clicking away"
-    : "pin — keep this panel open";
+    ? "unpin: hide when clicking away"
+    : "pin: keep this panel open";
 }
 
 // ---- launch auto-wake (opt-in, default off) ----
@@ -324,7 +324,7 @@ export function rowModel(r, nowMs, opts = {}) {
   // it so a click resets it (Sean 2026-07-09). Never borrow a sibling window's %.
   if (noReading) {
     const sa = staleAction(r);
-    return lines(label, sa?.url ? sa.text : "no reading — click to refresh",
+    return lines(label, sa?.url ? sa.text : "no reading. Click to refresh",
                  { hint: sa?.text || null, visit: sa?.url || null });
   }
   return lines(label, `resets ${fmtCountdown(winSec)}`, { live: true });

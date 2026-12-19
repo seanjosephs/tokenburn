@@ -526,7 +526,7 @@ export function planImport(subCosts, clientSubs, index, { catalogAsOf = null } =
     const { sub, status } = resolveSubscription(clientSub, index);
     if (status !== "matched") {
       skipped.push({ key, reason: status === "split"
-        ? "its tools map to different server subscriptions — resolve by hand"
+        ? "its tools map to different server subscriptions. Resolve by hand."
         : "no server subscription covers these tools yet", status, tools: clientSub.tools });
       continue;
     }
@@ -1063,13 +1063,13 @@ export function describeCustomShape(draft) {
   const per = shape.cadence === "annual" ? "a year" : shape.cadence === "monthly" ? "a month" : null;
   const rate = money && answered ? (per ? ` at ${money} ${per}` : `, ${money} paid once`) : "";
   if (shape.reset_kind === "none") {
-    const charge = money && answered ? (per ? `, ${money} ${per}` : ` — ${money} recorded as what it cost`) : "";
+    const charge = money && answered ? (per ? `, ${money} ${per}` : `, ${money} recorded as what it cost`) : "";
     return `a prepaid balance of ${amount} that never resets${charge}.`;
   }
   if (shape.rollover) {
-    return `a balance of ${amount} topped up monthly from ${on}${rate} — what you don't spend carries forward.`;
+    return `a balance of ${amount} topped up monthly from ${on}${rate}. What you don't spend carries forward.`;
   }
-  return `a renewing allotment of ${amount}, resetting monthly from ${on}${rate} — what you don't spend is gone.`;
+  return `a renewing allotment of ${amount}, resetting monthly from ${on}${rate}. What you don't spend is gone.`;
 }
 
 // Validation runs BEFORE the RPC so a reasonable answer gets a sentence in the
@@ -1086,13 +1086,13 @@ export function validateCustomDraft(draft, { catalogNames = [], toolNames = [] }
   const unit = CUSTOM_UNITS.some(([value]) => value === draft?.unit) ? draft.unit : "credits";
 
   const sameName = (a, b) => String(a).trim().toLowerCase() === b.toLowerCase();
-  if (!name) errors.name = "A name is required — it is the only thing identifying a custom tool.";
+  if (!name) errors.name = "A name is required. It is the only thing identifying a custom tool.";
   else {
     // Both of these are refused by the RPC too. Catching them here is what turns
     // a raise into a sentence beside the field that caused it.
     const clash = catalogNames.find((c) => sameName(c, name));
     const mine = toolNames.find((t) => sameName(t, name));
-    if (clash) errors.name = `${clash} is already in the catalog — add it from the list above so its dial can be fed automatically.`;
+    if (clash) errors.name = `${clash} is already in the catalog. Add it from the list above so its dial can be fed automatically.`;
     else if (mine) errors.name = `You already track ${mine}. Rename this one, or edit the one you have.`;
   }
   // subscriptions.provider is `text not null` (migration 21). A blank one comes
@@ -1102,7 +1102,7 @@ export function validateCustomDraft(draft, { catalogNames = [], toolNames = [] }
   // A tool with no bucket produces no bucket_status row, no rollup, and is
   // therefore invisible on every surface. The number is what makes the row exist.
   const amount = amountText === "" ? null : Number(amountText);
-  if (amountText === "") errors.amount = "Without a number there is no dial — this is what gets drawn.";
+  if (amountText === "") errors.amount = "Without a number there is no dial. This is what gets drawn.";
   else if (!isFinite(amount)) errors.amount = "That is not a number.";
   else if (amount <= 0) errors.amount = "The amount has to be more than zero.";
   else if (amount >= 1e12) errors.amount = "That is too large to store (12 digits before the decimal).";
@@ -1113,7 +1113,7 @@ export function validateCustomDraft(draft, { catalogNames = [], toolNames = [] }
   else if (price != null && price >= 1e10) errors.price = "That is too large to store (10 digits before the decimal).";
 
   const resetDate = resetText === "" ? null : customResetDate(resetText);
-  if (resetText !== "" && resetDate == null) errors.resetDate = "Use the date picker — a partial date has nowhere to land.";
+  if (resetText !== "" && resetDate == null) errors.resetDate = "Use the date picker. A partial date has nowhere to land.";
 
   // The charge axis is asked outright (TT-076): once a real price is on the card,
   // how often it charges is a fact to state, not one to guess. A blank would land
@@ -1122,7 +1122,7 @@ export function validateCustomDraft(draft, { catalogNames = [], toolNames = [] }
   // no charge to classify, so the control stays optional there.
   const chargeCadence = CHARGE_CADENCES.includes(draft?.chargeCadence) ? draft.chargeCadence : "";
   if (price != null && price > 0 && !chargeCadence) {
-    errors.chargeCadence = "Say how often this charges — once, monthly, or yearly — so its real cost is counted.";
+    errors.chargeCadence = "Say how often this charges (once, monthly, or yearly) so its real cost is counted.";
   }
 
   if (Object.keys(errors).length) return { valid: false, errors, value: null };
@@ -1391,14 +1391,14 @@ export function catalogFeedInfo(catalogRow = {}) {
     return {
       kind: "cli",
       badge: "CLI",
-      addMessage: `added ${name} — reads from the agy CLI when installed on PATH, or update balances in Settings → Credits`,
+      addMessage: `added ${name}: reads from the agy CLI when installed on PATH, or update balances in Settings → Credits`,
     };
   }
   if (CLI_FED_SLUGS.has(slug) || method === "local_file") {
     return {
       kind: "cli",
       badge: "CLI",
-      addMessage: `added ${name} — the local helper feeds its dial automatically every 5 minutes`,
+      addMessage: `added ${name}: the local helper feeds its dial automatically every 5 minutes`,
     };
   }
   // tool_catalog.default_method is the store's ingest_method enum, whose value
@@ -1407,20 +1407,20 @@ export function catalogFeedInfo(catalogRow = {}) {
     return {
       kind: "extension",
       badge: "Extension",
-      addMessage: `added ${name} — the Chrome extension feeds its dial when you visit its usage page`,
+      addMessage: `added ${name}: the Chrome extension feeds its dial when you visit its usage page`,
     };
   }
   if (method === "api_endpoint") {
     return {
       kind: "api",
       badge: "API Key",
-      addMessage: `added ${name} — configure its API key in the helper to poll automatically, or update balances in Settings → Credits`,
+      addMessage: `added ${name}: configure its API key in the helper to poll automatically, or update balances in Settings → Credits`,
     };
   }
   return {
     kind: "manual",
     badge: "Manual",
-    addMessage: `added ${name} — manual balance tracking; enter its balance in Settings → Credits whenever it changes`,
+    addMessage: `added ${name}: manual balance tracking; enter its balance in Settings → Credits whenever it changes`,
   };
 }
 

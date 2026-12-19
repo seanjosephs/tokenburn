@@ -121,7 +121,7 @@ async function handleReadings(readings) {
       confidence: r.confidence,
       seenAt: nowMs,
       wrote: false,
-      note: id ? null : `no bucket — instantiate '${r.tool}' first`,
+      note: id ? null : `no bucket: instantiate '${r.tool}' first`,
     };
     if (!id) continue;
     const row = buildRow(r, id);

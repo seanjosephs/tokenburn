@@ -112,7 +112,7 @@ test('readActivity: aggregates sessions/turns/minutes/projects per local day, in
       + codexLine(T(20), 'turn_context'),
     );
 
-    const rows = await readActivity({ claudeDir, codexDir, statePath, now });
+    const rows = await readActivity({ claudeDir, claudeEnterpriseDir: join(root, 'nope-ent'), codexDir, antigravityDir: join(root, 'nope-agy'), statePath, now });
     const claude = rows.find((r) => r.tool_slug === 'claude-code');
     const codex = rows.find((r) => r.tool_slug === 'codex');
     assert.equal(claude.day, dayKey(now - 60 * MIN));
@@ -127,13 +127,13 @@ test('readActivity: aggregates sessions/turns/minutes/projects per local day, in
 
     // incremental: appending one more assistant message bumps turns without double-counting old lines
     appendFileSync(join(pB, 'sess-2.jsonl'), claudeLine(T(5), 'assistant', 'sess-2', 'm4'));
-    const rows2 = await readActivity({ claudeDir, codexDir, statePath, now });
+    const rows2 = await readActivity({ claudeDir, claudeEnterpriseDir: join(root, 'nope-ent'), codexDir, antigravityDir: join(root, 'nope-agy'), statePath, now });
     const claude2 = rows2.find((r) => r.tool_slug === 'claude-code');
     assert.equal(claude2.turns, 4);
     assert.equal(claude2.sessions, 2);
 
     // a third run with nothing new emits the same aggregates (idempotent)
-    const rows3 = await readActivity({ claudeDir, codexDir, statePath, now });
+    const rows3 = await readActivity({ claudeDir, claudeEnterpriseDir: join(root, 'nope-ent'), codexDir, antigravityDir: join(root, 'nope-agy'), statePath, now });
     assert.deepEqual(rows3.find((r) => r.tool_slug === 'claude-code'), claude2);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -142,7 +142,7 @@ test('readActivity: disabled or missing dirs -> clean empty', async () => {
   const root = mkdtempSync(join(tmpdir(), 'tt-activity-'));
   try {
     const statePath = join(root, 'state.json');
-    assert.deepEqual(await readActivity({ claudeDir: join(root, 'nope'), codexDir: join(root, 'nope2'), statePath }), []);
+    assert.deepEqual(await readActivity({ claudeDir: join(root, 'nope'), claudeEnterpriseDir: join(root, 'nope-ent'), codexDir: join(root, 'nope2'), antigravityDir: join(root, 'nope-agy'), statePath }), []);
     assert.deepEqual(await readActivity({ statePath, config: { enabled: false } }), []);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

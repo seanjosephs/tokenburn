@@ -117,8 +117,8 @@ test("every plan has a unique id — ids are the key a saved selection resolves 
 
 test("xAI carries the SuperGrok tiers — the old catalog only had X Premium", () => {
   const labels = planOptions("xAI").map((p) => p.label);
-  assert.ok(labels.some((l) => /SuperGrok — \$30/.test(l)), "SuperGrok $30 must exist");
-  assert.ok(labels.some((l) => /SuperGrok Plus — \$100/.test(l)), "SuperGrok Plus $100 must exist");
+  assert.ok(labels.some((l) => /SuperGrok: \$30/.test(l)), "SuperGrok $30 must exist");
+  assert.ok(labels.some((l) => /SuperGrok Plus: \$100/.test(l)), "SuperGrok Plus $100 must exist");
   // X Premium rows stay (they're real, and bundle Grok) but must say so.
   assert.ok(labels.every((l) => !/^Premium/.test(l)), "X Premium rows must be labelled as X Premium");
   // Heavy's price is unknown — a guessed number is worse than a missing row.
@@ -137,7 +137,7 @@ test("Cloudflare monthly is $25/$250 — the old catalog shipped the annual rate
 test("GitHub Copilot carries Pro+ and Max with dollar-denominated credits", () => {
   assert.equal(find("GitHub", /Pro\+/).price, 39);
   assert.equal(find("GitHub", /Max/).price, 100);
-  assert.match(find("GitHub", /Copilot Pro —/).quota, /\$15/);
+  assert.match(find("GitHub", /Copilot Pro:/).quota, /\$15/);
 });
 
 test("Cursor carries Pro+ and Ultra (were missing entirely)", () => {
@@ -172,9 +172,9 @@ test("planMeta resolves provider defaults and per-plan overrides", () => {
   assert.equal(official.verifiedOn, CATALOG.Anthropic.verifiedOn);
   assert.match(official.verifiedOn, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(official.availability, "open");
-  // A plan's own date wins over its provider's.
+  // A plan's own date wins over its provider's (Business was re-read on docs.github.com on 2026-12-19).
   const business = planMeta("GitHub", find("GitHub", /Business/));
-  assert.equal(business.verifiedOn, "2026-12-09");
+  assert.equal(business.verifiedOn, "2026-12-19");
   assert.notEqual(business.verifiedOn, CATALOG.GitHub.verifiedOn);
 
   // HeyGen's upper Pro tiers could not be reconfirmed — they must say so even
@@ -204,11 +204,18 @@ test("resolvePlan prefers id, then label, and only then the legacy index", () =>
 // is the ledger's grouping key (derive.js subscriptionKey), so it gets the same
 // name subscriptions.label does. These lock the derivation the field defaults to.
 
-test("planTier strips the price half of a catalog label", () => {
+test("planTier strips the price half of a catalog label (both current ': ' and legacy ' — ')", () => {
+  assert.equal(planTier("Pro: $20/mo · $192/yr"), "Pro");
   assert.equal(planTier("Pro — $20/mo · $192/yr"), "Pro");
-  assert.equal(planTier("Max 20x — $200/mo"), "Max 20x");
-  assert.equal(planTier("AI Pro — $19.99/mo · 5 TB"), "AI Pro");
-  assert.equal(planTier("Pro 1,000 cr — $49/mo · $488/yr"), "Pro 1,000 cr");
+  assert.equal(planTier("Max 20x: $200/mo"), "Max 20x");
+  assert.equal(planTier("AI Pro: $19.99/mo · 5 TB"), "AI Pro");
+  assert.equal(planTier("Pro 1,000 cr: $49/mo · $488/yr"), "Pro 1,000 cr");
+});
+
+test("resolvePlan matches legacy em-dash labels saved before 0.2.0", () => {
+  const plans = planOptions("Cursor");
+  const resolved = resolvePlan(plans, { label: "Pro — $20/mo · $192/yr" });
+  assert.equal(resolved?.id, "pro");
 });
 
 test("planTier leaves a label that carries no price alone", () => {

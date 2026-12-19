@@ -15,7 +15,7 @@
 //
 // and stops the store and deletes the folder. Your own store is never opened:
 // it is not running, and this one is a different folder.
-import { fetchStoreFacts, storeFactLines, observationLines, startScratchStore, addAllPresets, answers, INSTALLED_PORT, scrub } from "./lib.mjs";
+import { fetchStoreFacts, storeFactLines, observationLines, startScratchStore, addAllPresets, answers, INSTALLED_PORT, scrub, isMain } from "./lib.mjs";
 import { fileURLToPath } from "node:url";
 
 const PORT = Number(process.env.TOKENBURN_EVIDENCE_PORT) || INSTALLED_PORT;
@@ -96,6 +96,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   main().catch((e) => { tell(`extension check failed: ${scrub(e.message)}`); process.exit(1); });
 }

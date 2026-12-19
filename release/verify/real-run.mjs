@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   scrub, findHelperConfig, readJson, fetchStoreFacts, storeFactLines, observationLines,
-  startScratchStore, addAllPresets, INSTALLED_PORT,
+  startScratchStore, addAllPresets, INSTALLED_PORT, isMain,
 } from "./lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -105,4 +105,4 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
+if (isMain(import.meta.url)) await main();
