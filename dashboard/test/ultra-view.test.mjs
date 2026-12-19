@@ -16,10 +16,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { groupByTool, ultraLayoutModel, gaugeBuckets, isWindowGauge, windowRingModel, windowDays } from "../src/derive.js";
+import { groupByTool, ultraLayoutModel, gaugeBuckets, isWindowGauge, windowRingModel, windowDays, ultraFocusDetailModel, hidesStaleFive, cardVerdict, paceState } from "../src/derive.js";
 import {
   monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
   gaugeBandModels, bandGeometry, worstBandVerdict, bandBadgeLabel,
+  resetCreditsBadgeModel, dialCreditChipModel,
+  ultraEditReorder, ultraEditHide, ultraEditShow, ultraEditFlip, ultraEditToEntries,
 } from "../src/ultra-lib.mjs";
 import { indexSubscriptions, ultraCostConf, subscriptionStorageKey, withWindowCost, planMonthlyPrice } from "../src/subs.js";
 
@@ -487,7 +489,7 @@ test("the credit rail keys on the bucket and formats money as money", () => {
   const rail = source.slice(source.indexOf("function UltraCreditRail("), source.indexOf("function UltraAvailabilityBars("));
   // One tool can put two rows on the rail (HeyGen does, live), so key=${tool}
   // silently drops one of them.
-  assert.match(rail, /class="ultra-credit-compact" key=\$\{entry\.id\}/);
+  assert.match(rail, /ultra-credit-compact[\s\S]*?key=\$\{entry\.id\}/);
   assert.doesNotMatch(rail, /ultra-credit-compact" key=\$\{tool\}/);
   assert.match(rail, /formatBalance\(bucket\.remaining, bucket\.unit\)/);
   assert.doesNotMatch(rail, /Number\.isInteger\(\+bucket\.remaining\)/);
@@ -525,7 +527,7 @@ test("the fitGauges column arithmetic measures one real row", () => {
   // one below 1200px. It measures the real children of the first row, taking
   // the column count from the grid the stylesheet actually produced.
   const source = appSource();
-  const fit = source.slice(source.indexOf("const fitGauges = () => {"), source.indexOf("// Both, deliberately."));
+  const fit = source.slice(source.indexOf("const fitGauges = () => {"), source.indexOf("const ro = new ResizeObserver(fitGauges);"));
   assert.match(fit, /const row = slots\.slice\(0, css\.gridTemplateColumns\.split\(" "\)\.filter\(Boolean\)\.length \|\| 1\);/);
   assert.match(fit, /row\.reduce\(\(n, el\) => n \+ el\.offsetWidth, 0\)/);
   assert.match(fit, /Math\.min\(1, have \/ need\)/);
@@ -552,11 +554,11 @@ test("index.html defines every class the pool ring and the stage note use", () =
   assert.match(css, /\.ultra-credit-icon-compact\.is-pool>svg\{position:absolute/);
 });
 
-test("the gauge row has one column per dial, up to three", () => {
+test("the gauge row has one column per dial, up to the configured column limit", () => {
   // A fixed three columns, anchored right, put a stack with one or two dials
   // off the left edge behind the empty columns.
   assert.match(htmlSource(), /\.ultra-gauge-grid\{[^}]*grid-template-columns:repeat\(var\(--ultra-gauge-cols,3\),440px\)/);
-  assert.match(appSource(), /class="ultra-gauge-grid" ref=\$\{gridRef\} style=\$\{\{"--ultra-gauge-cols": Math\.min\(3, stage\.slots\.length\)\}\}>/);
+  assert.match(appSource(), /class="ultra-gauge-grid" ref=\$\{gridRef\} style=\$\{\{"--ultra-gauge-cols": Math\.min\(maxCols, stage\.slots\.length\)\}\}>/);
 });
 
 test("the <=1200px rule still owns the layout, and a pool dial obeys it", () => {
@@ -680,10 +682,10 @@ test("the renewal mark is mounted on the window dial, the pool ring, and the rai
 
 test("UltraView receives renewals and computes marks; App threads them and the focus callback", () => {
   const app = codeOnly(appSource());
-  assert.match(app, /function UltraView\(\{[^)]*renewals, onFocusSubscription, ultraPlacement \}\)/);
+  assert.match(app, /function UltraView\(\{[^)]*renewals, onFocusSubscription, ultraPlacement/);
   assert.match(app, /const marks = useMemo\(\(\) => renewalMarks\(renewals\), \[renewals\]\);/);
   assert.match(app, /<\$\{UltraView\}[\s\S]*?renewals=\$\{data\.renewals\} onFocusSubscription=\$\{focusSubscription\}/);
-  assert.match(app, /mark=\$\{marks\.byTool\[slot\.tool\]\} onRenewal=\$\{openRenewal\}/);
+  assert.match(app, /mark=\$\{editLayout \? null : marks\.byTool\[slot\.tool\]\} onRenewal=\$\{openRenewal\}/);
   assert.match(app, /marks=\$\{marks\.byTool\} onRenewal=\$\{openRenewal\}/);
 });
 
@@ -737,7 +739,7 @@ test("UltraView receives the subscription tables and builds its rows through ult
   assert.match(app, /const subIndex = indexSubscriptions\(subscriptions \|\| \[\], subscriptionTools \|\| \[\], tools \|\| \[\]\);/);
   assert.match(app, /costs\[s\.key\] = ultraCostConf\(s, subCosts, subIndex, tools, seedFor, subscriptionWindowCost\);/);
   assert.doesNotMatch(app, /s\.key in subCosts \? subCosts\[s\.key\]/, "the display-key read is gone");
-  assert.match(app, /function UltraView\(\{[^)]*subscriptions, subscriptionTools, subscriptionWindowCost, now, onRefresh, renewals, onFocusSubscription, ultraPlacement \}\)/);
+  assert.match(app, /function UltraView\(\{[^)]*subscriptions, subscriptionTools, subscriptionWindowCost, now, onRefresh, renewals, onFocusSubscription, ultraPlacement/);
   assert.match(app, /buildUltraValueRows\(\{ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now \}\)/);
   assert.match(app, /<\$\{UltraView\}[\s\S]*?subscriptions=\$\{data\.subscriptions\} subscriptionTools=\$\{data\.subscriptionTools\} subscriptionWindowCost=\$\{data\.subscriptionWindowCost\}[\s\S]*?renewals=\$\{data\.renewals\}/);
 });
@@ -801,15 +803,16 @@ test("the 30-day cost is asked for over the same local days the activity is coun
   }
 });
 
-// ---- TT-079: the saved placement reaches Ultra and Settings ----
-test("the loader reads ultra_placement defensively and both views receive it", () => {
+// ---- TT-079 + in-place Ultra layout editing ----
+test("the loader reads ultra_placement defensively and Ultra owns in-place layout editing", () => {
   const app = readFileSync(resolve(import.meta.dirname, "../src/app.js"), "utf8");
   assert.match(app, /c\.from\("ultra_placement"\)\.select\("tool_id,surface,position"\)/);
   assert.match(app, /ultraPlacement = r\.error \? null : \(r\.data \|\| \[\]\);/);
-  assert.match(app, /placement: ultraPlacementByName\(ultraPlacement, tools\),/);
+  assert.match(app, /const savedPlacement = useMemo\(\(\) => ultraPlacementByName\(ultraPlacement, tools\), \[ultraPlacement, tools\]\);/);
   assert.match(app, /<\$\{UltraView\}[\s\S]*?ultraPlacement=\$\{data\.ultraPlacement\}/);
   assert.match(app, /<\$\{ValueReport\}[\s\S]*?ultraPlacement=\$\{data\.ultraPlacement\}/);
-  assert.match(app, /<\$\{UltraPlacementSettings\} tools=\$\{tools\} rollups=\$\{rollups\} ultraPlacement=\$\{ultraPlacement\}/);
+  assert.doesNotMatch(app, /function UltraPlacementSettings\(/, "UltraPlacementSettings is replaced by in-place Ultra Edit layout");
+  assert.match(app, /Edit layout<\/button>/);
   assert.match(app, /sb\.rpc\("set_ultra_placement", \{ p_entries: entries \}\)/);
 });
 
@@ -836,4 +839,163 @@ test("fmtAge answers a missing reading with never, not a number", () => {
   const source = appSource();
   const fn = source.slice(source.indexOf("function fmtAge(iso, now){"));
   assert.match(fn.slice(0, 200), /if \(!iso\) return "never";/);
+});
+
+test("gaugeBandModels suppresses dead reconstructed 5-hour ghost when weekly has a fresh measured reading", () => {
+  const ghostFive = {
+    label: "5-hour window", confidence: "reconstructed", reading_expired: true,
+    last_used_percent: 42, used_percent: null, resets_at: "2026-12-08T00:00:00Z",
+    reset_kind: "rolling", reset_interval: "5 hours",
+  };
+  const liveWeek = {
+    label: "weekly cap", confidence: "measured", reading_expired: false,
+    used_percent: 63, resets_at: new Date(Date.now() + 3 * 86400e3).toISOString(),
+    reset_kind: "fixed", reset_interval: "7 days",
+  };
+  const bands = gaugeBandModels({ tool: "Claude Code", five: ghostFive, week: liveWeek, buckets: [ghostFive, liveWeek] });
+  assert.deepEqual(bands.map((b) => b.name), ["week"]);
+
+  // A real measured expired 5-hour reading is still kept as a ghost ring.
+  const measuredGhost = { ...ghostFive, confidence: "measured" };
+  const bandsWithMeasured = gaugeBandModels({ tool: "Gemini", five: measuredGhost, week: liveWeek, buckets: [measuredGhost, liveWeek] });
+  assert.deepEqual(bandsWithMeasured.map((b) => b.name), ["5-hour", "week"]);
+
+  // The focus panel drops the same dead 5-hour row the dial drops, and does not
+  // smuggle it back in as an extra unnamed bar.
+  const focus = ultraFocusDetailModel({ tool: "Claude Code", five: ghostFive, week: liveWeek, buckets: [ghostFive, liveWeek] }, null);
+  assert.deepEqual(focus.windows.map((w) => w.name), ["week"]);
+
+  // A server API reading that omits five_hour drops even a measured leftover.
+  const apiWeek = { ...liveWeek, via: "api_endpoint" };
+  const apiFocus = ultraFocusDetailModel({ tool: "Claude Code", five: measuredGhost, week: apiWeek, buckets: [measuredGhost, apiWeek] }, null);
+  assert.deepEqual(apiFocus.windows.map((w) => w.name), ["week"]);
+  assert.equal(hidesStaleFive({ five: measuredGhost, week: apiWeek }), true);
+});
+
+test("in-place Ultra layout edit helpers reorder, hide, show, flip, and emit RPC entries", () => {
+  const start = { stage: ["Claude Code", "ChatGPT", "Gemini"], rail: ["Google Flow", "HeyGen"] };
+  assert.deepEqual(
+    ultraEditReorder(start, "stage", "Gemini", "Claude Code"),
+    { stage: ["Gemini", "Claude Code", "ChatGPT"], rail: ["Google Flow", "HeyGen"] },
+  );
+  const hidden = ultraEditHide(start, "Gemini");
+  assert.deepEqual(hidden, { stage: ["Claude Code", "ChatGPT"], rail: ["Google Flow", "HeyGen"] });
+  assert.deepEqual(
+    ultraEditShow(hidden, "Gemini", { canStage: true, canRail: false }),
+    { stage: ["Claude Code", "ChatGPT", "Gemini"], rail: ["Google Flow", "HeyGen"] },
+  );
+  assert.deepEqual(
+    ultraEditFlip(start, "Google Flow", { canStage: true, canRail: true }),
+    { stage: ["Claude Code", "ChatGPT", "Gemini", "Google Flow"], rail: ["HeyGen"] },
+  );
+  // Single-surface tool cannot flip.
+  assert.deepEqual(
+    ultraEditFlip(start, "Claude Code", { canStage: true, canRail: false }),
+    start,
+  );
+  const entries = ultraEditToEntries(
+    { stage: ["ChatGPT", "Claude Code"], rail: ["HeyGen"] },
+    [{ id: "t-codex", name: "Codex" }, { id: "t-claude", name: "Claude Code" }, { id: "t-hey", name: "HeyGen" }],
+  );
+  assert.deepEqual(entries, [
+    { tool_id: "t-codex", surface: "stage", position: 0 },
+    { tool_id: "t-claude", surface: "stage", position: 1 },
+    { tool_id: "t-hey", surface: "rail", position: 0 },
+  ]);
+});
+
+test("worstBandVerdict ranks states in cardVerdict's own order: over pace beats use it or lose it", () => {
+  // PR #100 put danger ahead of wasting in cardVerdict, so a dial about to hit
+  // a wall stops telling you to burn more. A dial with no 5-hour or weekly
+  // band (Windsurf, a custom percent window) is rated here instead, and must
+  // agree with it.
+  const band = (state) => ({ model: { ps: { state } } });
+  assert.equal(worstBandVerdict([band("wasting"), band("danger")]).state, "danger");
+  assert.equal(worstBandVerdict([band("danger"), band("behind")]).state, "danger");
+  assert.equal(worstBandVerdict([band("wasting"), band("depleted")]).state, "depleted");
+  assert.equal(worstBandVerdict([band("behind"), band("wasting")]).state, "wasting");
+  assert.equal(worstBandVerdict([band("healthy"), band("behind")]).state, "behind");
+
+  // The same pairs through cardVerdict, on real buckets, give the same answer.
+  const bucket = (used, elapsed) => ({ unit: "percent", used_percent: used, remaining_percent: 100 - used,
+    pct_window_elapsed: elapsed, reset_kind: "rolling", is_stale: false });
+  const overPace = bucket(96, 40), losing = bucket(10, 95);
+  assert.equal(paceState(overPace).state, "danger");
+  assert.equal(paceState(losing).state, "wasting");
+  assert.equal(cardVerdict({ five: overPace, week: losing, buckets: [overPace, losing] }).state, "danger");
+  assert.equal(worstBandVerdict([{ model: { ps: paceState(losing) } }, { model: { ps: paceState(overPace) } }]).state, "danger");
+});
+
+test("resetCreditsBadgeModel formats available resets, urgent same-day expiry, and filters 0/expired", () => {
+  // The badge prints the expiry in the reader's own clock, so the instants are
+  // built from local wall-clock parts. Written as fixed -06:00 strings, this test
+  // passed only on a machine in US Central time.
+  const at = (y, mo, d, h, mi, s) => new Date(y, mo - 1, d, h, mi, s).toISOString();
+  const now = Date.parse(at(2026, 12, 12, 10, 0, 0));
+  const sameDay = resetCreditsBadgeModel({
+    remaining: 2,
+    reset_at: at(2026, 12, 12, 16, 26, 35),
+  }, now);
+  assert.equal(sameDay.count, 2);
+  assert.equal(sameDay.shortText, "2 resets");
+  assert.equal(sameDay.urgent, true);
+  assert.match(sameDay.expiryText, /^exp today 4:26p/);
+
+  const later = resetCreditsBadgeModel({
+    remaining: 1,
+    reset_at: at(2026, 12, 25, 23, 58, 0),
+  }, now);
+  assert.equal(later.shortText, "1 reset");
+  assert.equal(later.urgent, false);
+  assert.match(later.expiryText, /^exp Dec 25/);
+
+  assert.equal(resetCreditsBadgeModel({ remaining: 0, reset_at: at(2026, 12, 25, 23, 58, 0) }, now), null);
+  assert.equal(resetCreditsBadgeModel({ remaining: 1, reset_at: at(2026, 12, 11, 10, 0, 0) }, now), null);
+
+  const multi = resetCreditsBadgeModel({
+    remaining: 2,
+    reset_at: at(2026, 12, 12, 16, 26, 35),
+    raw: {
+      credits: [
+        { id: "c-exp", title: "Old reset", expiresAt: at(2026, 12, 11, 10, 0, 0) },
+        { id: "c-2", title: "Full reset", expiresAt: at(2026, 12, 25, 23, 58, 0) },
+        { id: "c-1", title: "Full reset", expiresAt: at(2026, 12, 12, 16, 26, 35) },
+      ],
+    },
+  }, now);
+  assert.equal(multi.count, 2);
+  assert.equal(multi.shortText, "2 resets");
+  assert.equal(multi.urgent, true);
+  assert.equal(multi.items.length, 2);
+  assert.equal(multi.items[0].id, "c-1");
+  assert.match(multi.items[0].fullExpiryText, /^Today, 4:26 PM/);
+  assert.equal(multi.items[1].id, "c-2");
+  assert.match(multi.items[1].fullExpiryText, /^Dec 25, 11:58 PM/);
+});
+
+test("reset credits stays off the Ultra credit rail and attaches to rollup.resetCredits", () => {
+  const rollups = groupByTool([
+    {
+      bucket_id: "b-week", tool_id: "t-gpt", tool_name: "ChatGPT", label: "weekly cap",
+      kind: "renewing_allotment", reset_kind: "rolling", unit: "percent",
+      used_percent: 0, pct_window_elapsed: 10, seconds_left: 500000, is_stale: false,
+    },
+    {
+      bucket_id: "b-reset", tool_id: "t-gpt", tool_name: "ChatGPT", label: "reset credits",
+      kind: "prepaid_balance", reset_kind: "none", unit: "credits",
+      remaining: 2, resets_at: "2026-12-25T00:00:00Z", is_stale: false,
+    },
+    {
+      bucket_id: "b-cred", tool_id: "t-gpt", tool_name: "ChatGPT", label: "codex credits",
+      kind: "prepaid_balance", reset_kind: "none", unit: "credits",
+      remaining: 52820, is_stale: false,
+    },
+  ]);
+  assert.equal(rollups.length, 1);
+  assert.equal(rollups[0].resetCredits.remaining, 2);
+  assert.equal(rollups[0].bonusPool.remaining, 52820);
+  const chip = dialCreditChipModel(rollups[0].bonusPool);
+  assert.equal(chip.amountText, "52,820 cr");
+  const model = ultraLayoutModel(rollups);
+  assert.equal(model.credits.length, 0);
 });

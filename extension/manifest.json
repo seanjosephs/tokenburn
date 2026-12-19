@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tokenburn",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "Reads your Gemini, Google Flow, HeyGen and Agent Opus usage off their own pages and saves it to Tokenburn on this Mac. Nothing is sent anywhere else.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -10,7 +10,7 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage", "alarms"],
+  "permissions": ["storage", "alarms", "activeTab", "scripting"],
   "host_permissions": [
     "https://gemini.google.com/*",
     "https://labs.google/*",
@@ -20,7 +20,8 @@
   ],
   "optional_host_permissions": [
     "http://localhost/*",
-    "http://127.0.0.1/*"
+    "http://127.0.0.1/*",
+    "https://*/*"
   ],
   "background": {
     "service_worker": "src/background/service-worker.js",

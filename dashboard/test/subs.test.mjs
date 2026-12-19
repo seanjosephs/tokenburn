@@ -5,7 +5,8 @@ import { normalizeConf, numOrNull, dateOrNull, subscriptionPatchFromConf, confFr
          toolIdsForClientSub, attachSubscriptionArgs, planEditorSeed, priceProvenance, planEditIntent, periodRibbon, periodChainFaults, creditCycleModel, formatPoolAmount,
          needsRestatement, restateDraft, restatePlanArgs, restateOutcome,
          nameFieldMode, planActionState, legacySubscriptionKey, onboardDraftMissing,
-         NON_SUBSCRIPTION_FIELDS } from "../src/subs.js";
+         NON_SUBSCRIPTION_FIELDS, partitionSubscriptions, archivedSubscriptionRows, catalogFeedInfo,
+         monthlyCommitmentForSub, heatmapDays30 } from "../src/subs.js";
 import { planOptions, defaultPlanName } from "../src/catalog.js";
 
 // Sean's live server state after migration 23 (read from the linked project
@@ -329,14 +330,15 @@ test("a local draft still wins over the server — the editor shows what you typ
   assert.equal(seed.planId, "creator", "untouched fields keep the server's value");
 });
 
-test("a prepaid wallet stays prepaid in the editor, so a save cannot convert it into a monthly charge", () => {
-  // confFromSubscription maps 'none' -> 'monthly' (it has no other answer).
-  // Seeding the editor from that would show a recurring charge on a wallet and
-  // bill it every month on the next save, double-counting money that already
-  // lives in credit_grants.
+test("a prepaid wallet stays prepaid across confFromSubscription, planEditorSeed, and subscriptionPatchFromConf", () => {
   const wallet = { ...HEYGEN, cadence: "none", billing_anchor: null };
-  assert.equal(confFromSubscription(wallet).cadence, "monthly", "the write-path helper still coerces");
-  assert.equal(planEditorSeed(wallet, {}).cadence, "none", "the editor does not");
+  assert.equal(confFromSubscription(wallet).cadence, "none", "read helper preserves prepaid cadence");
+  assert.equal(planEditorSeed(wallet, {}).cadence, "none", "editor preserves prepaid cadence");
+  assert.deepEqual(
+    subscriptionPatchFromConf({ cadence: "none", price: 50, startDate: "2026-01-01" }),
+    { cadence: "none", price: null },
+    "write helper keeps prepaid price and billing_anchor cleared",
+  );
 });
 
 test("planEditorSeed on a row with no server subscription is just the draft", () => {
@@ -799,4 +801,95 @@ test("onboardDraftMissing: names every gap, in the order the form shows them", (
     ["a plan name", "who bills you", "when it last charged you, or don't know"]);
   assert.deepEqual(onboardDraftMissing(undefined),
     ["a plan name", "who bills you", "when it last charged you, or don't know"]);
+});
+
+test("partitionSubscriptions splits active and canceled rows without losing order", () => {
+  const rows = [
+    { key: "a", status: "active" },
+    { key: "b", status: "canceled" },
+    { key: "c", status: "active" },
+    { key: "d", status: "canceled" },
+  ];
+  const { active, archived } = partitionSubscriptions(rows, (r) => r.status === "canceled");
+  assert.deepEqual(active.map((r) => r.key), ["a", "c"]);
+  assert.deepEqual(archived.map((r) => r.key), ["b", "d"]);
+});
+
+test("archivedSubscriptionRows synthesizes canceled subscriptions whose buckets are inactive", () => {
+  const rows = archivedSubscriptionRows({
+    subscriptions: [
+      { id: "s-active", label: "Claude Max", provider: "Anthropic", status: "active" },
+      { id: "s-opus", label: "Opus Pro", provider: "Opus", status: "canceled" },
+    ],
+    subscriptionTools: [
+      { subscription_id: "s-opus", tool_id: "t-opus", is_primary: true },
+    ],
+    tools: [
+      { id: "t-opus", name: "Agent Opus", is_active: false },
+    ],
+    existingSubIds: new Set(["s-active"]),
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].key, "subscription:s-opus");
+  assert.deepEqual(rows[0].tools, ["Agent Opus"]);
+  assert.equal(rows[0].verdict, "archived");
+});
+
+test("catalogFeedInfo classifies CLI, Extension, API Key, and Manual feeds honestly", () => {
+  assert.equal(catalogFeedInfo({ slug: "claude-code", name: "Claude Code", default_method: "api_endpoint" }).badge, "CLI");
+  assert.equal(catalogFeedInfo({ slug: "antigravity", name: "Antigravity", default_method: "api_endpoint" }).badge, "CLI");
+  // The store's ingest_method enum says browser_extension. These four presets
+  // carry that value in tool_catalog (db/seed.sql); an earlier version of this
+  // test fed a value the database never holds, so the badge was wrong in the app
+  // while the test passed.
+  for (const [slug, name] of [["gemini-app", "Gemini"], ["google-flow", "Google Flow"], ["heygen", "HeyGen"], ["agent-opus", "Agent Opus"]]) {
+    const info = catalogFeedInfo({ slug, name, default_method: "browser_extension" });
+    assert.equal(info.badge, "Extension", slug);
+    assert.equal(info.kind, "extension", slug);
+  }
+  // ChatGPT's catalog row still says browser_extension, but the helper feeds it.
+  assert.equal(catalogFeedInfo({ slug: "chatgpt", name: "ChatGPT", default_method: "browser_extension" }).badge, "CLI");
+  assert.equal(catalogFeedInfo({ slug: "github-copilot", name: "GitHub Copilot", default_method: "api_endpoint" }).badge, "API Key");
+  assert.equal(catalogFeedInfo({ slug: "suno", name: "Suno", default_method: "manual" }).badge, "Manual");
+  assert.match(catalogFeedInfo({ slug: "suno", name: "Suno", default_method: "manual" }).addMessage, /manual/i);
+});
+
+test("monthlyCommitmentForSub normalizes monthly, annual, and prepaid subscriptions", () => {
+  assert.equal(monthlyCommitmentForSub({ cadence: "monthly", price: 200 }, {}), 200);
+  assert.equal(monthlyCommitmentForSub({ cadence: "annual", price: 240 }, {}), 20);
+  assert.equal(monthlyCommitmentForSub({ cadence: "none", price: 50 }, {}), 0);
+  assert.equal(monthlyCommitmentForSub(null, { cadence: "annual", priceYr: 120 }), 10);
+  assert.equal(monthlyCommitmentForSub(null, { price: 25 }), 25);
+});
+
+test("heatmapDays30 produces 30 cells ending at endDay with normalized 0-4 levels", () => {
+  const days = heatmapDays30([
+    { day: "2026-08-01", minutes: 0, sessions: 0 },
+    { day: "2026-08-15", minutes: 50, sessions: 2 },
+    { day: "2026-08-30", minutes: 100, sessions: 5 },
+  ], "2026-08-30");
+  assert.equal(days.length, 30);
+  assert.equal(days[0].day, "2026-08-01");
+  assert.equal(days[29].day, "2026-08-30");
+  assert.equal(days[0].level, 0);
+  assert.equal(days[14].level, 3);
+  assert.equal(days[29].level, 4);
+});
+
+test("poolForPurchase picks the purchasable pool whatever order the pools arrive in", async () => {
+  const { poolForPurchase } = await import("../src/subs.js");
+  const codex = { label: "codex credits", purchasable: false };
+  const resets = { label: "reset credits", purchasable: false };
+  const usage = { label: "usage credits", purchasable: true };
+  for (const order of [[codex, resets, usage], [usage, codex, resets], [resets, usage, codex]]) {
+    assert.equal(poolForPurchase(order), usage);
+  }
+  // More than one purchasable pool: the label decides, not the order.
+  const topUp = { label: "top-up credits", purchasable: true };
+  assert.equal(poolForPurchase([usage, topUp]), topUp);
+  assert.equal(poolForPurchase([topUp, usage]), topUp);
+  // None to buy into: the caller creates the pool.
+  assert.equal(poolForPurchase([codex, resets]), null);
+  assert.equal(poolForPurchase([]), null);
+  assert.equal(poolForPurchase(null), null);
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   planOptions, CATALOG_AS_OF, CATALOG, planMeta, purchasablePlans, resolvePlan,
-  planTier, defaultPlanName,
+  planTier, defaultPlanName, catalogAsOf,
 } from "../src/catalog.js";
 
 // The catalog is the accurate per-tool plan list (TT-036 requirement #1).
@@ -145,14 +145,14 @@ test("Cursor carries Pro+ and Ultra (were missing entirely)", () => {
   assert.equal(find("Cursor", /Ultra/).price, 200);
 });
 
-test("Runway has Max, and Unlimited survives as legacy with its migration date", () => {
+test("Runway has Max, and Unlimited survives as retired with its migration date", () => {
   const max = find("Runway", /^Max/);
   assert.equal(max.price, 95);
   const unl = find("Runway", /Unlimited/);
-  assert.equal(unl.availability, "legacy");
+  assert.equal(unl.availability, "retired");
   assert.equal(unl.migratesTo, "max");
   assert.equal(unl.migratesOn, "2026-09-01");
-  // A legacy plan must not be offered to someone picking a plan today.
+  // A retired plan must not be offered to someone picking a plan today.
   assert.ok(!purchasablePlans("Runway").some((p) => p.id === "unlimited"));
   assert.ok(purchasablePlans("Runway").some((p) => p.id === "max"));
 });
@@ -168,8 +168,14 @@ test("Agent Opus and OpusClip are separate products, not one conflated entry", (
 test("planMeta resolves provider defaults and per-plan overrides", () => {
   const official = planMeta("Anthropic", find("Anthropic", /^Pro/i));
   assert.equal(official.provenance, "official");
-  assert.equal(official.verifiedOn, "2026-08-10");
+  // The provider's own stamp, whatever date it carries today.
+  assert.equal(official.verifiedOn, CATALOG.Anthropic.verifiedOn);
+  assert.match(official.verifiedOn, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(official.availability, "open");
+  // A plan's own date wins over its provider's.
+  const business = planMeta("GitHub", find("GitHub", /Business/));
+  assert.equal(business.verifiedOn, "2026-12-09");
+  assert.notEqual(business.verifiedOn, CATALOG.GitHub.verifiedOn);
 
   // HeyGen's upper Pro tiers could not be reconfirmed — they must say so even
   // though the provider's own sweep was official.
@@ -291,4 +297,16 @@ test("defaultPlanName without a tool name still behaves as before", () => {
   // The third argument is optional; the provider is assumed to be the brand.
   assert.equal(defaultPlanName("Cursor", "Pro — $20/mo · $192/yr"), "Cursor Pro");
   assert.equal(defaultPlanName("Anysphere", "Pro — $20/mo · $192/yr"), "Cursor Pro");
+});
+
+test("catalogAsOf gives a plan's own verified date when it has one, else its provider's", () => {
+  for (const [key, entry] of Object.entries(CATALOG)) {
+    for (const plan of entry.plans) {
+      assert.equal(catalogAsOf(key, plan.id), planMeta(key, plan).verifiedOn, `${key}/${plan.id}`);
+    }
+    assert.equal(catalogAsOf(key), entry.verifiedOn ?? CATALOG_AS_OF, key);
+    assert.equal(catalogAsOf(key, "no-such-plan"), entry.verifiedOn ?? CATALOG_AS_OF, key);
+  }
+  const own = Object.entries(CATALOG).flatMap(([k, e]) => e.plans.filter((p) => p.verifiedOn && p.verifiedOn !== e.verifiedOn).map((p) => `${k}/${p.id}`));
+  assert.ok(own.length > 0, "the catalog has at least one plan verified on its own day");
 });

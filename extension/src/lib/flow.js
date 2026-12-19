@@ -25,10 +25,9 @@ function parseNumber(s) {
   return Number.isFinite(n) ? n : null;
 }
 
-// "Refreshes on Jul 21" -> ISO at the next occurrence of that month/day.
-// The label carries no year; roll to next year if the date already passed.
+// "Refreshes on Jul 21" | "Resets on Jul 21" | "Refreshes Jul 21" -> ISO at the next occurrence.
 function parseRefresh(text, capturedAt) {
-  const m = text.match(/refreshes?\s+on\s+([A-Za-z]{3,})\.?\s+(\d{1,2})\b/i);
+  const m = text.match(/(?:refreshes?|resets?)\s+(?:on\s+)?([A-Za-z]{3,})\.?\s+(\d{1,2})\b/i);
   if (!m) return null;
   const mon = MONTHS[m[1].slice(0, 3).toLowerCase()];
   const day = parseInt(m[2], 10);

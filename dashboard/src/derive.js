@@ -37,8 +37,8 @@ export const COLORS = {
 // vendored marks (dashboard/vendor/logos/*), not guessed: #FFFFFF is what the
 // mark itself is drawn in, which is why so many of them repeat.
 export const BRAND = {
-  "Claude Code": "#D97757", "Codex": "#10A37F", "ChatGPT": "#10A37F",
-  "Gemini": "#4285F4", "Google Flow": "#4285F4", "HeyGen": "#8B7CF6",
+  "Claude Code": "#D97757", "Claude Enterprise": "#D97757", "Codex": "#10A37F", "ChatGPT": "#10A37F",
+  "Gemini": "#4285F4", "Antigravity": "#00E5FF", "Google Flow": "#4285F4", "HeyGen": "#8B7CF6",
   // pre-migration-12 display names — kept so an un-migrated DB still resolves
   "Codex CLI": "#10A37F", "Gemini App": "#4285F4",
   "Agent Opus": "#E5484D", "DeepSeek API": "#4D6BFE", "Runway": "#B4B4B4",
@@ -78,6 +78,7 @@ const TOOL_DISPLAY_ALIASES = {
   "codex cli": "ChatGPT",
   "claude": "Claude Code",
   "gemini": "Gemini",
+  "antigravity": "Antigravity",
   "google flow": "Google Flow",
   "heygen": "HeyGen",
   "agent opus": "Agent Opus",
@@ -89,8 +90,8 @@ export const displayToolName = (name) => {
 
 // Domains for fetching real brand logos (Clearbit, favicon fallback).
 export const DOMAIN = {
-  "Claude Code": "claude.ai", "ChatGPT": "chatgpt.com",
-  "Gemini": "gemini.google.com", "Google Flow": "labs.google", "HeyGen": "heygen.com",
+  "Claude Code": "claude.ai", "Claude Enterprise": "claude.ai", "ChatGPT": "chatgpt.com",
+  "Gemini": "gemini.google.com", "Antigravity": "antigravity.google", "Google Flow": "labs.google", "HeyGen": "heygen.com",
   "Agent Opus": "opus.pro", "DeepSeek API": "deepseek.com", "Runway": "runwayml.com",
   "Kling (via fal.ai)": "fal.ai", "Mistral": "mistral.ai", "Grok / xAI API": "x.ai",
   "Perplexity API": "perplexity.ai", "Midjourney": "midjourney.com",
@@ -164,12 +165,16 @@ export function visitUrlFor(tool) {
 // helper feeds Claude). Claude's usage route is the one the extension used to
 // open for its usage-panel scrape (TT-034). There is no ChatGPT usage page on
 // record, so ChatGPT opens chatgpt.com.
-const USAGE_URL = {
-  "Claude Code": "https://claude.ai/new#settings/usage",
-};
+// CLI-fed multi-account tools where clicking the icon triggers a live helper
+// refresh instead of opening a browser tab (which would land in whichever
+// Chrome profile was last active).
+const REFRESH_ONLY_TOOLS = new Set(["Claude Code", "Claude Enterprise"]);
+
+const USAGE_URL = {};
 
 export function openUrlFor(tool) {
   const name = displayToolName(tool);
+  if (REFRESH_ONLY_TOOLS.has(name)) return null;
   return USAGE_URL[name] ?? visitUrlFor(name);
 }
 
@@ -367,7 +372,7 @@ export const STATE_META = {
   behind:   { label: "BURN",              color: COLORS.ignite,   glyph: "⚡︎", verb: "behind pace" },
   danger:   { label: "OVER PACE",         color: COLORS.conserve, glyph: "⚠︎", verb: "burning too fast" },
   wasting:  { label: "USE IT OR LOSE IT", color: COLORS.heat,     glyph: "⚠︎", verb: "wasting credits" },
-  depleted: { label: "EMPTY",             color: COLORS.stale,    glyph: "✕", verb: "exhausted" },
+  depleted: { label: "EMPTY",             color: "#ef4444",        glyph: "✕", verb: "exhausted" },
   stale:    { label: "STALE",             color: COLORS.stale,    glyph: "",  verb: "wake the feed" },
   // legacy aliases for other components that might still reference them during transition
   ready:    { label: "ON PACE",           color: COLORS.ready,    glyph: "✓", verb: "on pace" },
@@ -435,11 +440,14 @@ export function cardVerdict(g) {
   if (five?.state === "depleted") return { state: "depleted", why: "5-hour empty" };
   if (week?.state === "depleted") return { state: "depleted", why: "weekly empty" };
   
+  // Imminent over-pace lockout (especially 5-hour) beats "use it or lose it"
+  // on a longer window so the dial flips to purple yield instead of telling
+  // you to burn more right before you hit the 5-hour wall.
+  if (five?.state === "danger") return { state: "danger", why: "5-hour over pace" };
+  if (week?.state === "danger") return { state: "danger", why: "weekly over pace" };
+  
   if (week?.state === "wasting") return { state: "wasting", why: "weekly wasting credits" };
   if (five?.state === "wasting") return { state: "wasting", why: "5-hour wasting credits" };
-  
-  if (week?.state === "danger") return { state: "danger", why: "weekly over pace" };
-  if (five?.state === "danger") return { state: "danger", why: "5-hour over pace" };
   
   if (five?.state === "behind") return { state: "behind", why: "5-hour behind pace" };
   if (week?.state === "behind") return { state: "behind", why: "weekly behind pace" };
@@ -611,34 +619,40 @@ function classify(effective, group, anyStale) {
 export function toolRollup(toolName, buckets, opts = {}) {
   const maxBurn = opts.maxBurnPerWindow ?? 1.0;
   const resetting = buckets.filter(b => b.reset_kind !== "none");
-  const hasResetting = buckets.some(b => bucketKindGroup(b) === "resetting");
-  const group = hasResetting ? "resetting" : (buckets.length ? bucketKindGroup(buckets[0]) : "stale");
+  const nonResetBuckets = buckets.filter(b => !isResetCreditsBucket(b));
+  const hasResetting = nonResetBuckets.some(b => bucketKindGroup(b) === "resetting");
+  const group = hasResetting ? "resetting" : (nonResetBuckets.length ? bucketKindGroup(nonResetBuckets[0]) : "stale");
   // A bucket that has NEVER been fed (no reading yet — headroom unknown) reads
   // is_stale on its own by DB design (migration 12), which is correct for
   // that bucket's own row, but must not drag a tool with fresh siblings into
   // a global stale badge — a sibling with real headroom already vouches for
   // the pipeline. Only a bucket that HAD data and went dark poisons the tool.
-  const anyStale = buckets.some(b => b.is_stale && headroom(b) != null);
+  const anyStale = nonResetBuckets.some(b => b.is_stale && headroom(b) != null);
 
   // effective capacity = the lowest headroom among buckets that have one (the binding quota)
   let effective = null, bottleneck = null;
-  for (const b of buckets) {
+  for (const b of nonResetBuckets) {
     const hr = headroom(b);
     if (hr == null) continue;
     if (effective == null || hr < effective) { effective = hr; bottleneck = b; }
   }
 
-  const byLabel = (needle) => buckets.find(b => (b.label || "").toLowerCase().includes(needle));
+  const byLabel = (needle) => nonResetBuckets.find(b => (b.label || "").toLowerCase().includes(needle));
   const five = byLabel("5-hour");
   // Claude reports two weekly pools (all-models + Fable) under the same "week"
   // substring — match them as distinct slots so Fable never shadows the
   // all-models bucket depending on array order.
-  const week = buckets.find(b => (b.label || "").toLowerCase().includes("week") && !(b.label || "").toLowerCase().includes("fable"));
+  const week = nonResetBuckets.find(b => (b.label || "").toLowerCase().includes("week") && !(b.label || "").toLowerCase().includes("fable"));
   const weekFable = byLabel("fable");
   const monthly =
-    buckets.find(b => (b.label || "").includes("month")) ||
-    buckets.find(b => (b.unit === "credits" || b.unit === "usd") && b.reset_kind !== "rolling") ||
-    buckets.find(b => b.reset_kind === "none");
+    nonResetBuckets.find(b => (b.label || "").includes("month")) ||
+    nonResetBuckets.find(b => (b.unit === "credits" || b.unit === "usd") && b.reset_kind !== "rolling") ||
+    nonResetBuckets.find(b => b.reset_kind === "none");
+  const resetCredits = buckets.find(isResetCreditsBucket) ?? null;
+  const bonusPool = nonResetBuckets.find(b => {
+    const lbl = (b.label || "").toLowerCase();
+    return lbl === "codex credits" || lbl === "extra allowance";
+  }) ?? null;
 
   // Status keys on the CURRENT 5-hour block when it has fresh data (owner:
   // "I have to think about what I'm working with in the current block" — a
@@ -649,9 +663,9 @@ export function toolRollup(toolName, buckets, opts = {}) {
   const status = classify(fiveHr ?? effective, group, anyStale);
   // Only push tools that aren't themselves constrained — never push a conserve/critical
   // tool, and never push on stale data (the status itself may be frozen too).
-  const push = !anyStale && ["ready", "usable"].includes(status) && buckets.some(b => pushIt(b, maxBurn));
+  const push = !anyStale && ["ready", "usable"].includes(status) && nonResetBuckets.some(b => pushIt(b, maxBurn));
 
-  const nextReset = buckets
+  const nextReset = nonResetBuckets
     .map(b => b.seconds_left)
     .filter(v => v != null && v > 0)
     .sort((a, b) => a - b)[0] ?? null;
@@ -669,11 +683,11 @@ export function toolRollup(toolName, buckets, opts = {}) {
     effective,
     bottleneck: bottleneck ? bottleneck.label : null,
     push,
-    five, week, weekFable, monthly,
+    five, week, weekFable, monthly, resetCredits, bonusPool,
     nextResetSeconds: nextReset,
     stale: anyStale,
     lastMeasuredAt,
-    paces: buckets.map(bucketPace).filter(Boolean),
+    paces: nonResetBuckets.map(bucketPace).filter(Boolean),
     buckets,
   };
 }
@@ -1394,10 +1408,12 @@ export function ledgerCreditsAtRisk(ledger, rows, coveredTools) {
 // post-migration-12 names resolve so an un-migrated DB still joins.
 export const SLUG_TOOL = {
   "claude-code": ["Claude Code"],
+  "claude-enterprise": ["Claude Enterprise"],
   "codex": ["ChatGPT"],
   "chatgpt": ["ChatGPT"],
   "gemini-app": ["Gemini", "Gemini App"],
   "google-flow": ["Google Flow"],
+  "antigravity": ["Antigravity"],
 };
 export function toolForSlug(slug, rollups) {
   for (const name of SLUG_TOOL[slug] || []) {
@@ -1497,11 +1513,14 @@ export const hasDenominator = (b) => !!b && (SELF_DENOMINATED_UNITS.has(b.unit) 
 const drawsRing = (b) => !!b && !BALANCE_UNITS.has(b.unit);
 
 // A window ring: something to draw against, and a clock to draw it around.
+export const isResetCreditsBucket = (b) =>
+  String(b?.label || "").toLowerCase() === "reset credits";
+
 export const isWindowGauge = (b) => drawsRing(b) && b.reset_kind !== "none" && hasDenominator(b);
 // A pool ring: something to draw against, and no clock at all. A prepaid
 // balance has no window, so it can never earn a pace verdict — and a balance is
 // what the rail prints, so it earns no ring either.
-export const isPoolGauge = (b) => drawsRing(b) && b.reset_kind === "none" && hasAllotment(b);
+export const isPoolGauge = (b) => !isResetCreditsBucket(b) && drawsRing(b) && b.reset_kind === "none" && hasAllotment(b);
 
 // The question is asked of the BUCKETS' metadata rather than of `status`, which
 // is the one part of TT-072 that survives its revert: classify()/bucketKindGroup()
@@ -1657,7 +1676,7 @@ export function ultraPlacementOptions(rollup) {
   const buckets = rollup?.buckets || [];
   return {
     canStage: gaugeCapable(rollup) || buckets.some(isPoolGauge),
-    canRail: buckets.some((b) => !isWindowGauge(b)),
+    canRail: buckets.some((b) => !isWindowGauge(b) && !isResetCreditsBucket(b)),
   };
 }
 
@@ -1736,7 +1755,7 @@ export function ultraLayoutModel(rollups, opts = {}) {
     if (!active(r.tool)) continue;
     if (gaugeTools.has(r.tool)) continue;
     for (const b of r.buckets || []) {
-      if (drawn.has(b)) continue;
+      if (drawn.has(b) || isResetCreditsBucket(b)) continue;
       const entry = ultraEntry(r, b);
       if (isPoolGauge(b)) { pools.push(entry); continue; }
       railCount.set(r.tool, (railCount.get(r.tool) || 0) + 1);
@@ -1784,7 +1803,7 @@ function placedUltraLayout(rollups, placement, active) {
     if (!stage && !on("rail")(r)) continue;
     if (gaugeTools.has(r.tool)) continue;
     for (const b of r.buckets || []) {
-      if (isWindowGauge(b)) continue;
+      if (isWindowGauge(b) || isResetCreditsBucket(b)) continue;
       const entry = ultraEntry(r, b);
       if (stage && isPoolGauge(b)) { pools.push(entry); continue; }
       railCount.set(r.tool, (railCount.get(r.tool) || 0) + 1);
@@ -1835,13 +1854,29 @@ function ultraEntry(r, b) {
 // The output strip exists only when the 30-day activity bars contain real use.
 // True cost includes in-window re-ups because that is the effective amount the
 // owner paid to produce those hours, not merely the subscription sticker price.
+// A 5-hour window the server has stopped reporting. When the weekly window is
+// a fresh live server reading and the 5-hour bucket only holds an expired
+// leftover (Claude Personal's get_usage returns five_hour: null), the dial and
+// its focus panel both drop the 5-hour row rather than show a dead number.
+export function hidesStaleFive(g, ringModel = windowRingModel) {
+  if (!g?.five) return false;
+  const liveWeek = !!(g.week && !g.week.is_stale && g.week.confidence === "measured" && !isGhostReading(g.week));
+  if (!liveWeek) return false;
+  if (!ringModel(g.five)?.ghost) return false;
+  // A reconstructed estimate never outranks the server, and a server that
+  // answers over its own API (get_usage) omitting five_hour means there is no
+  // 5-hour window to show. A scraped page's expired 5-hour still reads as
+  // "LAST READ", because the page may simply not have been visited.
+  return g.five.confidence === "reconstructed" || g.week.via === "api_endpoint";
+}
+
 export function ultraFocusDetailModel(gauge, row, ledgerEntries = [], nowMs = Date.now()) {
   // The same three windows the dial draws, in the same order outside-in, so a
   // ring and its bar are never telling different stories. Fable is Claude's
   // second weekly pool and only Claude reports one — the filter drops it for
   // everyone else rather than leaving an empty third bar.
   const named = [
-    { name: "5-hour", segments: 5, bucket: gauge?.five || null },
+    { name: "5-hour", segments: 5, bucket: hidesStaleFive(gauge) ? null : (gauge?.five || null) },
     { name: "week", segments: 7, bucket: gauge?.week || null },
     { name: "fable", segments: 7, bucket: gauge?.weekFable || null },
   ].filter((window) => window.bucket);
@@ -1856,7 +1891,7 @@ export function ultraFocusDetailModel(gauge, row, ledgerEntries = [], nowMs = Da
   // Sorted shortest-window-first (pools last, they have no window) so the bars
   // read in the same order as the rings above them, and so the order is a
   // function of the data rather than of row arrival.
-  const claimed = named.map((window) => window.bucket);
+  const claimed = [...named.map((window) => window.bucket), gauge?.five].filter(Boolean);
   const extra = (gauge?.buckets || [])
     .filter((b) => !claimed.includes(b) && (isWindowGauge(b) || isPoolGauge(b)))
     .sort((a, b) => (windowSeconds(a) ?? Infinity) - (windowSeconds(b) ?? Infinity)

@@ -1,0 +1,8 @@
+{
+  "timePeriod": { "year": 2026, "month": 12 },
+  "user": "octocat",
+  "usageItems": [
+    { "product": "Copilot", "sku": "Copilot AI Credit", "model": "example-model-a", "unitType": "ai-credits", "pricePerUnit": 0.01, "grossQuantity": 310, "grossAmount": 3.1, "discountQuantity": 310, "discountAmount": 3.1, "netQuantity": 0, "netAmount": 0 },
+    { "product": "Copilot", "sku": "Copilot AI Credit", "model": "example-model-b", "unitType": "ai-credits", "pricePerUnit": 0.01, "grossQuantity": 115, "grossAmount": 1.15, "discountQuantity": 115, "discountAmount": 1.15, "netQuantity": 0, "netAmount": 0 }
+  ]
+}

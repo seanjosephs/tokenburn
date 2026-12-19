@@ -1,0 +1,33 @@
+{
+  "rateLimits": {
+    "limitId": "codex",
+    "limitName": null,
+    "primary": { "usedPercent": 12, "windowDurationMins": 10080, "resetsAt": 1792767160 },
+    "secondary": null,
+    "credits": { "hasCredits": true, "unlimited": false, "balance": "50000.0000000000" },
+    "individualLimit": null,
+    "spendControlReached": false,
+    "planType": "pro",
+    "rateLimitReachedType": null
+  },
+  "rateLimitsByLimitId": {
+    "codex": {
+      "limitId": "codex",
+      "limitName": null,
+      "primary": { "usedPercent": 12, "windowDurationMins": 10080, "resetsAt": 1792767160 },
+      "secondary": null,
+      "credits": { "hasCredits": true, "unlimited": false, "balance": "50000.0000000000" },
+      "individualLimit": null,
+      "spendControlReached": false,
+      "planType": "pro",
+      "rateLimitReachedType": null
+    }
+  },
+  "rateLimitResetCredits": {
+    "availableCount": 2,
+    "credits": [
+      { "id": "RateLimitResetCredit_example1", "resetType": "codexRateLimits", "status": "available", "grantedAt": 1790707942, "expiresAt": 1793299942, "title": "Full reset", "description": "One free rate limit reset." },
+      { "id": "RateLimitResetCredit_example2", "resetType": "codexRateLimits", "status": "available", "grantedAt": 1791415452, "expiresAt": 1794007452, "title": "Full reset", "description": "One free rate limit reset." }
+    ]
+  }
+}

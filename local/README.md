@@ -40,7 +40,7 @@ No semantic divergence was found.
 
 Reopening an existing store applies only migrations it has not seen —
 `tokenburn_schema_version` tracks them — so startup is cheap and idempotent.
-There are 59 of them, plus `seed.sql`, which is tracked by the same table under
+There are 65 of them, plus `seed.sql`, which is tracked by the same table under
 its own sentinel rather than by "is `tool_catalog` empty" — later migrations add
 catalog rows, so emptiness stopped being a reliable signal.
 
@@ -69,6 +69,17 @@ few `fetch` calls against it.
 - `POST /rest/v1/rpc/{function}` — named arguments. Only the arguments you supply
   are passed, so SQL defaults still apply
 - `GET /healthz` — engine, data directory, migrations applied this boot
+- `POST /helper/discover`: runs `helper --discover --json` and returns its JSON:
+  what is on this machine per catalog preset, and whether each is on the board
+  (shape in `helper/src/discover.mjs`)
+- `POST /helper/run`: runs the helper once and returns `{ ok, code, wrote, log }`,
+  `log` being the last 40 lines it printed
+
+The two `/helper/*` routes take `POST` only (`GET` is `405`), and the request body
+and query string are never read: the helper is started with a fixed command line
+and this store's own address, whatever the caller sent. One helper runs at a time
+(`409` while one is running), and one still running after 60 seconds is stopped
+(`504`).
 
 **Not supported:** resource embedding (`tools!inner(...)`). Migration 37 adds the
 `bucket_slugs` view so the helper and extension express those joins in SQL instead.

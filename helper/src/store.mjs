@@ -45,6 +45,14 @@ export async function bucketMap(cfg) {
   return map;
 }
 
+// The catalog slugs already on the board: every preset with a tracked tool.
+// Same lookup as bucketMap, reduced to the slugs (discover.mjs).
+export async function boardSlugs(cfg) {
+  const res = await fetch(`${cfg.url}/rest/v1/bucket_slugs?select=slug`, { headers: headers(cfg) });
+  if (!res.ok) throw httpError('board slugs', res, await res.text());
+  return [...new Set((await res.json()).map((b) => b.slug).filter(Boolean))];
+}
+
 // Bucket ids for one catalog slug.
 export async function bucketIdsBySlug(cfg, slug) {
   const res = await fetch(

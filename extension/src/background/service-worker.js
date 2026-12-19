@@ -10,9 +10,19 @@ import { parseFlowCredits } from '../lib/flow.js';
 import { parseHeyGenCredits } from '../lib/heygen.js';
 import { parseOpusCredits } from '../lib/opus.js';
 import { buildRow, readingKey, shouldWrite } from '../lib/rows.js';
-import { bucketMap, insertReadings, bucketStatus, isLoopback, LOCAL_URL } from '../lib/store.js';
 import {
-  WAKE_ALARM_NAME, WAKE_INTERVAL_MINUTES, WAKE_TAB_LIFETIME_MS, WAKE_TARGETS, appendWakeLog,
+  bucketMap, insertReadings, bucketStatus, isLoopback, LOCAL_URL,
+  listTools, listCatalog, listRecipes, recordObservations, savePageRecipe,
+  markPageRecipeRun, deletePageRecipe,
+} from '../lib/store.js';
+import { readPage } from '../lib/generic.js';
+import {
+  RECIPE_ALARM_NAME, RECIPE_ALARM_MINUTES, refreshMinutes, originPattern, pageSource,
+  suggestTool, observationRows, readingsFromTracked, recipesDue,
+} from '../lib/capture.js';
+import {
+  WAKE_ALARM_NAME, POST_RESET_ALARM_NAME, WAKE_INTERVAL_MINUTES, WAKE_TAB_LIFETIME_MS,
+  WAKE_TARGETS, appendWakeLog, postResetWakeTime,
 } from '../lib/scheduled-wake.js';
 
 // Half the staleness horizon (views flag is_stale at 3x the 300s default cadence).
@@ -149,6 +159,16 @@ async function handleReadings(readings) {
     if (!status || status.state === 'ok') await setStatus('ok');
   }
   await store.set({ lastWritten, lastSeen });
+  // Schedule a targeted post-reset refresh for Gemini's 5-hour window so it
+  // reads the freshly reset window ~60s after resets_at instead of waiting up
+  // to an hour for the next periodic wake.
+  const wakeEnabled = (await store.get('scheduledWakeEnabled')) !== false;
+  if (wakeEnabled) {
+    const when = postResetWakeTime(readings, { nowMs });
+    if (when != null) {
+      try { await chrome.alarms.create(POST_RESET_ALARM_NAME, { when }); } catch { /* alarm hiccup */ }
+    }
+  }
   return { wrote };
 }
 
@@ -169,33 +189,141 @@ async function setScheduledWake(enabled) {
     await chrome.alarms.create(WAKE_ALARM_NAME, { periodInMinutes: WAKE_INTERVAL_MINUTES });
   } else {
     await chrome.alarms.clear(WAKE_ALARM_NAME);
+    await chrome.alarms.clear(POST_RESET_ALARM_NAME);
   }
 }
 
-// Open each wake target (Gemini usage page, Flow credits page) in a background
-// tab (never focuses/steals attention), then force-close it after
-// WAKE_TAB_LIFETIME_MS — a brief flash in the tab strip, not a silent open.
-// Every attempt is logged per-tool, success or failure, so the options page can
-// show exactly what fired. Runs on the hourly alarm AND on an on-demand
-// 'tokentool:wake-now' request (extension popup "refresh now").
-async function runScheduledWake() {
-  for (const target of WAKE_TARGETS) {
+async function logWake(entry) {
+  const log = await store.get('scheduledWakeLog');
+  await store.set({ scheduledWakeLog: appendWakeLog(log, entry) });
+}
+
+// A target is { tool, url } for the built-in pages, whose content scripts read
+// the page on render, or { tool, url, read } for a captured page: read(tabId)
+// runs once the tab has loaded, then the tab is closed straight away.
+async function runScheduledWake(targets = WAKE_TARGETS) {
+  for (const target of targets) {
     const at = Date.now();
     let entry;
     try {
-      const tab = await chrome.tabs.create({ url: target.url, active: false });
-      setTimeout(() => { chrome.tabs.remove(tab.id).catch(() => {}); }, WAKE_TAB_LIFETIME_MS);
-      entry = { at, ok: true, tool: target.tool };
+      if (target.read) {
+        const note = await withBackgroundTab(target.url, target.read);
+        entry = { at, ok: true, tool: target.tool, ...(note ? { note } : {}) };
+      } else {
+        const tab = await chrome.tabs.create({ url: target.url, active: false });
+        setTimeout(() => { chrome.tabs.remove(tab.id).catch(() => {}); }, WAKE_TAB_LIFETIME_MS);
+        entry = { at, ok: true, tool: target.tool };
+      }
     } catch (e) {
       entry = { at, ok: false, tool: target.tool, note: e.message };
     }
-    const log = await store.get('scheduledWakeLog');
-    await store.set({ scheduledWakeLog: appendWakeLog(log, entry) });
+    await logWake(entry);
   }
+}
+
+// Open a page in a background tab, wait for it to finish loading (at most the
+// wake tab lifetime), hand its id to fn, and close it whatever happens.
+async function withBackgroundTab(url, fn) {
+  const tab = await chrome.tabs.create({ url, active: false });
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { chrome.tabs.onUpdated.removeListener(onUpdated); reject(new Error('the page did not finish loading')); }, WAKE_TAB_LIFETIME_MS);
+      function onUpdated(id, info) {
+        if (id !== tab.id || info.status !== 'complete') return;
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        resolve();
+      }
+      chrome.tabs.onUpdated.addListener(onUpdated);
+    });
+    return await fn(tab.id);
+  } finally {
+    chrome.tabs.remove(tab.id).catch?.(() => {});
+  }
+}
+
+// --- capture this page (migrations 63 and 64) ---
+// The click on the popup grants activeTab for the open tab, which is all a
+// first capture needs. A timer asks Chrome for that one site (the popup asks,
+// since only a click may), and without it a captured page is never opened.
+
+// The visible text of a tab, its title and address. Read here and handed to
+// readPage; never stored, never sent.
+async function readTab(tabId) {
+  let res;
+  try {
+    [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => ({ text: document.body ? document.body.innerText : '', title: document.title, url: location.href }),
+    });
+  } catch (e) {
+    throw new Error(`This page cannot be read (${e.message}).`);
+  }
+  if (!res?.result) throw new Error('This page cannot be read.');
+  return { ...readPage(res.result, { now: Date.now() }), url: String(res.result.url || '') };
+}
+
+// What one read of a page leads to. Signed out: nothing is written and nothing
+// found before is touched; only the run is noted. Nothing found: the same, so a
+// page that failed to render does not wipe what an earlier read found. Found:
+// the numbers are kept as observations, and the tracked ones become readings.
+async function applyPageRead(conn, { toolId, recipeId, read }) {
+  if (read.status !== 'ok') {
+    if (recipeId) await markPageRecipeRun(conn, recipeId, read.status);
+    return { wrote: 0, found: 0, status: read.status };
+  }
+  const source = pageSource(read.host);
+  const tracked = await recordObservations(conn, { source, rows: observationRows(read.proposals), toolId });
+  const rows = readingsFromTracked(tracked, {
+    measuredAt: new Date().toISOString(), source,
+    shownPaths: new Set(read.proposals.map((p) => p.path)),
+  });
+  const inserted = rows.length ? await insertReadings(conn, rows) : [];
+  if (recipeId) await markPageRecipeRun(conn, recipeId, 'ok');
+  return { wrote: inserted.length, found: read.proposals.length, status: 'ok' };
+}
+
+async function syncRecipeAlarm(recipes) {
+  if (recipes.some((r) => r.refresh_minutes != null)) {
+    await chrome.alarms.create(RECIPE_ALARM_NAME, { periodInMinutes: RECIPE_ALARM_MINUTES });
+  } else {
+    await chrome.alarms.clear(RECIPE_ALARM_NAME);
+  }
+}
+
+const hostOfUrl = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
+
+async function runDueRecipes() {
+  const conn = await connection();
+  const [recipes, tools] = await Promise.all([listRecipes(conn), listTools(conn)]);
+  const nameOf = new Map(tools.map((t) => [t.id, t.name]));
+  const targets = [];
+  for (const r of recipesDue(recipes, Date.now())) {
+    const tool = nameOf.get(r.tool_id) ?? hostOfUrl(r.url);
+    const origin = originPattern(r.url);
+    if (!origin || !(await chrome.permissions.contains({ origins: [origin] }))) {
+      await logWake({ at: Date.now(), ok: false, tool, note: `not opened: allow ${hostOfUrl(r.url)} in the popup to read it on a timer` });
+      continue;
+    }
+    targets.push({
+      tool, url: r.url,
+      read: async (tabId) => {
+        const read = await readTab(tabId);
+        const res = await applyPageRead(conn, { toolId: r.tool_id, recipeId: r.id, read });
+        return res.status === 'ok' ? null : res.status.replace('_', ' ');
+      },
+    });
+  }
+  await runScheduledWake(targets);
+  return { ok: true, read: targets.length };
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === WAKE_ALARM_NAME) runScheduledWake();
+  if (alarm.name === POST_RESET_ALARM_NAME) {
+    runScheduledWake(WAKE_TARGETS.filter((t) => t.tool === 'Gemini'));
+  }
+  if (alarm.name === RECIPE_ALARM_NAME) runDueRecipes().catch(() => {});
 });
 
 // --- message handling ---
@@ -270,6 +398,92 @@ async function handleMessage(msg) {
       runScheduledWake();
       return { ok: true };
 
+    case 'tokentool:capture-read': {
+      // The popup's Capture button: read the open tab and propose. Nothing is
+      // stored until the person picks the tool and presses Save.
+      let conn;
+      try { conn = await connection(); } catch (e) {
+        return { ok: false, notConnected: !!e.notConnected, error: e.message };
+      }
+      const read = await readTab(msg.tabId);
+      const [tools, catalog, recipes] = await Promise.all([
+        listTools(conn), listCatalog(conn).catch(() => []), listRecipes(conn).catch(() => []),
+      ]);
+      return {
+        ok: true, status: read.status, host: read.host, url: read.url,
+        proposals: read.proposals,
+        tools: tools.map(({ id, name, is_active }) => ({ id, name, is_active })),
+        suggested: suggestTool(read.host, tools, catalog, recipes),
+      };
+    }
+
+    case 'tokentool:capture-save': {
+      const conn = await connection();
+      const read = msg.read ?? {};
+      if (read.status === 'signed_out') {
+        return { ok: true, signedOut: true, wrote: 0, found: 0 };
+      }
+      if (!msg.toolId) throw new Error('Pick the tool this page belongs to.');
+      const recipe = await savePageRecipe(conn, { toolId: msg.toolId, url: msg.url, refreshMinutes: refreshMinutes(msg.refreshMinutes) });
+      const res = await applyPageRead(conn, { toolId: msg.toolId, recipeId: recipe?.id, read });
+      await syncRecipeAlarm(await listRecipes(conn));
+      return { ok: true, recipeId: recipe?.id ?? null, ...res };
+    }
+
+    case 'tokentool:recipes': {
+      try {
+        const conn = await connection();
+        const [recipes, tools] = await Promise.all([listRecipes(conn), listTools(conn)]);
+        const nameOf = new Map(tools.map((t) => [t.id, t.name]));
+        return {
+          ok: true,
+          recipes: recipes.map((r) => ({ ...r, toolName: nameOf.get(r.tool_id) ?? null, host: hostOfUrl(r.url) })),
+        };
+      } catch (e) {
+        return { ok: true, recipes: [], error: e.message, notConnected: !!e.notConnected };
+      }
+    }
+
+    case 'tokentool:recipe-refresh': {
+      // The popup asks Chrome for the site first (only a click may); this
+      // checks the answer, so a timer never runs on a site that was not allowed.
+      const conn = await connection();
+      const recipes = await listRecipes(conn);
+      const r = recipes.find((x) => x.id === msg.recipeId);
+      if (!r) throw new Error('That page is no longer saved.');
+      const minutes = refreshMinutes(msg.minutes);
+      if (minutes != null) {
+        const origin = originPattern(r.url);
+        if (!origin || !(await chrome.permissions.contains({ origins: [origin] }))) {
+          // Kept so the grant can finish the job even if Chrome's prompt
+          // closes the popup (permissions.onAdded below).
+          if (origin) await store.set({ pendingTimer: { recipeId: r.id, minutes, origin } });
+          return { ok: false, needsPermission: origin, error: `Allow ${hostOfUrl(r.url)} first, so the page can be read on a timer.` };
+        }
+      }
+      await store.remove('pendingTimer');
+      await savePageRecipe(conn, { toolId: r.tool_id, url: r.url, refreshMinutes: minutes });
+      await syncRecipeAlarm(await listRecipes(conn));
+      return { ok: true, minutes };
+    }
+
+    case 'tokentool:recipe-forget': {
+      const conn = await connection();
+      const recipes = await listRecipes(conn);
+      const r = recipes.find((x) => x.id === msg.recipeId);
+      if (r) {
+        await deletePageRecipe(conn, r.id);
+        const origin = originPattern(r.url);
+        const others = recipes.some((x) => x.id !== r.id && originPattern(x.url) === origin);
+        if (origin && !others) await chrome.permissions.remove({ origins: [origin] }).catch(() => {});
+      }
+      await syncRecipeAlarm(await listRecipes(conn));
+      return { ok: true };
+    }
+
+    case 'tokentool:recipes-run-due':
+      return runDueRecipes();
+
     default:
       return undefined; // not ours
   }
@@ -281,6 +495,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     .then((res) => sendResponse(res ?? { ok: true }))
     .catch((e) => sendResponse({ ok: false, error: e.message }));
   return true; // async sendResponse
+});
+
+// A site allowed from the popup's timer choice: start the timer that asked for it.
+chrome.permissions.onAdded.addListener(async ({ origins = [] } = {}) => {
+  const pending = await store.get('pendingTimer');
+  if (!pending || !origins.includes(pending.origin)) return;
+  await handleMessage({ type: 'tokentool:recipe-refresh', recipeId: pending.recipeId, minutes: pending.minutes }).catch(() => {});
 });
 
 // First install: surface "needs setup" instead of a silent no-op.

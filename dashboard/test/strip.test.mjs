@@ -57,17 +57,17 @@ test('state glyphs + colors come from the unified ladder', () => {
   // Wasting reads COLORS.heat (the logo orange), not COLORS.critical — that
   // red is reserved for genuine failures like a load error.
   assert.deepEqual(glyphs.map((g) => g.color),
-    [COLORS.ignite, COLORS.ready, COLORS.conserve, COLORS.heat, COLORS.stale]);
+    [COLORS.ignite, COLORS.ready, COLORS.conserve, COLORS.heat, '#ef4444']);
   assert.notEqual(COLORS.heat, COLORS.critical);
 });
 
-test('depleted state shows the ✕ glyph in gray', () => {
+test('depleted state shows the ✕ glyph in red', () => {
   const l = layoutStrip([T('Claude Code', 'critical', 0, {
     five: { reset_kind: 'rolling', used_percent: 100, pct_window_elapsed: 80 },
   })]);
   const g = ofKind(l, 'glyph')[0];
   assert.equal(g.value, '✕');
-  assert.equal(g.color, COLORS.stale);
+  assert.equal(g.color, '#ef4444');
 });
 
 test('stale tools at the end: BRIGHT logo (opacity 1), dimmed last-known %, hollow ring', () => {

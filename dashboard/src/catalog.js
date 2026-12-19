@@ -33,7 +33,7 @@
 // Full research + sourcing: docs/provider-billing-matrix.md and
 // docs/provider-billing-matrix-expanded.md.
 
-export const CATALOG_AS_OF = "2026-08-10";
+export const CATALOG_AS_OF = "2026-12-09";
 
 // Dropdown-shaped rows: { label, price?, priceYr?, metered? } stay compatible
 // with the Settings plan <select>. The extra id/quota/modes fields feed the
@@ -54,8 +54,9 @@ export const CATALOG = {
       { id: "free",  label: "Free — $0",                     price: 0,   modes: ["subscription"] },
       { id: "go",    label: "Go — $8/mo",                     price: 8,   quota: "10× Free messages/uploads/images", modes: ["subscription"] },
       { id: "plus",  label: "Plus — $20/mo",                  price: 20,  quota: "advanced reasoning", modes: ["subscription", "prepaid"] },
-      { id: "pro5",  label: "Pro — $100/mo · 5× Plus",        name: "Pro 5×",  price: 100, quota: "5× Plus",  modes: ["subscription", "prepaid"] },
-      { id: "pro20", label: "Pro — $200/mo · 20× Plus",       name: "Pro 20×", price: 200, quota: "20× Plus", modes: ["subscription", "prepaid"] },
+      { id: "pro5",  label: "Pro 100 — $100/mo · 5× Plus",    name: "Pro 100", price: 100, quota: "5× Plus",  modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "pro20", label: "Pro 200 — $200/mo · 20× Plus",   name: "Pro 200", price: 200, quota: "20× Plus", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "pro500", label: "Pro 500 — $500/mo",             name: "Pro 500", price: 500, quota: "highest limits + Ultrafast", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
       // Business (formerly "Team"). Seat pricing and the annual rates below are
       // owner-supplied on 2026-09-19, not read off the pricing page, so they
       // carry provenance "account" rather than "official".
@@ -68,7 +69,10 @@ export const CATALOG = {
   },
   "Anthropic": {
     source: "claude.com/pricing",
-    verifiedOn: "2026-08-10",
+    // 2026-12-18: every row below re-read against claude.com/pricing and
+    // unchanged. The page prints the two top tiers as "Max" and "Ultra"; the
+    // Team yearly totals are the per-seat annual rate times twelve.
+    verifiedOn: "2026-12-18",
     provenance: "official",
     // Max 5x/20x have no annual option — no priceYr, so the cadence toggle
     // stays monthly-only for Max. Pro annual is $17/mo billed as $200 up front.
@@ -76,7 +80,7 @@ export const CATALOG = {
       { id: "free",  label: "Free — $0",                price: 0,   quota: "50% of weekly limits", modes: ["subscription"] },
       { id: "pro",   label: "Pro — $20/mo · $200/yr",   price: 20,  priceYr: 200, quota: "5× Free", modes: ["subscription", "prepaid"] },
       { id: "max5",  label: "Max 5x — $100/mo",         price: 100, quota: "5× Pro per session",  modes: ["subscription", "prepaid"] },
-      { id: "max20", label: "Max 20x — $200/mo",        price: 200, quota: "20× Pro per session", modes: ["subscription", "prepaid"] },
+      { id: "max20", label: "Ultra (Max 20x) — $200/mo", name: "Ultra (Max 20x)", price: 200, quota: "10× Pro weekly · no 5-hour cap · $200 API credits", modes: ["subscription", "prepaid"] },
       { id: "team",  label: "Team — $25/mo · $240/yr",  price: 25,  priceYr: 240, quota: "per seat", modes: ["subscription"] },
       { id: "api",   label: "API / prepaid",            metered: true, prepaid: true, modes: ["prepaid"] },
       // Appended 2026-08-10 — never insert above an existing row (ids are the
@@ -94,7 +98,7 @@ export const CATALOG = {
     plans: [
       { id: "free",    label: "Free — $0",                 price: 0,      quota: "50 Flow cr/day, no rollover", modes: ["subscription"] },
       { id: "plus",    label: "AI Plus — $4.99/mo",        price: 4.99,   quota: "2× Free Gemini · 200 Flow cr/mo",  modes: ["subscription"] },
-      { id: "pro",     label: "AI Pro — $19.99/mo · 5 TB", price: 19.99,  quota: "4× Free Gemini · 1,000 Flow cr/mo", modes: ["subscription", "pack"] },
+      { id: "pro",     label: "AI Pro — $19.99/mo · $199.99/yr · 5 TB", price: 19.99, priceYr: 199.99, quota: "4× Free Gemini · 1,000 Flow cr/mo · Antigravity Pro", modes: ["subscription", "pack"], verifiedOn: "2026-12-09" },
       { id: "ultra5",  label: "AI Ultra — $99.99/mo",  name: "AI Ultra 5×",      price: 99.99,  quota: "5× Pro · 10,000 Flow cr/mo",  modes: ["subscription", "pack"] },
       { id: "ultra20", label: "AI Ultra — $199.99/mo", name: "AI Ultra 20×",     price: 199.99, quota: "20× Pro · 25,000 Flow cr/mo", modes: ["subscription", "pack"] },
       { id: "api",     label: "API / prepaid",             metered: true, prepaid: true, modes: ["prepaid"] },
@@ -146,7 +150,7 @@ export const CATALOG = {
     plans: [
       { id: "free",     label: "Free — $0",          price: 0,  quota: "60 min/mo",  modes: ["subscription"] },
       { id: "starter",  label: "Starter — $15/mo",   price: 15, quota: "150 min/mo", modes: ["subscription"] },
-      { id: "pro",      label: "Pro — $29/mo",       price: 29, quota: "300 min/mo (3,600/yr annual)", modes: ["subscription", "pack"] },
+      { id: "pro",      label: "Pro — $29/mo · $174/yr", price: 29, priceYr: 174, quota: "300 min/mo (3,600/yr annual)", modes: ["subscription", "pack"], verifiedOn: "2026-12-09" },
     ],
   },
 
@@ -164,11 +168,12 @@ export const CATALOG = {
       { id: "free", label: "Free — $0", price: 0, quota: "125 cr, one-time, never expire", modes: ["subscription"] },
       { id: "standard", label: "Standard — $15/mo · $144/yr", price: 15, priceYr: 144, quota: "625 cr/mo", modes: ["subscription", "pack"] },
       { id: "pro", label: "Pro — $35/mo · $336/yr", price: 35, priceYr: 336, quota: "2,250 cr/mo", modes: ["subscription", "pack"] },
-      // Closed to new subscribers 2026-06-01; existing holders auto-migrate to
-      // Max on 2026-09-01. Kept so a grandfathered subscriber is not erased.
-      { id: "unlimited", label: "Unlimited — $95/mo · $912/yr (legacy)", price: 95, priceYr: 912, quota: "2,250 cr/mo + Explore Mode",
-        availability: "legacy", migratesTo: "max", migratesOn: "2026-09-01", modes: ["subscription", "pack"] },
-      { id: "max", label: "Max — $95/mo · $912/yr", price: 95, priceYr: 912, quota: "9,500 cr/mo · 1-month rollover", modes: ["subscription", "pack"] },
+      // Closed to new subscribers 2026-06-01; existing holders migrated to Max
+      // on 2026-09-01. Kept as retired so historical subscribers are not erased.
+      { id: "unlimited", label: "Unlimited — $95/mo · $912/yr (retired)", price: 95, priceYr: 912, quota: "2,250 cr/mo + Explore Mode",
+        availability: "retired", migratesTo: "max", migratesOn: "2026-09-01", modes: ["subscription", "pack"], verifiedOn: "2026-12-09" },
+      { id: "max", label: "Max — $95/mo · $912/yr", price: 95, priceYr: 912, quota: "9,500 cr/mo · 1-month rollover", modes: ["subscription", "pack"], verifiedOn: "2026-12-09" },
+      { id: "team", label: "Team — $69/seat/mo · $660/yr", price: 69, priceYr: 660, quota: "13,800 pooled cr/mo (2-seat min)", modes: ["subscription", "pack"], verifiedOn: "2026-12-09" },
     ],
   },
   "Midjourney": {
@@ -191,7 +196,10 @@ export const CATALOG = {
   },
   "GitHub": {
     source: "github.com/features/copilot/plans",
-    verifiedOn: "2026-08-10",
+    // 2026-12-18: Free, Pro, Pro+ and Max re-read against the plans page and
+    // unchanged. Business and Enterprise print no price there ("Contact
+    // sales"), so those two rows keep their own earlier date.
+    verifiedOn: "2026-12-18",
     provenance: "official",
     // Allowance is denominated in DOLLARS of model usage, drawn down at $0.01
     // per credit. No rollover — the allowance resets monthly and overage
@@ -200,9 +208,10 @@ export const CATALOG = {
     plans: [
       { id: "free", label: "Free — $0", price: 0, quota: "limited chat + agent", modes: ["subscription"] },
       { id: "copilot", label: "Copilot Pro — $10/mo", price: 10, quota: "$15/mo credits", modes: ["subscription", "prepaid"] },
-      { id: "business", label: "Copilot Business — $19/mo", price: 19, modes: ["subscription", "prepaid"], provenance: "unverified" },
+      { id: "business", label: "Copilot Business — $19/mo", price: 19, quota: "$19/mo pooled credits", modes: ["subscription", "prepaid"], provenance: "official", verifiedOn: "2026-12-09" },
       { id: "proPlus", label: "Copilot Pro+ — $39/mo", price: 39, quota: "$70/mo credits", modes: ["subscription", "prepaid"] },
       { id: "max", label: "Copilot Max — $100/mo", price: 100, quota: "$200/mo credits", modes: ["subscription", "prepaid"] },
+      { id: "enterprise", label: "Copilot Enterprise — $39/user/mo", price: 39, quota: "$39/mo pooled credits", modes: ["subscription", "prepaid"], provenance: "official", verifiedOn: "2026-12-09" },
     ],
   },
   "Mistral": {
@@ -235,6 +244,11 @@ export const CATALOG = {
       { id: "api", label: "API / prepaid", metered: true, prepaid: true, modes: ["prepaid"] },
       { id: "supergrok", label: "SuperGrok — $30/mo", price: 30, quota: "shared weekly pool", modes: ["subscription"] },
       { id: "supergrokplus", label: "SuperGrok Plus — $100/mo", price: 100, quota: "higher shared weekly pool", modes: ["subscription"] },
+      // Unified X Subscription tiers bundling Grok (2026-12-09).
+      { id: "xPlus", label: "X Sub Plus — $8/mo · $80/yr", name: "X Sub Plus", price: 8, priceYr: 80, quota: "base Grok pool", modes: ["subscription"], provenance: "official", verifiedOn: "2026-12-09" },
+      { id: "xPremium", label: "X Sub Premium — $30/mo · $300/yr", name: "X Sub Premium", price: 30, priceYr: 300, quota: "4× Plus Grok pool", modes: ["subscription"], provenance: "official", verifiedOn: "2026-12-09" },
+      { id: "xSuper", label: "X Sub Super — $100/mo · $1,000/yr", name: "X Sub Super", price: 100, priceYr: 1000, quota: "15× Plus Grok pool", modes: ["subscription"], provenance: "official", verifiedOn: "2026-12-09" },
+      { id: "xUltra", label: "X Sub Ultra — $200/mo · $2,000/yr", name: "X Sub Ultra", price: 200, priceYr: 2000, quota: "50× Plus Grok pool", modes: ["subscription"], provenance: "official", verifiedOn: "2026-12-09" },
     ],
   },
   "fal.ai": {
@@ -259,9 +273,10 @@ export const CATALOG = {
     plans: [
       { id: "free", label: "Free — $0", price: 0, quota: "limited agent requests", modes: ["subscription"] },
       { id: "pro", label: "Pro — $20/mo · $192/yr", price: 20, priceYr: 192, quota: "$20/mo model usage", modes: ["subscription", "prepaid"] },
-      { id: "business", label: "Business — $40/mo · $468/yr", price: 40, priceYr: 468, modes: ["subscription", "prepaid"], provenance: "unverified" },
+      { id: "business", label: "Teams Standard — $40/mo · $384/yr", name: "Teams Standard", price: 40, priceYr: 384, modes: ["subscription", "prepaid"], provenance: "official", verifiedOn: "2026-12-09" },
       { id: "proPlus", label: "Pro+ — $60/mo", price: 60, quota: "$70/mo model usage", modes: ["subscription", "prepaid"] },
       { id: "ultra", label: "Ultra — $200/mo", price: 200, quota: "$400/mo model usage", modes: ["subscription", "prepaid"] },
+      { id: "businessPremium", label: "Teams Premium — $120/mo · $1,152/yr", name: "Teams Premium", price: 120, priceYr: 1152, modes: ["subscription", "prepaid"], provenance: "official", verifiedOn: "2026-12-09" },
     ],
   },
   "Perplexity": {
@@ -352,9 +367,10 @@ export const CATALOG = {
     // read as a monthly rate and understate the true cost of monthly billing, so
     // no price is recorded — the label carries the billing basis instead.
     plans: [
-      { id: "free",    label: "Free — $0 · 50 credits/day",            price: 0, quota: "50 credits/day, no commercial use", modes: ["subscription"] },
-      { id: "pro",     label: "Pro — $8/mo billed yearly",             quota: "2,500 credits/mo (~500 songs)",  priceUnpublished: true, modes: ["subscription", "prepaid"] },
-      { id: "premier", label: "Premier — $24/mo billed yearly",        quota: "10,000 credits/mo (~2,000 songs)", priceUnpublished: true, modes: ["subscription", "prepaid"] },
+      { id: "free",    label: "Free — $0 · 50 credits/day",      price: 0,   quota: "50 credits/day, no commercial use", modes: ["subscription"] },
+      { id: "pro",     label: "Pro — $10/mo · $96/yr",           price: 10,  priceYr: 96,   quota: "2,500 credits/mo", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "premier", label: "Premier — $30/mo · $288/yr",      price: 30,  priceYr: 288,  quota: "10,000 credits/mo", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "platinum", label: "Platinum — $120/mo · $1,200/yr", price: 120, priceYr: 1200, quota: "120 downloadable songs/mo", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
     ],
   },
   "Luma": {
@@ -378,6 +394,7 @@ export const CATALOG = {
       { id: "pro-4000",   label: "Pro — $40/mo · 4,000", name: "Pro 4K",     price: 40,  quota: "4,000 credits/mo",  modes: ["subscription", "prepaid"] },
       { id: "pro-8000",   label: "Pro — $80/mo · 8,000", name: "Pro 8K",     price: 80,  quota: "8,000 credits/mo",  modes: ["subscription", "prepaid"] },
       { id: "pro-16000",  label: "Pro — $160/mo · 16,000", name: "Pro 16K",   price: 160, quota: "16,000 credits/mo", modes: ["subscription", "prepaid"] },
+      { id: "teams",      label: "Teams — $22/user/mo · $216/yr", name: "Teams", price: 22, priceYr: 216, quota: "shared styles + admin", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
     ],
   },
   "Descript": {
@@ -387,9 +404,9 @@ export const CATALOG = {
     // Two independent monthly quotas per tier: media minutes and AI credits.
     plans: [
       { id: "free",       label: "Free — $0",           price: 0,  quota: "60 media min/mo · 100 AI credits (one-time)", modes: ["subscription"] },
-      { id: "hobbyist",   label: "Hobbyist — $24/mo",   price: 24, quota: "600 media min/mo · 400 AI credits/mo",  modes: ["subscription", "prepaid"] },
-      { id: "creator",    label: "Creator — $35/mo",    price: 35, quota: "1,800 media min/mo · 800 AI credits/mo", modes: ["subscription", "prepaid"] },
-      { id: "business",   label: "Business — $65/mo",   price: 65, quota: "2,400 media min/mo · 1,500 AI credits/mo", modes: ["subscription", "prepaid"] },
+      { id: "hobbyist",   label: "Hobbyist — $24/mo · $192/yr",   price: 24, priceYr: 192, quota: "600 media min/mo · 400 AI credits/mo",  modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "creator",    label: "Creator — $35/mo · $288/yr",    price: 35, priceYr: 288, quota: "1,800 media min/mo · 800 AI credits/mo", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "business",   label: "Business — $65/mo · $600/yr",   price: 65, priceYr: 600, quota: "2,400 media min/mo · 1,500 AI credits/mo", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
       { id: "enterprise", label: "Enterprise — custom", quota: "sized to the team; no published price", priceUnpublished: true, modes: ["subscription"] },
     ],
   },
@@ -403,8 +420,8 @@ export const CATALOG = {
     // Annual is shown as a monthly equivalent only ($20 / $95), so no priceYr.
     plans: [
       { id: "starter", label: "Starter — $0",     price: 0,   quota: "free daily agent credits · 1 live project", modes: ["subscription"] },
-      { id: "core",    label: "Core — $25/mo",    price: 25,  quota: "$25 towards most powerful models", modes: ["subscription", "prepaid"] },
-      { id: "pro",     label: "Pro — $100/mo",    price: 100, quota: "$100 towards most powerful models", modes: ["subscription", "prepaid"] },
+      { id: "core",    label: "Core — $20/mo · $216/yr",    price: 20,  priceYr: 216,  quota: "$20/mo agent credits", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
+      { id: "pro",     label: "Pro — $100/mo · $1,080/yr",  price: 100, priceYr: 1080, quota: "$100/mo pooled credits (2-mo rollover)", modes: ["subscription", "prepaid"], verifiedOn: "2026-12-09" },
     ],
   },
   "Cognition": {
@@ -458,9 +475,13 @@ export function planOptions(provider) {
 // Which dated snapshot a provider's prices came from — what `subscriptions
 // .catalog_as_of` records, so a later refresh can tell "stale" from
 // "deliberately different". Falls back to the sweep date for a provider the
-// catalog does not carry.
-export function catalogAsOf(provider) {
-  return CATALOG[catalogKey(provider)]?.verifiedOn ?? CATALOG_AS_OF;
+// catalog does not carry. A plan that carries its own verifiedOn was confirmed
+// on a different day from the rest of its provider, so given the plan's id the
+// date is that plan's (the same one planMeta shows beside the price).
+export function catalogAsOf(provider, planId = null) {
+  const entry = CATALOG[catalogKey(provider)];
+  const plan = planId ? entry?.plans?.find((p) => p.id === planId) : null;
+  return plan?.verifiedOn ?? entry?.verifiedOn ?? CATALOG_AS_OF;
 }
 
 // Resolved provenance for one plan: the plan's own override, else the

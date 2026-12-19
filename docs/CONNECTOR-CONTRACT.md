@@ -351,6 +351,7 @@ want §4.1 or §4.2.
 
 There is **no bulk instantiation** — no `--instantiate-all`, no "add every
 preset" button. The helper's complete flag list is `--list-catalog`,
+`--discover [--json]` (lists what is on this machine; adds nothing),
 `--instantiate <slug> [--plan <plan>]`, `--import-token-usage [path]`,
 `--dry-run`, `--watch[=secs]`, and `--activity-backfill[=days]` /
 `--activity-backfill-days <days>`. A preset you don't pay for is a dial that can

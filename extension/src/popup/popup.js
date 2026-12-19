@@ -5,6 +5,7 @@
 // ⚡ = push.
 import { toolDials } from '../lib/dials.js';
 import { timeAgo } from '../lib/format.js';
+import { REFRESH_CHOICES, originPattern, describeProposal, describeRun } from '../lib/capture.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -111,3 +112,123 @@ $('options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('refresh').addEventListener('click', refresh);
 render();
 setInterval(render, 5000);
+
+// --- Capture this page ---
+// Opening this popup grants the extension the open tab (activeTab), so the
+// button reads that page and nothing else. Nothing is stored until Save.
+
+let lastRead = null;
+
+function setNote(text) { $('captureNote').textContent = text; }
+
+async function capture() {
+  const btn = $('captureBtn');
+  btn.disabled = true;
+  $('capturePanel').hidden = false;
+  $('capturePick').hidden = true;
+  $('captureFound').innerHTML = '';
+  $('captureHost').textContent = '';
+  setNote('Reading this page…');
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) throw new Error('There is no page open to read.');
+    const r = await chrome.runtime.sendMessage({ type: 'tokentool:capture-read', tabId: tab.id });
+    if (!r?.ok) {
+      setNote(r?.notConnected ? 'Connect to Tokenburn first, under options.' : (r?.error || 'This page cannot be read.'));
+      return;
+    }
+    lastRead = r;
+    $('captureHost').textContent = r.host;
+    if (r.status === 'signed_out') {
+      setNote('This page looks signed out. Sign in, then capture again. Nothing was saved.');
+      return;
+    }
+    if (r.status === 'nothing_found') {
+      setNote('Nothing here looks like usage. Try the page that shows your credits, limits or plan.');
+      return;
+    }
+    $('captureFound').innerHTML = r.proposals
+      .map((p) => `<span class="k">${esc(p.label)}</span><span class="v">${esc(describeProposal(p))}</span>`).join('');
+    const tools = r.tools || [];
+    if (!tools.length) {
+      setNote('Add this tool in Tokenburn under Settings first, then capture again.');
+      return;
+    }
+    $('captureTool').innerHTML = (r.suggested ? '' : '<option value="">Which tool is this?</option>')
+      + tools.map((t) => `<option value="${esc(t.id)}"${t.id === r.suggested ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+    $('capturePick').hidden = false;
+    setNote('Pick the tool, then Save. Saving keeps the page on manual refresh.');
+  } catch (e) {
+    setNote(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function saveCapture() {
+  const toolId = $('captureTool').value;
+  if (!toolId) { setNote('Pick the tool this page belongs to.'); return; }
+  $('captureSave').disabled = true;
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'tokentool:capture-save', toolId, url: lastRead.url, read: lastRead });
+    if (!r?.ok) throw new Error(r?.error || 'Not saved.');
+    $('capturePick').hidden = true;
+    setNote(r.wrote
+      ? `Saved. ${r.wrote} tracked number${r.wrote === 1 ? '' : 's'} updated.`
+      : `Saved. ${r.found} number${r.found === 1 ? '' : 's'} found. Track the ones you want in Tokenburn, under Also reported for this tool.`);
+    renderRecipes();
+  } catch (e) {
+    setNote(e.message);
+  } finally {
+    $('captureSave').disabled = false;
+  }
+}
+
+function timerSelect(r) {
+  const opts = [['', 'manual'], ...REFRESH_CHOICES.map((m) => [String(m), m < 60 ? `every ${m}m` : `every ${m / 60}h`])];
+  const cur = r.refresh_minutes == null ? '' : String(r.refresh_minutes);
+  return `<select data-recipe="${esc(r.id)}" data-url="${esc(r.url)}" aria-label="How often to read this page">`
+    + opts.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
+}
+
+async function renderRecipes() {
+  const r = await chrome.runtime.sendMessage({ type: 'tokentool:recipes' }).catch(() => null);
+  const list = r?.recipes || [];
+  $('recipesBox').hidden = !list.length;
+  if (!list.length) return;
+  const now = Date.now();
+  $('recipes').innerHTML = list.map((x) => {
+    const run = describeRun(x, now);
+    const warn = x.last_status === 'signed_out' ? ' class="warn"' : '';
+    return `<div class="recipe"><span class="who">${esc(x.toolName || x.host)}<small${warn}>${esc(x.host)} · ${esc(run)}</small></span>`
+      + `${timerSelect(x)}<button class="forget" data-forget="${esc(x.id)}" title="Stop reading this page">forget</button></div>`;
+  }).join('');
+}
+
+async function changeTimer(sel) {
+  const minutes = sel.value ? Number(sel.value) : null;
+  const recipeId = sel.dataset.recipe;
+  if (minutes != null) {
+    const origin = originPattern(sel.dataset.url);
+    // Leave a note with the worker first: Chrome's prompt can close this popup,
+    // and the worker starts the timer when the site is allowed.
+    const first = chrome.runtime.sendMessage({ type: 'tokentool:recipe-refresh', recipeId, minutes });
+    const allowed = origin ? await chrome.permissions.request({ origins: [origin] }).catch(() => false) : false;
+    await first.catch(() => {});
+    if (!allowed) { sel.value = ''; return; }
+  }
+  const r = await chrome.runtime.sendMessage({ type: 'tokentool:recipe-refresh', recipeId, minutes }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r?.ok) { sel.value = ''; $('msg').textContent = r?.error || ''; }
+  renderRecipes();
+}
+
+$('captureBtn').addEventListener('click', capture);
+$('captureSave').addEventListener('click', saveCapture);
+$('recipes').addEventListener('change', (e) => { if (e.target.matches('select[data-recipe]')) changeTimer(e.target); });
+$('recipes').addEventListener('click', async (e) => {
+  const id = e.target?.dataset?.forget;
+  if (!id) return;
+  await chrome.runtime.sendMessage({ type: 'tokentool:recipe-forget', recipeId: id }).catch(() => {});
+  renderRecipes();
+});
+renderRecipes();

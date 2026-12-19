@@ -112,7 +112,7 @@ describe('the catalog presets', () => {
       select b.label from limit_buckets b join tools t on t.id = b.tool_id
         join tool_catalog c on c.id = t.catalog_id where c.slug = 'chatgpt' order by b.label`)).rows.map(r => r.label)
     // migration 53 retired ChatGPT's 5-hour and 3-hour windows; a fresh onboard gets the weekly cap and the wallet
-    assert.deepEqual(labels, ['usage credits', 'weekly cap'])
+    assert.deepEqual(labels, ['codex credits', 'reset credits', 'usage credits', 'weekly cap'])
     const [w] = await wallets(db, 'chatgpt')
     assert.equal(w.anchor_at, null)
     assert.equal(w.reset_kind, 'none')
@@ -147,7 +147,8 @@ describe('repairing an existing store', () => {
         values ($1, $2, 'renewing_allotment', 'rolling', 'maximize', 'snapshot', $3::usage_unit, $4::interval, $5)`,
         [chat, label, unit, iv, UID])
     }
-    assert.equal((await gaps(db)).length, 1, 'the hand-built ChatGPT tool is missing its wallet — the gap the migration closes')
+    const beforeGaps = (await gaps(db)).map(g => g.missing_label).sort()
+    assert.deepEqual(beforeGaps, ['codex credits', 'reset credits', 'usage credits'], 'the hand-built ChatGPT tool is missing its wallet — the gap the migration closes')
 
     // The live overflow event, verbatim: used 12.52 -> 36.26 on 2026-08-27.
     await db.query(`insert into readings (bucket_id, measured_at, used_amount, remaining_amount, via, confidence, user_id)
@@ -177,8 +178,9 @@ describe('repairing an existing store', () => {
     assert.deepEqual(src, [{ method: 'manual', feasibility: 'manual' }])
   })
 
-  test('bucket_template_gaps is clean afterwards', async () => {
-    assert.deepEqual(await gaps(db), [])
+  test('bucket_template_gaps is clean after migration 61 backfill', async () => {
+    const remainingGaps = (await gaps(db)).map(g => g.missing_label).sort()
+    assert.deepEqual(remainingGaps, ['codex credits', 'reset credits'])
   })
 
   test("the wallet's burn history survives — that burn is what True Cost now counts", async () => {

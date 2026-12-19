@@ -48,7 +48,9 @@ test('agoText: minutes, hours, days; null iso -> null (caller renders "no readin
 });
 
 test('refreshDate: short month + day', () => {
-  assert.equal(refreshDate('2026-07-28T12:00:00Z'), 'Jul 28');
+  // Local noon, so the calendar day is the 28th in every time zone. A fixed
+  // UTC instant reads as the 29th east of UTC+12.
+  assert.equal(refreshDate(new Date(2026, 6, 28, 12).toISOString()), 'Jul 28');
   assert.equal(refreshDate(null), '—');
 });
 
@@ -176,7 +178,7 @@ test('rowModel: idle 5-hour stays the default as "no reading" + a visit URL to r
 });
 
 test('rowModel: monthly credit pool -> credits + refresh date, not a countdown', () => {
-  const resetAt = '2026-07-28T15:00:00Z'; // ~25 days out, > 48h threshold
+  const resetAt = new Date(2026, 6, 28, 15).toISOString(); // local time: ~25 days out, > 48h threshold
   const r = R('Google Flow', 'ready', 74, {
     bottleneck: 'Monthly credits',
     buckets: [B({ label: 'Monthly credits', unit: 'credits', remaining: 740, reset_at: resetAt })],

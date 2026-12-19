@@ -56,10 +56,16 @@ describe('migration 59: Claude Code is helper-fed', () => {
     ccId = (await db.query(`select instantiate_tool('claude-code') as id`)).rows[0].id
   })
 
-  test('every Claude Code pool on a fresh store declares api_endpoint', async () => {
+  test('every Claude Code pool the helper reads declares api_endpoint on a fresh store', async () => {
     const rows = await methods(db, ccId)
     assert.ok(rows.length >= 3, 'Claude Code brings its windows')
-    for (const r of rows) assert.equal(r.method, 'api_endpoint', r.label)
+    // `reset credits` is the one pool no reader writes: the CLI does not report
+    // the count, so migration 62 declares it typed in. Nothing may say the
+    // extension feeds a Claude pool, which is what this migration is about.
+    for (const r of rows) {
+      assert.equal(r.method, r.label === 'reset credits' ? 'manual' : 'api_endpoint', r.label)
+      assert.notEqual(r.method, 'browser_extension', r.label)
+    }
   })
 
   test('the 15-minute horizon survives the method change', async () => {

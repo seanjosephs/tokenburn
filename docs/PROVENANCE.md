@@ -67,7 +67,7 @@ Plan names and prices live in `dashboard/src/catalog.js` — a plain module, not
 table, so staleness is visible in the diff and a correction ships with a
 release rather than mutating underneath you.
 
-At the revision this release was cut from: **25 providers, 108 plans.**
+At the revision this release was cut from: **25 providers, 119 plans.**
 
 Provenance is per row, not per file, because a single file-level "as of" date
 cannot say which entries drifted. A sweep on 2026-08-10 found about 6 of 17
@@ -89,8 +89,15 @@ the per-row stamp.
 - **`unverified`** — carried from an earlier sweep and *not* reconfirmed. Shown,
   flagged, never asserted. 1 of 25 providers.
 
-Current stamps: 17 providers verified 2026-08-10, 8 verified 2026-08-24; one
-plan marked `legacy`.
+Current stamps: refreshed on 2026-12-09 across drifted tiers (OpenAI Pro 500,
+Anthropic Ultra / Max 20x, Google AI Pro annual, Runway Unlimited retired,
+OpusClip annual, GitHub Copilot Business/Enterprise, Cursor Teams, Suno,
+Recraft, Descript, Replit, and xAI unified X Subscription tiers).
+
+Re-read on 2026-12-18 against the vendor's own page, with no price changed:
+Anthropic (all rows) and GitHub Copilot (Free, Pro, Pro+, Max). The other 23
+providers were not re-read on that date and keep the stamp they had; each row's
+`verifiedOn` says which.
 
 **A plan missing from a pricing page is evidence about availability, never about
 existence.** A plan you still hold and still pay for is real whether or not the

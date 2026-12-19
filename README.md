@@ -64,12 +64,12 @@ and no sync between machines.
 week is 92% gone and only 41% used, so 59% of it is still available for the
 next 14 hours:
 
-![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, about 14 hours left. Below, its last 30 days: 3.4 hours over 6 days, True Cost $5.87 an hour and $3.33 an active day.](docs/images/dashboard-chatgpt-focus.png)
+![ChatGPT's weekly cap in detail on fictional data: 59% left, 41% used, 92% of the week elapsed, 51 points behind pace, about 14 hours left. Below, its last 30 days: 3.4 hours over 6 days, True Cost $5.76 an hour and $3.27 an active day.](docs/images/dashboard-chatgpt-focus.png)
 
 **One plan, several clocks.** Claude Code's 5-hour, weekly and Fable windows
 share one dial, and each gets its own line against its own pace:
 
-![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker. Below, its last 30 days: 51.3 hours, True Cost $1.95 an hour and $4.54 an active day, and a small orange mark for the renewal coming up.](docs/images/dashboard-claude-focus.png)
+![Claude Code's three windows in detail on fictional data: 5-hour 42% left, weekly 36% left, Fable 9% left, each with a pace marker. Below, its last 30 days: 50.4 hours, True Cost $1.94 an hour and $4.66 an active day, and a small orange mark for the renewal coming up.](docs/images/dashboard-claude-focus.png)
 
 **What each plan is worth to you.** Settings keeps one row per plan: the last
 30 days of use, how many of those days you used it, and, where Tokenburn can
@@ -78,7 +78,7 @@ lays out the numbers and asks Keep, Upgrade, Downgrade or Cancel. Tokenburn
 records your answer and never contacts the provider; you change the plan
 where you bought it.
 
-![Claude Code's row in Settings on fictional data: renews Oct 7, 30 days of hands-on bars totalling 51.3 hours, 22 of 30 days used, True Cost $1.95 an hour and $4.54 an active day, and a renewal review with Keep, Upgrade, Downgrade and Cancel.](docs/images/settings-renewal.png)
+![Claude Code's row in Settings on fictional data: renews in 5 days, 30 days of activity squares totalling 50.4 hours, 21 of 30 days used, True Cost $1.94 an hour and $4.66 an active day, and a renewal review with Keep, Upgrade, Downgrade and Cancel.](docs/images/settings-renewal.png)
 
 **Renewals reach you.** When a review comes due, macOS shows one notification:
 
@@ -86,16 +86,19 @@ where you bought it.
 
 ## What fills itself
 
-26 plans ship as presets, and **Add anything** in Settings covers a tool that is
+28 plans ship as presets, and **Add anything** in Settings covers a tool that is
 not on the list in seven questions. Every dial can be typed in by hand. These
 fill themselves:
 
 | Dial | How Tokenburn reads it |
 |---|---|
-| Claude Code: 5-hour, weekly, weekly · Fable | The helper asks the `claude` command-line tool you already use, every 5 minutes. It sends no prompt and costs nothing. |
-| ChatGPT weekly cap | The helper reads Codex's own session logs on your Mac. |
-| Gemini, Google Flow, HeyGen, Agent Opus | The optional Chrome extension reads the usage page you would otherwise open yourself. |
-| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | The helper asks that provider's API, with a key you give it. |
+| Claude Code & Claude Enterprise: 5-hour, weekly, weekly · Fable, extra allowance | The helper asks the `claude` CLI every 5 minutes (no prompt cost). A second Enterprise/Team login lives in `~/.claude-enterprise` via `CLAUDE_CONFIG_DIR`. Both show the extra allowance (pay-as-you-go dollars drawn only once a plan cap is hit) when your account has it switched on. |
+| ChatGPT weekly cap, Codex credits & Reset Credits | The helper asks `codex app-server` (`account/rateLimits/read`) every 5 minutes for your weekly limit, live `codex credits` balance, and available Reset Credits + expiration dates. Session logs remain the fallback. |
+| Antigravity: Gemini 5h/weekly, Partner models | The helper reads `agy usage` when the Antigravity CLI is on `PATH`, or you can update balances in Settings → Credits. Can be attached directly to an existing Google AI Pro subscription. |
+| Gemini, Google Flow | The optional Chrome extension reads the usage page you would otherwise open yourself (with a post-reset wake for Gemini's 5-hour window). |
+| HeyGen, Agent Opus | Passive Chrome extension capture when you visit their credits page, plus manual balance and rollover controls in Settings → Credits (supports grandfathered and custom-term plans). |
+| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, GitHub Copilot | The helper asks that provider's API, with a key or read-only PAT you give it. |
+| Any other tool, including one you added yourself | **Capture this page** in the extension reads its usage page when you press it; **Track** a number it found and that number becomes the dial's reading. |
 
 chatgpt.com itself is not read, so ChatGPT's wallet is typed in. The hours
 behind True Cost come from the same local session logs, for Claude Code and
@@ -110,9 +113,9 @@ no hours. The full picture, source by source, is in
   to your own Mac on `127.0.0.1:6601`.
 - **It sends nothing to us, and there is no "us" to send it to.** The dashboard
   loads nothing from the internet: every script, font and logo ships inside it.
-  The readers only talk to tools you already use: the `claude` CLI, those
-  tools' own usage pages in your Chrome, and, if you add a key, that provider's
-  own API.
+  The readers only talk to tools you already use: the `claude` and `codex`
+  CLIs, those tools' own usage pages in your Chrome, and, if you add a key,
+  that provider's own API.
 - **It only watches.** It never cancels, changes, renews or pays for anything.
   Before a renewal it names the price and shows what the plan cost and how
   much you used it; the decision stays yours.
@@ -215,9 +218,9 @@ run Tokenburn, so they stay. The app's bundle identifier did change once, to
 
 | Tier | Scope | Status |
 |---|---|---|
-| 1 | Postgres schema (tool → buckets → readings, 59 migrations) + burn-history + waste-history views + confidence-aware reading selection + the subscription/cost layer (`subscriptions` → `subscription_tools`, so a shared charge is counted once; `credit_grants` for dated top-ups that each carry their own expiry, `overage_charges` for usage billed in arrears) + the renewal queue (`renewal_reviews`, raising a 7-day and 1-day review before each renewal, plus the restate step that follows a downgrade/upgrade decision: `restate_subscription_plan`, migration 52, stamping `restated_at` once the ledger carries the new plan; and since migration 56 the generator dismisses pending, undecided, future-dated reviews left behind when a billing anchor moves, so a renewal that no longer exists never raises a mark, a banner or a badge, while an overdue review is never retired) + transactional onboarding for both a catalog preset (`onboard_subscription`) and a platform we've never heard of (`onboard_custom_subscription`, migration 44) + the notification lifecycle (migration 51: `renewal_reviews.notified_at`, `mark_review_notified`, and the `strip_alerts` view the menu-bar strip reads) | ✅ built + verified |
-| 2 | Ingestion — local helper + browser extension | 🔨 helper works end-to-end for **ChatGPT**'s Codex-fed weekly quota (local rollout logs; the 5-hour window lost its source in July 2026 and was retired, TT-062) and **Claude Code** (`measured` `get_usage` control request — 5h/weekly/Fable, no cost, TT-073 — with a statusLine fallback then a reconstructed JSONL fallback), scheduled; the [browser extension](#browser-extension) reads **Gemini** and **Flow** (hourly, and on a visit) and **HeyGen** and **Agent Opus** (while their page is open); Claude Code is helper-fed, not read by the extension; chatgpt.com DOM reading is not shipped yet — the [connector kit](#build-your-own-connector) lets you wire any source yourself. Neither can feed a tool you added by hand: see [Custom tools](#custom-tools-anything-not-in-the-catalog) |
-| 3 | Dashboard — no-build React instrument cluster: **Ultra** daily cockpit with window dials, prepaid pool rings, a credit rail, and focused availability + value detail, plus **Settings** for the unified ledger, plan/cost editing, credit-pool balances, re-ups, the catalog picker, and the Add-anything card | ✅ built + verified, served by the local store |
+| 1 | Postgres schema (tool → buckets → readings, 65 migrations) + burn-history + waste-history views + confidence-aware reading selection + the subscription/cost layer (`subscriptions` → `subscription_tools`, so a shared charge is counted once; `credit_grants` for dated top-ups that each carry their own expiry, `overage_charges` for usage billed in arrears) + the renewal queue (`renewal_reviews`, raising a 7-day and 1-day review before each renewal, plus `restate_subscription_plan`, migration 52, and orphaned/canceled review dismissal in migrations 56 and 60) + transactional lifecycle RPCs (`onboard_subscription`, `onboard_tool_on_subscription`, `onboard_custom_subscription`, `cancel_subscription`, `reactivate_subscription`, `retire_tool`, `reactivate_tool`) + the notification lifecycle (migration 51: `renewal_reviews.notified_at`, `mark_review_notified`, and the `strip_alerts` view the menu-bar strip reads) | ✅ built + verified |
+| 2 | Ingestion — local helper + browser extension | 🔨 helper works end-to-end for **ChatGPT** (`measured` `account/rateLimits/read` from `codex app-server` for weekly cap, live `codex credits` balance, and `rateLimitResetCredits` + expiry, TT-101, with local rollout logs as fallback), **Claude Code** & **Claude Enterprise** (`measured` `get_usage` control request for 5h/weekly/Fable and the extra allowance across both `~/.claude` and `~/.claude-enterprise`, TT-073), **Antigravity** (`agy usage` CLI when installed), and read-only API pollers including **GitHub Copilot** PAT billing; the [browser extension](#browser-extension) reads **Gemini** (hourly + post-reset wake) and **Flow** (hourly, and on a visit) and **HeyGen** / **Agent Opus** passively while their page is open; Claude accounts are helper-fed, not read by the extension; chatgpt.com DOM reading is not shipped yet — the [connector kit](#build-your-own-connector) lets you wire any source yourself. A tool you added by hand is fed through Capture this page plus Track: see [Custom tools](#custom-tools-anything-not-in-the-catalog) |
+| 3 | Dashboard — no-build React instrument cluster: **Ultra** daily cockpit with window dials, prepaid pool rings, a credit rail, focused availability + value detail, and in-place **Edit layout** (drag to reorder, flip dual-view pools, hide/show active tools), plus **Settings** for active subscriptions, grayed-out **Archive** for canceled plans (retaining full Timeline & Notes), plan/cost/grandfathered-credit editing, catalog picker with feed badges and shared-subscription attachment, and the Add-anything card | ✅ built + verified, served by the local store |
 
 What works out of the box today: start the store, pick your tools in Settings,
 run the helper on a schedule so ChatGPT and Claude Code readings accrue, load the
@@ -260,20 +263,31 @@ is and how to back it up.
 
 ### Tell it what you track
 
-Open **Settings** and use **Add a tool** — the catalog picker. It lists all 26
-presets, counts what's already on the board, and turns one on with its plan,
-price, billing day and billing channel in a single transaction. There is no
-"add them all" button on purpose: a preset you don't pay for is a ring that can
-never carry data.
+Open **Settings** and use **Add a tool** — the catalog picker. It lists all 28
+presets with feed badges (`CLI`, `Extension`, `API Key`, `Manual`), counts what's
+already on the board, and turns one on with its plan, price, billing day and
+billing channel in a single transaction (or attaches a bundled tool like
+Antigravity or Google Flow to an existing subscription for the same provider).
+There is no "add them all" button on purpose: a preset you don't pay for is a
+ring that can never carry data.
 
-For the extension dials, turn on **Claude Code**, **Gemini** and **Google Flow** —
+For the extension dials, turn on **Gemini** and **Google Flow** —
 the extension routes readings to those buckets and drops them (with a log line,
-not an error) if they don't exist yet.
+not an error) if they don't exist yet. (Claude Code is helper-fed via the `claude` CLI, not the extension.)
+
+**Find my tools.** At the top of Settings → Add a tool, one press lists what is
+already on this machine (the `claude`, `codex`, `agy`, `cursor`, `gh`, `grok`,
+`devin` and `gemini` command-line tools, their login folders, and the names of
+API keys saved in the helper config), says how each one's dials get filled, and
+puts **Add** beside anything not on the board yet. It checks that these things
+exist and reads the contents of none of them; no path, account name or key is
+reported, and nothing is added until you press Add and fill in the plan.
 
 The same thing from the command line, if you prefer it:
 
 ```bash
 cd helper
+node src/index.mjs --discover              # what is on this machine, per preset (adds nothing)
 node src/index.mjs --list-catalog          # the slugs you can instantiate
 node src/index.mjs --instantiate chatgpt   # [--plan <plan>] optional
 ```
@@ -439,7 +453,8 @@ this machine rather than sending your readings to it.
   no server and needs no account. See
   [`local/README.md`](local/README.md).
 - A **local helper** (`helper/`, zero-dependency Node) reads local-file dials —
-  ChatGPT's Codex-fed rollout logs; Claude's real 5-hour/weekly/Fable numbers
+  ChatGPT's live account limits from the `codex` app server (rollout logs as a
+  fallback); Claude's real 5-hour/weekly/Fable numbers
   from the CLI's own `get_usage` control request (see below), with a
   statusLine-file fallback and a JSONL-reconstruction fallback below that —
   and writes readings to your store over loopback. Planned: API pollers
@@ -529,9 +544,9 @@ this machine rather than sending your readings to it.
   `onboard_custom_subscription` (migration 44), which writes the tool, one bucket,
   its manual ingestion source and the charge in one transaction — the shape
   derived from two answers rather than asked as ten enum columns nobody can
-  answer off a receipt. The catch is real and stated up front: a tool with no
-  catalog row cannot be addressed by the helper or the extension, so its dial is
-  hand-fed forever. See
+  answer off a receipt. A tool with no catalog row cannot be addressed by the
+  built-in readers, so its dial is typed in, or fed by a page you capture and
+  track in the extension. See
   [Custom tools](#custom-tools-anything-not-in-the-catalog).
 - Any coding agent can build you a **new connector** for a tool we don't read
   yet — see [Build your own connector](#build-your-own-connector).
@@ -540,17 +555,19 @@ this machine rather than sending your readings to it.
 
 | Tool | How it's read | Needs your API key? | Status |
 |---|---|---|---|
-| ChatGPT | local Codex rollout logs for the weekly quota and daily token volume (helper), main allowance only: a sub-model quota never feeds a whole-tool bucket, and the 5-hour and 3-hour windows are retired since OpenAI's payload carries only the weekly cap (migration 53, TT-062); chatgpt.com DOM reading is still planned | no | ✅ local quota works today, scheduled |
+| ChatGPT | the `codex` app server's `account/rateLimits/read` for the weekly quota (helper, TT-101; local Codex rollout logs as fallback), and those logs for daily token volume, main allowance only: a sub-model quota never feeds a whole-tool bucket, and the 5-hour and 3-hour windows are retired since OpenAI's payload carries only the weekly cap (migration 53, TT-062); chatgpt.com DOM reading is still planned | no | ✅ local quota works today, scheduled |
 | Claude Code / claude.ai | **the CLI's `get_usage` control request (helper, `measured` — 5-hour + weekly + per-model Fable, straight from claude.ai's usage endpoint, no cost, no session left behind; TT-073)**, falling back to statusLine → `~/.claude/rate_limits.json` (`measured`, terminal-only) and then a local JSONL `reconstructed` estimate. The extension no longer reads Claude at all as of TT-073 — its SSE `message_limit` capture and usage-panel scrape (which used to be the only source, TT-088/TT-089) were retired in the same change; usage credits stays retired regardless (migration 55) | no | ✅ works today |
-| Google Flow | extension (DOM of `one.google.com/ai/activity` — the labeled "Google Flow credits" counter — when you visit), or manual balance entry in Settings | no | ✅ works today after visiting the usage page |
-| Gemini | extension (`gemini.google.com/usage` page text, when you visit); active days derived by the helper from those readings' rises | no | 🔬 wired; awaiting first light on the real page |
-| HeyGen | **extension scrape of the credits panel on app.heygen.com** (visit-driven), plus manual balance entry in Settings | yes (visit-driven) | ✅ works — **no API poller**, see note below |
-| DeepSeek · Grok · Mistral | API balance/usage | yes | planned (helper poller) |
-| GitHub Copilot | API billing (fine-grained PAT) | yes | planned (helper poller) |
-| Runway · Kling (fal.ai) · Cursor | API balance | yes | planned (helper poller) |
+| Claude Enterprise | the same `get_usage` request, run against a second Claude login kept in `~/.claude-enterprise` (`CLAUDE_CONFIG_DIR`): 5-hour, weekly, weekly · Fable, extra allowance. Adding it attaches it to the Claude Code charge, so its cost is not counted twice | no | ✅ works today |
+| Google Flow | extension (DOM of `one.google.com/ai/activity` — the labeled "Google Flow credits" counter — hourly and on visit), or manual balance entry in Settings | no | ✅ works today |
+| Gemini | extension (`gemini.google.com/usage` page text, hourly, on visit, and 60s after a 5-hour window reset); active days derived by the helper from those readings' rises | no | ✅ works today |
+| Antigravity | helper (`agy usage` CLI when installed on `PATH`: Gemini 5h/weekly + separate Partner models pool), or manual balance entry in Settings → Credits; can attach to an existing Google AI Pro subscription | no | ✅ CLI + manual |
+| HeyGen | **passive extension scrape on app.heygen.com** (never opens background tabs), plus manual balance, grant, reset date, and rollover controls in Settings → Credits | no | ✅ works — **no API poller**, see note below |
+| DeepSeek · Runway · Kling (fal.ai) | API balance | yes | ✅ helper poller (key required). Reads the field each provider documents; tested against a sample of that documented reply, not yet against a live key |
+| GitHub Copilot | GitHub REST billing API (fine-grained read-only PAT) | yes | ✅ helper poller (PAT required). Adds up the month's usage items the way GitHub documents the reply; tested against a sample of that documented reply, not yet against a live key |
+| Grok · Mistral · Cursor | API balance/usage | yes | ⚠️ helper poller present, unconfirmed: the request it sends does not match what the provider documents today (Grok and Mistral document a different endpoint or key type; Cursor documents none). It writes a reading only if the reply carries the number, and says so in the helper log when it does not. Type the figure in Settings until a live key confirms it |
 | Agent Opus | extension scrape of the credits panel on `clip.opus.pro` (visit-driven), plus manual balance entry in Settings | no | 🔬 wired; awaiting first light on the real page |
-| The other 13 catalog presets — Perplexity API, ElevenLabs, Suno, Luma Dream Machine, Recraft, Descript, Midjourney, OpusClip, Supabase, Cloudflare, Replit, Windsurf, v0 | manual balance entry in Settings, or your own connector | no | ✅ manual today |
-| **Anything you added yourself** (Add anything) | **manual balance entry in Settings only** — the helper and the extension cannot reach it, ever | no | ✅ manual, and manual is the ceiling |
+| The other 13 catalog presets: Perplexity API (dashboard-only, no free read-only balance endpoint), ElevenLabs, Suno, Luma Dream Machine, Recraft, Descript, Midjourney, OpusClip, Supabase, Cloudflare, Replit, Windsurf, v0 | manual balance entry in Settings → Credits (all units including minutes and percent), a captured page you track, or your own connector | no | ✅ manual today; Capture this page awaiting first light on real pages |
+| **Anything you added yourself** (Add anything) | manual balance entry in Settings, or **Capture this page** plus **Track**: a tracked number is bound by bucket id, not by catalog slug, so it reaches a tool with no catalog row | no | ✅ manual; 🔬 Capture awaiting first light on real pages |
 
 "Planned" means the catalog preset exists (so you can instantiate the dial and
 feed it manually or with your own connector) but no shipped code reads that
@@ -559,19 +576,18 @@ exist but a reading from the real logged-in page hasn't been confirmed —
 treat the dial as dark until it isn't. You don't have to wait for us: see
 [Build your own connector](#build-your-own-connector).
 
-**Why a custom tool can't be fed automatically, and won't be.** Both the helper
-and the extension resolve a reading to a bucket through the string key
-`<catalog slug>::<bucket label>`, and both build that map from the `bucket_slugs`
-view — which INNER JOINs `tool_catalog`
-(`db/migrations/20260701000037_flat_lookup_views.sql:32`). A tool you added
-by hand has `catalog_id IS NULL`, so it produces **no rows in that view at all**:
-its buckets are not merely unfed, they are unaddressable. The helper's fallback
-query for a pre-migration-37 backend inner-joins the same table, so there is no
-path around it. Nothing is dropped silently, because nothing is ever attempted.
+**How a custom tool gets fed.** The built-in readers resolve a reading to a
+bucket through the string key `<catalog slug>::<bucket label>`, built from the
+`bucket_slugs` view, which inner-joins `tool_catalog`
+(`db/migrations/20260701000037_flat_lookup_views.sql:32`). A tool you added by
+hand has no catalog row, so no built-in reader can address it. Since 0.2.0,
+**Track** binds a found number to a bucket by its id instead
+(`track_observation`, migration 63), so a page you capture for that tool, or a
+field a reader reports, becomes its reading with no code change.
 
-Two ways out, if you want a custom tool fed automatically:
+Two other ways, if you want a custom tool fed from a source of your own:
 
-1. **Add it to the catalog first**, then instantiate it — a real slug, a real
+1. **Add it to the catalog first**, then instantiate it: a real slug, a real
    template, and the helper can route to it. See §4.2 of the
    [connector contract](docs/CONNECTOR-CONTRACT.md).
 2. **Write a connector that resolves the bucket id itself** instead of going
@@ -647,6 +663,18 @@ Developer mode → Load unpacked (the `extension/` folder of a clone, or
 the options page. There is no account and no password. Chrome asks once for
 permission to reach `127.0.0.1:6601`; the extension ships with no other access
 beyond the capture sites above.
+
+**Capture this page** (any tool, 0.2.0). On a tool's usage or billing page,
+open the extension and press **Capture this page**. It reads that one open
+tab, because the click grants it, and lists what looks like usage: credits
+left, percent used, resets on, renews on, plan, price. Pick the tool it
+belongs to and press **Save**. The numbers land in Tokenburn under **Also
+reported** for that tool, and **Track** turns one into a gauge or a rail
+number. A saved page stays on manual refresh: capture it again to update it.
+A timer (every 30 minutes, 1, 2 or 4 hours) is opt-in per page under
+**Captured pages**, and Chrome asks you to allow that one site before it
+starts. A page that looks signed out writes no reading and shows "signed out"
+on its row. **forget** removes the page and gives the site permission back.
 
 The same selection rule that used to arbitrate extension vs. helper for
 Claude Code now arbitrates entirely within the helper's own three-tier Claude
@@ -1052,6 +1080,25 @@ The store has no login at all, so there is no password or session anywhere to
 leak. API keys you give the helper for its pollers sit in
 `local-config.json` in plain text; treat that file like any local credential.
 
+**Find my tools** (Settings) looks only at this Mac: which command-line tools
+are on your `PATH` (`claude`, `codex`, `agy`, `gh` and others), whether their
+own config folders exist, and which API key names are filled in your helper
+config. It checks that those exist; it
+does not read what is in them, and it sends nothing anywhere. The button calls
+the store on loopback, which refuses any page that is not Tokenburn's own.
+
+**Also reported** keeps the fields a source sent that no dial uses yet (a plan
+name, a second window, a flag), in your store, so you can track or ignore them.
+They come from the same replies the helper already reads; nothing extra is
+fetched.
+
+**Capture this page** reads a web page only when you press it in the extension
+popup, and only the tab that is open. Email addresses, names, links and
+anything shaped like a key are blanked before anything is read, and only the
+numbers it proposes are kept; the page text is never stored or sent. A timer
+on a captured page is off until you choose one, and Chrome then asks you to
+allow that one site. **forget** gives the permission back.
+
 Everything the dashboard needs — React, Tailwind, fonts —
 is vendored under `dashboard/vendor/` and served locally, so a running dashboard
 makes **no third-party requests at all**: the only host it talks to is the store
@@ -1082,7 +1129,11 @@ crops.
 
 The extension is capture-only: it sees only what the pages you visit already
 show you, sends nothing anywhere except your own store, and `service_role`
-appears nowhere in it. Details in [extension/README.md](extension/README.md).
+appears nowhere in it. **Capture this page** reads a page only when you press
+it, keeps only the numbers it proposes (email addresses, names, links and
+anything shaped like a key are dropped before anything is read), and never
+stores or sends the page text. A timer on a captured page needs you to allow
+that one site in Chrome, and it can be taken back any time. Details in [extension/README.md](extension/README.md).
 
 The renewal banner is the only notification the app posts, and the app posts
 it itself through macOS's notification center: it names the subscription and
@@ -1265,7 +1316,7 @@ paths inside are repo-relative, so running from a package directory gives
 
 ```bash
 node --test dashboard/test/*.test.mjs    # derive logic, Ultra, Settings, the setup guide, logos
-node --test local/test/*.test.mjs        # real PGlite, all 59 migrations + seed (~50s); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56
+node --test local/test/*.test.mjs        # real PGlite, all 65 migrations + seed (~2 min); restate-plan.test.mjs covers migration 52, ultra-placement.test.mjs migration 54, usd-overflow-wallets.test.mjs migration 55, orphaned-renewal-reviews.test.mjs migration 56, cancel-and-lifecycle.test.mjs migration 60, declared-feeds-match-readers.test.mjs migration 62, source-observations.test.mjs migration 63, page-recipes.test.mjs migration 64, renewal-and-credit-fixes.test.mjs migration 65, capture-paths.test.mjs every bucket's path to Ultra, catalog-onboarding.test.mjs every plan's price and renewals, helper-endpoints.test.mjs the store running the helper, discovery-e2e.test.mjs the real helper against stand-in command-line tools
 node --test extension/test/*.test.mjs
 node --test helper/test/*.test.mjs
 node --test release/test/*.test.mjs      # the publish step, incl. the stale-file regression
@@ -1295,7 +1346,7 @@ scratch directory:
 TOKENBURN_DATA_DIR=/tmp/tokenburn-scratch TOKENBURN_PORT=6799 node local/src/server.mjs
 ```
 
-That's a full first-run install — 59 migrations, 26 catalog presets, zero tools
+That's a full first-run install — 65 migrations, 28 catalog presets, zero tools
 — on http://127.0.0.1:6799/, leaving your real store untouched. Delete the
 directory to start over. The helper's `--dry-run` and reader logic still read
 your **real local files** (`~/.claude/projects`, `~/.codex/sessions`) whichever
@@ -1328,7 +1379,7 @@ store you point it at, so this is a genuine end-to-end test, not a mock.
   [expanded matrix](docs/provider-billing-matrix-expanded.md) (eleven more), and
   the proposed
   [subscription-state schema](docs/subscription-state-schema.md). Provider terms
-  are a **dated snapshot** — as of 2026-08-10 — and you can override any of them
+  are a **dated snapshot** — refreshed 2026-12-09 — and you can override any of them
   with your own contract.
 - **`is_override` cannot say "this plan, my price".** `onboard_subscription` and
   `update_subscription_plan` both derive the flag

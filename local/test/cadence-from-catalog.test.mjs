@@ -68,9 +68,9 @@ describe('migration 57: cadence from the catalog', () => {
     for (const r of rows) assert.equal(r.cadence_seconds, 300, r.label)
   })
 
-  test('a local_file source keeps 300', async () => {
+  test('an api_endpoint helper source keeps 300', async () => {
     const { rows: [{ id }] } = await db.query(`select instantiate_tool('chatgpt') as id`)
-    const rows = (await cadences(db, id)).filter(r => r.method === 'local_file')
+    const rows = (await cadences(db, id)).filter(r => r.method === 'api_endpoint')
     assert.ok(rows.length > 0)
     for (const r of rows) assert.equal(r.cadence_seconds, 300, r.label)
   })

@@ -89,7 +89,9 @@ test('readActivity: aggregates sessions/turns/minutes/projects per local day, in
     // NOW anchors the test; events sit ~2h back on the same local day... use a
     // fixed "now" late in a day and events shortly before it, so local-day
     // bucketing is deterministic in any tz.
-    const now = Date.parse('2026-07-03T20:00:00Z');
+    // 20:00 on this machine's own clock: every event below then falls on one
+    // local day. A fixed UTC instant straddled local midnight in UTC+5:30.
+    const now = new Date(2026, 6, 3, 20, 0, 0).getTime();
     const T = (minAgo) => new Date(now - minAgo * MIN).toISOString();
 
     writeFileSync(join(pA, 'sess-1.jsonl'),

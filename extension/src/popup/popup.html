@@ -51,6 +51,33 @@
   .legend{padding:6px 12px 9px;color:var(--faint);font-size:9px;letter-spacing:.06em;
     display:flex;gap:12px;border-top:1px solid var(--line)}
   .legend b{color:var(--ignite)}
+
+  /* Capture this page */
+  .section{border-top:1px solid var(--line);padding:9px 12px}
+  .section h3{margin:0 0 6px;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:400}
+  button.act{background:none;border:1px solid var(--line2);color:var(--text);border-radius:5px;
+    padding:5px 9px;font:inherit;font-size:11px;cursor:pointer}
+  button.act:hover{border-color:var(--dim)}
+  button.act.primary{border-color:var(--ignite);color:var(--ignite)}
+  button.act:disabled{opacity:.5;cursor:default}
+  .capture-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .capture-head .host{color:var(--dim);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .found{margin:6px 0;display:grid;grid-template-columns:1fr auto;gap:3px 10px}
+  .found .k{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .found .v{text-align:right;white-space:nowrap}
+  .pick{display:flex;gap:6px;align-items:center;margin-top:6px}
+  select{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:5px;
+    font:inherit;font-size:11px;padding:4px 5px;max-width:100%}
+  .pick select{flex:1;min-width:0}
+  .note{color:var(--dim);font-size:10.5px;line-height:1.5;margin-top:6px}
+  .recipe{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+  .recipe:first-of-type{border-top:none}
+  .recipe .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .recipe .who small{display:block;color:var(--faint);font-size:9.5px}
+  .recipe .who small.warn{color:var(--ignite)}
+  .recipe button.forget{background:none;border:none;color:var(--faint);cursor:pointer;font:inherit;font-size:10px;padding:2px}
+  .recipe button.forget:hover{color:var(--text)}
+  [hidden]{display:none !important}
 </style>
 </head>
 <body>
@@ -62,6 +89,26 @@
   </span>
 </header>
 <div id="dials"><div class="empty">loading…</div></div>
+<div class="section" id="capture">
+  <div class="capture-head">
+    <h3>This page</h3>
+    <button class="act" id="captureBtn" title="Read the usage numbers on the page that is open now">Capture this page</button>
+  </div>
+  <div id="capturePanel" hidden>
+    <div class="host" id="captureHost"></div>
+    <div class="found" id="captureFound"></div>
+    <div class="pick" id="capturePick">
+      <select id="captureTool" aria-label="Which tool this page belongs to"></select>
+      <button class="act primary" id="captureSave">Save</button>
+    </div>
+    <div class="note" id="captureNote"></div>
+  </div>
+</div>
+<div class="section" id="recipesBox" hidden>
+  <h3>Captured pages</h3>
+  <div id="recipes"></div>
+  <div class="note">A timer reads the page in a background tab. Chrome asks you to allow that one site first.</div>
+</div>
 <div class="legend"><span>green = lots left</span><span><b>⚡</b> = push it</span></div>
 <footer>
   <span class="msg" id="msg"></span>

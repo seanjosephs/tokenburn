@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+// Stand-in for `codex app-server`, for tests.
+// Speaks just enough of the app server's JSON-RPC to answer `initialize` and
+// `account/rateLimits/read` with a committed fixture. No network, no login.
+//   TOKENBURN_STANDIN_CODEX_FIXTURE  path to an account/rateLimits/read result
+//                                    (default: ../fixtures/codex-rate-limits.sample.json)
+//   TOKENBURN_STANDIN_CODEX_SHIFT=1  move reset and expiry times into the future
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+if (process.argv[2] !== 'app-server') { process.stderr.write('stand-in: only `codex app-server` is answered\n'); process.exit(2); }
+
+const here = dirname(fileURLToPath(import.meta.url));
+const path = process.env.TOKENBURN_STANDIN_CODEX_FIXTURE || join(here, '..', 'fixtures', 'codex-rate-limits.sample.json');
+const result = JSON.parse(readFileSync(path, 'utf8'));
+
+if (process.env.TOKENBURN_STANDIN_CODEX_SHIFT) {
+  const inDays = (days) => Math.floor(Date.now() / 1000) + Math.round(days * 86400);
+  for (const snap of [result.rateLimits, ...Object.values(result.rateLimitsByLimitId || {})]) {
+    for (const w of [snap?.primary, snap?.secondary]) if (w && w.resetsAt != null) w.resetsAt = inDays(4);
+  }
+  (result.rateLimitResetCredits?.credits || []).forEach((c, i) => { if (c.expiresAt != null) c.expiresAt = inDays(10 + i * 7); });
+}
+
+const send = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
+createInterface({ input: process.stdin }).on('line', (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  if (msg?.method === 'initialize') send({ id: msg.id, result: { userAgent: 'codex-stand-in' } });
+  else if (msg?.method === 'account/rateLimits/read') send({ id: msg.id, result });
+});

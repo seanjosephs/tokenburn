@@ -112,7 +112,7 @@ Nothing else in this document is a surprise: the panel walks you through it.
 
 ## 4. Tell it what you pay for
 
-**Settings → Add a tool.** 26 presets are already there — they seeded
+**Settings → Add a tool.** 28 presets are already there — they seeded
 themselves when the store was created, seconds earlier. There is no template to
 load and no import step.
 
@@ -141,8 +141,9 @@ The panel fills in the real path for you, whether you are running from a clone
 or from the app bundle. Paste it in Terminal.
 
 It runs every 5 minutes and at login, and it fills **ChatGPT**'s weekly quota
-and **Claude Code**'s 5-hour / weekly / per-model windows by reading local files
-on this machine. No browser, nothing sent anywhere, no cost.
+and **Claude Code**'s 5-hour / weekly / per-model windows by asking the `codex`
+and `claude` command-line tools you already use for your plan's usage. No
+message is sent, no browser opens, and it costs nothing.
 
 The setup panel ticks step 2 within 15 seconds. You do not need to reload.
 

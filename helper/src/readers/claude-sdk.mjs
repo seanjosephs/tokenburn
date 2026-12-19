@@ -61,8 +61,8 @@ const MODEL_SCOPED_LABELS = {
   Fable: 'weekly cap · Fable',
 };
 
-const CANDIDATE_BIN_PATHS = [
-  join(homedir(), '.local', 'bin', 'claude'),
+const candidateBinPaths = (home) => [
+  join(home, '.local', 'bin', 'claude'),
   '/opt/homebrew/bin/claude',
   '/usr/local/bin/claude',
 ];
@@ -73,10 +73,12 @@ const CANDIDATE_BIN_PATHS = [
 // plist entry to bake it into, so resolve it fresh each run: an explicit
 // config override, then the usual install locations, then bare `claude` as a
 // last resort (covers a manual `--dry-run` from an interactive shell).
-export function resolveClaudeBin(config = {}) {
+// The second argument is the machine to look at; discover.mjs passes its own so
+// "is claude installed" is answered by the same steps the reader takes.
+export function resolveClaudeBin(config = {}, { env = process.env, exists = existsSync, home = homedir() } = {}) {
   if (config.binPath) return config.binPath;
-  if (process.env.TOKENTOOL_CLAUDE_BIN) return process.env.TOKENTOOL_CLAUDE_BIN;
-  for (const cand of CANDIDATE_BIN_PATHS) if (existsSync(cand)) return cand;
+  if (env.TOKENTOOL_CLAUDE_BIN) return env.TOKENTOOL_CLAUDE_BIN;
+  for (const cand of candidateBinPaths(home)) if (exists(cand)) return cand;
   return 'claude';
 }
 
@@ -89,19 +91,22 @@ const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null
  * @param {object} opts
  * @param {number} [opts.now]  injectable clock (ms)
  * @param {string} [opts.measuredAt]  ISO stamp for this call; defaults to `now`
+ * @param {Set<object>} [opts.used]  filled with each part of `rateLimits` this
+ *   maps to a bucket, lapsed or not, so observe.mjs can list the rest
  */
-export function computeSdkReadings(rateLimits, { now = Date.now(), measuredAt } = {}) {
+export function computeSdkReadings(rateLimits, { now = Date.now(), measuredAt, tool = TOOL, used = null } = {}) {
   if (!rateLimits || typeof rateLimits !== 'object') return [];
   const measured_at = measuredAt || new Date(now).toISOString();
   // via: 'api_endpoint' — the ingest_method enum (migration 1) has no separate
   // category for "an API endpoint reached through the CLI's control protocol
   // instead of a direct fetch()"; get_usage's own doc comment says it reads
   // "the claude.ai usage endpoint", which is exactly what api_endpoint means.
-  const base = { tool: TOOL, via: 'api_endpoint', confidence: 'measured', measured_at };
+  const base = { tool, via: 'api_endpoint', confidence: 'measured', measured_at };
   const rows = [];
 
   for (const [field, label] of WINDOW_LABELS) {
     const w = rateLimits[field];
+    if (w && typeof w === 'object') used?.add(w);
     const pct = numOrNull(w?.utilization);
     if (pct === null) continue;
     const resetsMs = typeof w.resets_at === 'string' ? Date.parse(w.resets_at) : NaN;
@@ -112,11 +117,40 @@ export function computeSdkReadings(rateLimits, { now = Date.now(), measuredAt } 
   for (const m of Array.isArray(rateLimits.model_scoped) ? rateLimits.model_scoped : []) {
     const label = MODEL_SCOPED_LABELS[m?.display_name];
     if (!label) continue; // no bucket template for this model yet — skip, don't guess
+    used?.add(m);
     const pct = numOrNull(m.utilization);
     if (pct === null) continue;
     const resetsMs = typeof m.resets_at === 'string' ? Date.parse(m.resets_at) : NaN;
     if (Number.isFinite(resetsMs) && resetsMs <= now) continue;
     rows.push({ ...base, bucketLabel: label, used_percent: pct, resets_at: m.resets_at ?? null });
+  }
+
+  // Promotional / dollar-capped extra allowance pools (e.g., harbor_lantern).
+  for (const [poolName, pool] of Object.entries(rateLimits)) {
+    if (!pool || typeof pool !== 'object' || Array.isArray(pool)) continue;
+    if (typeof pool.limit_dollars !== 'number' || !(pool.limit_dollars > 0)) continue;
+    const rem = numOrNull(pool.remaining_dollars);
+    if (rem === null) continue;
+    used?.add(pool);
+    const resetsMs = typeof pool.resets_at === 'string' ? Date.parse(pool.resets_at) : NaN;
+    if (Number.isFinite(resetsMs) && resetsMs <= now) continue;
+    const usedAmt = numOrNull(pool.used_dollars) ?? Math.max(0, pool.limit_dollars - rem);
+    const pct = numOrNull(pool.utilization);
+    rows.push({
+      ...base,
+      bucketLabel: 'extra allowance',
+      remaining_amount: Number(rem.toFixed(2)),
+      used_amount: Number(usedAmt.toFixed(2)),
+      ...(pct !== null ? { used_percent: pct } : {}),
+      resets_at: pool.resets_at ?? null,
+      raw: {
+        pool: poolName,
+        limit_dollars: pool.limit_dollars,
+        used_dollars: usedAmt,
+        remaining_dollars: rem,
+      },
+    });
+    break;
   }
 
   return rows;
@@ -130,7 +164,7 @@ export function computeSdkReadings(rateLimits, { now = Date.now(), measuredAt } 
 // so the helper's log can name it (TT-099). Every one of these failures used to
 // resolve a bare null, and Fable, which has no other source, read nothing for
 // two days with no trace anywhere.
-function queryRateLimits({ bin, timeoutMs, cwd }) {
+function queryRateLimits({ bin, timeoutMs, cwd, configDir }) {
   return new Promise((resolve) => {
     let done = false;
     let child;
@@ -145,6 +179,7 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
     const timer = setTimeout(() => finish({ rateLimits: null, reason: `no answer from ${bin} within ${Math.round(timeoutMs / 1000)}s` }), timeoutMs);
 
     try {
+      const env = configDir ? { ...process.env, CLAUDE_CONFIG_DIR: configDir } : process.env;
       child = spawn(bin, [
         '--print',
         '--input-format', 'stream-json',
@@ -153,7 +188,7 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
         '--no-session-persistence',
         '--strict-mcp-config',
         '--setting-sources', '',
-      ], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+      ], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch {
       finish({ rateLimits: null, reason: `could not run ${bin}` }); // spawn threw synchronously (rare; usually surfaces via 'error')
       return;
@@ -199,19 +234,27 @@ function queryRateLimits({ bin, timeoutMs, cwd }) {
  *   ({ enabled?, binPath?, timeoutMs? })
  * @param {number} [opts.now]       injectable clock (ms)
  * @param {function} [opts.query]   injectable in place of the real spawn, for tests
+ * @param {function} [opts.observe] called once with the whole reply and the
+ *   parts of it already mapped, so the rest can be kept (observe.mjs)
  * @returns {Promise<Array>} readings rows per docs/CONNECTOR-CONTRACT.md
  */
-export async function readClaudeSdkReadings({ config = {}, now = Date.now(), query = queryRateLimits, log = null } = {}) {
+export async function readClaudeSdkReadings({ config = {}, now = Date.now(), query = queryRateLimits, log = null, observe = null } = {}) {
   if (config.enabled === false) return [];
   const bin = resolveClaudeBin(config);
   const timeoutMs = Number(config.timeoutMs) || 15_000;
-  const answer = await query({ bin, timeoutMs, cwd: tmpdir() });
+  const tool = config.tool || TOOL;
+  const configDir = config.configDir || null;
+  const answer = await query({ bin, timeoutMs, cwd: tmpdir(), configDir });
   // query answers { rateLimits, reason }; an injected one may answer the bare
   // rate_limits object or null, as it always could.
   const wrapped = answer && typeof answer === 'object' && 'rateLimits' in answer;
   const rateLimits = wrapped ? answer.rateLimits : answer;
   const reason = wrapped ? answer.reason : (answer ? null : 'no answer');
-  const rows = computeSdkReadings(rateLimits, { now });
-  if (!rows.length && log) log(`[claude] usage request gave no readings: ${reason || 'every window had lapsed'}`);
+  const used = new Set();
+  const rows = computeSdkReadings(rateLimits, { now, tool, used });
+  if (observe && rateLimits && typeof rateLimits === 'object') {
+    observe({ tool, source: 'claude get_usage', payload: rateLimits, used });
+  }
+  if (!rows.length && log) log(`[${tool === 'claude-code' ? 'claude' : tool}] usage request gave no readings: ${reason || 'every window had lapsed'}`);
   return rows;
 }

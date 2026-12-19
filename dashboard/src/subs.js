@@ -402,8 +402,8 @@ export function rekeyLocalOrder(order, displayKey, stableKey) {
 // does for conf.priceYr.
 export function subscriptionPatchFromConf(conf, { catalogAsOf = null } = {}) {
   const c = normalizeConf(conf);
-  const cadence = c.cadence === "annual" ? "annual" : "monthly";
-  const price = cadence === "annual" ? numOrNull(c.priceYr) : numOrNull(c.price);
+  const cadence = c.cadence === "annual" ? "annual" : c.cadence === "none" ? "none" : "monthly";
+  const price = cadence === "none" ? null : (cadence === "annual" ? numOrNull(c.priceYr) : numOrNull(c.price));
   const patch = { cadence, price };
 
   // Only claim a catalog id when there is one. Writing null would erase an id
@@ -416,9 +416,11 @@ export function subscriptionPatchFromConf(conf, { catalogAsOf = null } = {}) {
   // The "starting" date field the editor has been collecting all along IS the
   // billing anchor — the thing State reports as missing everywhere and step 5's
   // renewal reviews are blocked on. The constraint from migration 21 forbids an
-  // anchor on a prepaid wallet (cadence 'none'), which this never emits.
-  const anchor = dateOrNull(c.startDate);
-  if (anchor) patch.billing_anchor = anchor;
+  // anchor on a prepaid wallet (cadence 'none'), so none is omitted there.
+  if (cadence !== "none") {
+    const anchor = dateOrNull(c.startDate);
+    if (anchor) patch.billing_anchor = anchor;
+  }
 
   return patch;
 }
@@ -429,13 +431,14 @@ export function subscriptionPatchFromConf(conf, { catalogAsOf = null } = {}) {
 // caller merges them back from the local store.
 export function confFromSubscription(sub) {
   if (!sub) return {};
-  const cadence = sub.cadence === "annual" ? "annual" : "monthly";
+  const cadence = sub.cadence === "annual" ? "annual" : sub.cadence === "none" ? "none" : "monthly";
   const conf = { cadence };
   if (cadence === "annual") conf.priceYr = sub.price ?? null;
-  else conf.price = sub.price ?? null;
+  else if (cadence === "monthly") conf.price = sub.price ?? null;
+  else conf.price = null;
   if (sub.catalog_plan_id) conf.planId = sub.catalog_plan_id;
   if (sub.catalog_as_of) conf.catalogAsOf = sub.catalog_as_of;
-  if (sub.billing_anchor) conf.startDate = sub.billing_anchor;
+  if (cadence !== "none" && sub.billing_anchor) conf.startDate = sub.billing_anchor;
   if (sub.label) conf.label = sub.label;
   return conf;
 }
@@ -1272,4 +1275,163 @@ export function restatePlanArgs(reviewId, conf, effectiveOn, catalogDate = null)
 // compare as strings.
 export function restateOutcome({ effectiveOn, today } = {}) {
   return String(effectiveOn ?? "") > String(today ?? "") ? "scheduled" : "applied";
+}
+
+// Partition Settings ledger rows into active subscriptions (top list, draggable)
+// and canceled subscriptions (grayed-out Archive at the bottom, history intact).
+export function partitionSubscriptions(rows = [], isCanceled = () => false) {
+  const active = [];
+  const archived = [];
+  for (const row of rows || []) {
+    if (isCanceled(row)) archived.push(row);
+    else active.push(row);
+  }
+  return { active, archived };
+}
+
+// Synthesize Settings Archive rows for canceled server subscriptions whose
+// tools/buckets are deactivated (so they no longer appear in active rollups or
+// on Ultra, yet keep their Timeline, Notes, Plan drawer, and Reactivate button
+// in the Settings Archive).
+export function archivedSubscriptionRows({
+  subscriptions = [],
+  subscriptionTools = [],
+  tools = [],
+  existingSubIds = new Set(),
+} = {}) {
+  const toolById = new Map((tools || []).map((t) => [t.id, t]));
+  const linksBySub = new Map();
+  for (const link of subscriptionTools || []) {
+    if (!link?.subscription_id) continue;
+    const list = linksBySub.get(link.subscription_id) || [];
+    list.push(link);
+    linksBySub.set(link.subscription_id, list);
+  }
+  const rows = [];
+  for (const sub of subscriptions || []) {
+    if (!sub || sub.status !== "canceled") continue;
+    if (existingSubIds && existingSubIds.has(sub.id)) continue;
+    const links = (linksBySub.get(sub.id) || []).slice()
+      .sort((a, b) => Number(!!b.is_primary) - Number(!!a.is_primary));
+    const toolNames = links.map((l) => toolById.get(l.tool_id)?.name).filter(Boolean);
+    const primaryTool = toolNames[0] || sub.label || sub.provider || "Archived";
+    rows.push({
+      key: `subscription:${sub.id}`,
+      subId: sub.id,
+      label: sub.label ?? null,
+      provider: sub.provider ?? null,
+      plan: sub.label ?? null,
+      legacyKeys: [],
+      tools: toolNames.length ? toolNames : [primaryTool],
+      rollups: [],
+      cost: null,
+      verdict: "archived",
+      activeDays: 0,
+      days30: 0,
+      hours: null,
+      convos: null,
+      projects: null,
+      perDay: null,
+      perHr: null,
+      bars: null,
+      act: null,
+      tokenUsage: null,
+    });
+  }
+  return rows.sort((a, b) => String(b.subId || "").localeCompare(String(a.subId || "")));
+}
+
+// Monthly recurring dollar commitment for the Settings summary bar.
+export function monthlyCommitmentForSub(server, conf) {
+  const cadence = server?.cadence ?? conf?.cadence ?? "monthly";
+  if (cadence === "none") return 0;
+  if (server?.price != null && isFinite(Number(server.price))) {
+    const p = Number(server.price);
+    return cadence === "annual" ? p / 12 : p;
+  }
+  if (conf?.priceYr != null && isFinite(Number(conf.priceYr))) return Number(conf.priceYr) / 12;
+  if (conf?.price != null && isFinite(Number(conf.price))) return Number(conf.price);
+  return 0;
+}
+
+// Build a 30-day heatmap grid (0..4 intensity levels) from daily activity bars.
+export function heatmapDays30(bars = [], endDay = localDateISO()) {
+  const byDay = new Map((bars || []).map((b) => [String(b?.day || "").slice(0, 10), b]));
+  const endMs = endDay ? Date.parse(`${endDay}T00:00:00Z`) : Date.now();
+  const base = isFinite(endMs) ? endMs : Date.now();
+  const days = [];
+  let maxMin = 0;
+  for (let i = 29; i >= 0; i--) {
+    const day = new Date(base - i * 86400000).toISOString().slice(0, 10);
+    const entry = byDay.get(day);
+    const minutes = Number(entry?.minutes || 0);
+    const sessions = Number(entry?.sessions || 0);
+    if (minutes > maxMin) maxMin = minutes;
+    days.push({ day, minutes, sessions });
+  }
+  return days.map((d) => {
+    let level = 0;
+    if (d.minutes > 0 && maxMin > 0) {
+      const ratio = d.minutes / maxMin;
+      level = ratio >= 0.75 ? 4 : ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+    }
+    return { ...d, level };
+  });
+}
+
+const CLI_FED_SLUGS = new Set(["claude-code", "claude-enterprise", "chatgpt", "antigravity"]);
+
+// Honest per-catalog feed badge and post-onboard message so Add a Tool never
+// claims a manual tool will auto-fill from the helper or extension.
+export function catalogFeedInfo(catalogRow = {}) {
+  const slug = String(catalogRow?.slug || "").toLowerCase();
+  const name = catalogRow?.name || "this tool";
+  const method = String(catalogRow?.default_method || "manual").toLowerCase();
+  if (slug === "antigravity") {
+    return {
+      kind: "cli",
+      badge: "CLI",
+      addMessage: `added ${name} — reads from the agy CLI when installed on PATH, or update balances in Settings → Credits`,
+    };
+  }
+  if (CLI_FED_SLUGS.has(slug) || method === "local_file") {
+    return {
+      kind: "cli",
+      badge: "CLI",
+      addMessage: `added ${name} — the local helper feeds its dial automatically every 5 minutes`,
+    };
+  }
+  // tool_catalog.default_method is the store's ingest_method enum, whose value
+  // for a page the extension reads is browser_extension.
+  if (method === "browser_extension") {
+    return {
+      kind: "extension",
+      badge: "Extension",
+      addMessage: `added ${name} — the Chrome extension feeds its dial when you visit its usage page`,
+    };
+  }
+  if (method === "api_endpoint") {
+    return {
+      kind: "api",
+      badge: "API Key",
+      addMessage: `added ${name} — configure its API key in the helper to poll automatically, or update balances in Settings → Credits`,
+    };
+  }
+  return {
+    kind: "manual",
+    badge: "Manual",
+    addMessage: `added ${name} — manual balance tracking; enter its balance in Settings → Credits whenever it changes`,
+  };
+}
+
+// The pool a bought top-up is recorded against: the one the catalog marks as
+// purchasable, never a balance a reader measures (ChatGPT's codex credits, its
+// reset credits). bucket_status has no order of its own, so the choice cannot
+// depend on which pool happens to be listed first; with more than one
+// purchasable pool the label decides. Null when there is none, and the caller
+// then creates the pool.
+export function poolForPurchase(pools) {
+  const buyable = (pools || []).filter((b) => b && b.purchasable)
+    .sort((a, b) => String(a.label ?? "").localeCompare(String(b.label ?? "")));
+  return buyable[0] ?? null;
 }

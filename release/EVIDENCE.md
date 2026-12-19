@@ -14,6 +14,15 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
+**0.2.0 candidate:** `9ee7fc5`, for *0.2.0 on Linux, from the cut*. Nothing
+has run on a Mac at 0.2.0 yet: every Mac section below is from 0.1.5 or
+earlier and names its revision. The Mac run (`release/verify/mac-evidence.sh`)
+is the last gate before the 0.2.0 disk image. Between `9ee7fc5` and the head
+the candidate is cut from, the changes are in `release/verify/` (a scratch
+store that fails to start says why; the Mac run stages the app's resources
+before `cargo test`), `release/README.md` and this file. None is a product
+file.
+
 **Revision:** `f2192aa`, v0.1.5, for the two sections this pass ran: *Tests*
 and *Icons that open their tool, and a word when Fable goes quiet*. `f2192aa` is
 the merge of the two v0.1.5 branches (TT-098 at `ad13b54`, TT-099 at `d7be2d0`),
@@ -148,6 +157,52 @@ under *A DMG sent to a stranger on macOS 26*.
 **Toolchain for the desktop build:** rustc 1.96.1, cargo 1.96.1, tauri-cli 2.11.4
 
 ---
+
+## 0.2.0 on Linux, from the cut
+
+Run on 2026-12-19 in a Linux cloud container (x86_64, Node v22.23.5, npm
+10.9.9, rustc and cargo 1.97.0), not a Mac. The cut was extracted into an empty
+folder and made a git repository, as a clone of the public repository would
+be, with `npm ci` in `local/`.
+
+| Check | Result |
+|---|---|
+| two cuts of `9ee7fc5` into separate folders | the same digest, `c1f5fb57a204fc6bdb0d5cd09904c0d6dddd24b894d846ad9d65b29155ddad4d`; 518 tracked files, 501 published; the cut's own leak scan clean |
+| an extra scan of the cut for the owner's email domain, absolute home paths and key-shaped strings outside test fixtures | none found |
+| `cargo test` in `desktop/src-tauri`, after `stage-resources.sh`, with the webkit2gtk 4.1 and GTK 3 development libraries installed | **5 passed, 0 failed** |
+| first start of the store from the cut, empty data folder | `/healthz` answers; **65** migrations, **28** presets, **0** tools; the dashboard is served and Ultra loads in Chromium with **0** console errors and every request to loopback |
+| `release/verify/mac-evidence.sh --no-dmg`, run whole on Linux at `b19daec` | all five suites 0 failed and `cargo test` 5 passed inside it; finished, report printed, its worktree and temporary folder removed; with no live account here, every live source reports nothing to read |
+| the four README screenshots, retaken from `db/examples/demo-stack.sql` with `release/verify/screenshots.mjs` | **0** console errors; every request outside loopback refused by the script, none attempted |
+
+The five suites, from the cut:
+
+| Suite | UTC | America/Los_Angeles | Asia/Tokyo |
+|---|---|---|---|
+| `dashboard/test` | 682, 0 failed | 682, 0 failed | 682, 0 failed |
+| `local/test` (all 65 migrations) | 344, 0 failed, 4 todo | 344, 0 failed, 4 todo | 344, 0 failed, 4 todo |
+| `extension/test` | 124, 0 failed | 124, 0 failed | 124, 0 failed |
+| `helper/test` | 211, 0 failed, 2 skipped, 4 todo | the same | the same |
+| `release/test` | 37, 0 failed | 37, 0 failed | **36, 1 failed** |
+
+The two skipped tests need a real `claude` login and a real `~/.codex`. The
+eight todo tests are known gaps, not failures: two owner's calls (a top-up on
+Claude Code; which date a monthly pool resets on), two product defects the
+capture checks found (a percent typed in Settings leaves its ring empty;
+Mistral's rail has no size to print), and the DeepSeek, xAI, Mistral and Cursor
+poller questions in `helper/test/api-pollers.test.mjs`.
+
+The one failure under Asia/Tokyo is `evidence-runs.test.mjs`'s real run: its
+scratch store did not answer within 120 seconds during the full parallel
+`release/test` run. It passed in three runs of that file alone under Tokyo and
+in three further full `release/test` runs under Tokyo at `350c1e1`, which makes
+the same failure name the store's last output, so a repeat says why. Earlier
+releases record the same kind of single failure in files that start a store of
+their own (see *Tests*). The log is not kept in the repository.
+
+Separately, one run of `mac-evidence.sh` at `7873359` saw `local/test`'s
+`discovery-e2e.test.mjs` fail all four of its tests; it passed in that file
+alone, in a fresh worktree, in the full suite at the checkout, and in the
+next whole run of the script.
 
 ## Install from nothing
 
@@ -644,4 +699,26 @@ Stated so the tables above are not read as more than they are.
   open, and neither page was visited. Agent Opus additionally cannot be fed on
   a store where it was added by hand rather than from the catalog: such a tool
   has no slug, so nothing can address its pool.
-- **Windows or Linux.** Not attempted.
+- **Windows or Linux.** Not attempted as a place to use Tokenburn. The 0.2.0
+  suites, the cut and `cargo test` ran on Linux (*0.2.0 on Linux, from the cut*).
+
+For 0.2.0, until the Mac run is in:
+
+- **Anything on a Mac at 0.2.0**: the disk image, its signature, the installed
+  app, the menu bar, notifications, and the two macOS screenshots (the menu-bar
+  popover and the renewal banner are still from 0.1.x).
+- **Claude reset credits (D3).** Both Claude `reset credits` templates are
+  typed in by hand (migration 62) on the assumption that `get_usage` does not
+  report them. The Mac run lists the live reply's field names and settles it.
+- **Antigravity's Partner models window (D4).** Declared a rolling 7-day window
+  (migration 62) to match what the reader writes. The live `agy usage --json`
+  field names settle it.
+- **The API pollers against live keys.** Every poller is tested against a reply
+  built from the provider's documentation. The xAI, Mistral and Cursor readers
+  do not call what those providers document today (todo tests name the gap).
+- **Capture this page on real signed-in pages,** and Chrome's own site
+  permission prompt for a timer. The page reader is tested on saved fixture
+  pages, and the popup and service worker under a stub of `chrome.*`.
+- **Prices for 23 providers.** Anthropic and GitHub were re-read; the other
+  providers' pages were not reachable from the session that checked them, and
+  keep their earlier verified dates.

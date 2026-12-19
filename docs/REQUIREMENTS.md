@@ -35,7 +35,7 @@ are what let a dial fill itself.
 | Dial | Needs |
 |---|---|
 | Claude Code (5-hour, weekly, weekly · Fable) | The `claude` command-line tool installed and signed in on this Mac, and the helper scheduled |
-| ChatGPT weekly cap | Codex used on this Mac (it reads Codex's own session logs), and the helper scheduled |
+| ChatGPT weekly cap | The `codex` command-line tool installed and signed in on this Mac, and the helper scheduled. Without the CLI it falls back to Codex's session logs, which only update when you run Codex on this Mac |
 | Gemini, Google Flow | Chrome 116 or newer, the Tokenburn extension loaded, and you signed in to Google in that Chrome profile |
 | HeyGen, Agent Opus | The same extension, and their page open in Chrome when you want a reading |
 | DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | An API key for that provider in the helper's `local-config.json` |

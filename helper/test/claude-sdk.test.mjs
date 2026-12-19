@@ -158,8 +158,35 @@ test('smoke: real get_usage call against the installed CLI, if found', async (t)
   const rows = await readClaudeSdkReadings({ config: { timeoutMs: 20_000 } });
   for (const r of rows) {
     assert.equal(r.tool, 'claude-code');
-    assert.ok(['5-hour window', 'weekly cap', 'weekly cap · Fable'].includes(r.bucketLabel));
-    assert.ok(r.used_percent >= 0 && r.used_percent <= 100);
+    assert.ok(['5-hour window', 'weekly cap', 'weekly cap · Fable', 'extra allowance'].includes(r.bucketLabel));
+    if (r.used_percent != null) assert.ok(r.used_percent >= 0 && r.used_percent <= 100);
     assert.equal(r.confidence, 'measured');
   }
+});
+
+test('computeSdkReadings supports claude-enterprise tool slug and dollar extra allowance pools', async () => {
+  const payload = {
+    ...FIXTURE,
+    harbor_lantern: {
+      utilization: 11.12,
+      resets_at: '2026-09-20T03:49:51.000Z',
+      limit_dollars: 100,
+      used_dollars: 11.13,
+      remaining_dollars: 88.87,
+    },
+  };
+  const rows = await readClaudeSdkReadings({
+    config: { tool: 'claude-enterprise', configDir: '/tmp/claude-ent' },
+    now: NOW,
+    query: async (args) => {
+      assert.equal(args.configDir, '/tmp/claude-ent');
+      return { rateLimits: payload, reason: null };
+    },
+  });
+  const extra = rows.find((r) => r.bucketLabel === 'extra allowance');
+  assert.ok(extra);
+  assert.equal(extra.tool, 'claude-enterprise');
+  assert.equal(extra.remaining_amount, 88.87);
+  assert.equal(extra.used_amount, 11.13);
+  assert.equal(extra.resets_at, '2026-09-20T03:49:51.000Z');
 });

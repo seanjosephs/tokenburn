@@ -7,9 +7,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cliUnfedNote } from "../src/derive.js";
 
-const NOW = Date.parse("2026-10-03T15:00:00Z");
+// Local wall-clock instants: the note prints a calendar day in the reader's own
+// zone, and a fixed UTC string lands on Oct 2 at UTC+14.
+const NOW = new Date(2026, 9, 3, 15, 0, 0).getTime();
 const fable = (over) => ({ label: "weekly cap · Fable", via: "api_endpoint", reset_at: null, used_percent: null,
-  measured_at: "2026-10-01T10:31:59Z", ...over });
+  measured_at: new Date(2026, 9, 1, 10, 31, 59).toISOString(), ...over });
 
 test("a CLI-fed window silent for over an hour names the tool and the fix", () => {
   const n = cliUnfedNote(fable(), NOW);

@@ -12,9 +12,11 @@
 
 export const LOGOS = {
   'Claude Code': 'claude-color.svg',
+  'Claude Enterprise': 'claude-color.svg',
   'Codex': 'openai-color.svg',
   'ChatGPT': 'openai-color.svg',
   'Gemini': 'gemini-color.svg',
+  'Antigravity': 'antigravity-color.svg',
   'Google Flow': 'flow-new-color.png',
   'Codex CLI': 'openai-color.svg',   // pre-migration-12 name
   'Gemini App': 'gemini-color.svg',  // pre-migration-12 name
@@ -47,9 +49,11 @@ export const LOGOS = {
 // future light-menu-bar mode) where baked colors don't work.
 export const MONO_LOGOS = {
   'Claude Code': 'claude.svg',
+  'Claude Enterprise': 'claude.svg',
   'Codex': 'openai.svg',
   'ChatGPT': 'openai.svg',
   'Gemini': 'gemini.svg',
+  'Antigravity': 'antigravity.svg',
   'Google Flow': 'flow-new.png',
   'Codex CLI': 'openai.svg',   // pre-migration-12 name
   'Gemini App': 'gemini.svg',  // pre-migration-12 name
@@ -87,6 +91,7 @@ export const STRIP_LOGOS = {
   'Codex': 'openai-white.svg',
   'ChatGPT': 'openai-white.svg',
   'Gemini': 'gemini-white.svg',
+  'Antigravity': 'antigravity-white.svg',
   'Google Flow': 'flow-new-white.png',
   'Codex CLI': 'openai-white.svg',   // pre-migration-12 name
   'Gemini App': 'gemini-white.svg',  // pre-migration-12 name

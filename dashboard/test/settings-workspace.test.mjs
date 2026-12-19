@@ -439,7 +439,7 @@ test("the identity tooltip reads the stored name before the catalog's price-list
   const app = appSource();
   // selPlan?.label is dropdown text ("Pro — $200/mo · 20× Plus"), so it only backs up the stored names.
   assert.match(app, /const planName = s\.label \?\? s\.plan \?\? conf\.label \?\? selPlan\?\.label \?\? s\.provider \?\? "—";/);
-  assert.match(app, /class="settings-hero-zone settings-identity-zone" title=\$\{planName\}/);
+  assert.match(app, /<span class="settings-ledger-plan">\$\{planName\}/);
 });
 
 test("rekeying local row data preserves the stable value and removes the display key", () => {
@@ -483,33 +483,18 @@ test("credit runway is split into the approved two lines", () => {
   assert.deepEqual(subs.settingsRunwayLines(7.2), ["≈ 7 days at", "your pace"]);
 });
 
-test("Settings rests as three exact 193px panels in the 596px viewport", () => {
+test("Settings uses summary bar + 3 sub-tabs + compact ledger rows", () => {
   const app = appSource();
   const css = htmlSource();
   assert.doesNotMatch(app, /Is each subscription worth it\?/);
   assert.doesNotMatch(app, /paidTotal|paidCount|up to ≈/);
-  assert.match(app, /class=\$\{openKey \? "settings-workspace-shell" : "settings-resting-scroll"\}/);
-  assert.match(app, /class=\$\{openKey \? "settings-active-list" : "settings-resting-list"\}/);
-  assert.match(app, /isOpen\?"settings-workspace":"settings-summary-row"/);
-  assert.match(css, /\.settings-resting-scroll\s*\{[^}]*height:\s*100%[^}]*overflow-y:\s*auto[^}]*scrollbar-width:\s*none/s);
-  assert.match(css, /\.settings-resting-scroll::-webkit-scrollbar\s*\{[^}]*display:\s*none/s);
-  assert.doesNotMatch(css, /\.settings-resting-scroll>div:first-child\s*\{[^}]*height:\s*100%/s);
-  assert.match(css, /\.settings-resting-list\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*8px/s);
-  assert.doesNotMatch(css, /\.settings-resting-list\s*\{[^}]*height:/s);
-  assert.match(css, /\.tokenburn-settings-page\s*\{(?=[^}]*--settings-row-height:\s*193px)(?=[^}]*--settings-resting-height:\s*595px)(?=[^}]*height:\s*calc\(100vh - 72px\))(?=[^}]*padding:\s*10px 20px)(?=[^}]*box-sizing:\s*border-box)[^}]*\}/s);
-  assert.match(css, /\.settings-summary-row\s*\{[^}]*flex:\s*0 0 var\(--settings-row-height\)[^}]*min-height:\s*var\(--settings-row-height\)/s);
-
-  const list = app.indexOf('class=${openKey ? "settings-active-list" : "settings-resting-list"}');
-  const listEnd = app.indexOf(".map(ledgerRow)}\n      </div>", list);
-  const activeSaveError = app.indexOf("${openKey ? saveErrorBanner : null}");
-  const closedSaveError = app.indexOf("${!openKey ? saveErrorBanner : null}", list);
-  const footnote = app.indexOf("Headroom is never waste", list);
-  const addTool = app.indexOf("Add a tool", footnote);
-  assert.ok(activeSaveError >= 0);
-  assert.ok(list >= 0 && activeSaveError < list && list < listEnd);
-  assert.ok(listEnd < closedSaveError && closedSaveError < footnote);
-  // TT-087: nothing sits between the list and the picker; the renewal decision lives inside the row.
-  assert.ok(footnote < addTool);
+  assert.match(app, /class="settings-summary-bar"/);
+  assert.match(app, /class="settings-subtabs" role="tablist"/);
+  assert.match(app, /class="settings-active-list"/);
+  assert.match(app, /class="settings-ledger-row"/);
+  assert.match(css, /\.settings-resting-list\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*gap:\s*10px/s);
+  assert.match(css, /\.tokenburn-settings-page\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column[^}]*padding:\s*16px 28px/s);
+  assert.match(css, /\.settings-ledger-row\s*\{[^}]*display:\s*grid/s);
   assert.equal(app.indexOf("<${RenewalReview}"), -1);
 });
 
@@ -525,26 +510,23 @@ test("Settings resting workspace and attached drawer skip native content-fit res
   assert.ok(effect.indexOf('tab === "settings"') < resizeCall);
 });
 
-test("expanded Settings uses the repeatable five-zone hero and no Local Overrides UI", () => {
+test("Settings ledger rows use compact responsive grid and no Local Overrides UI", () => {
   const app = appSource();
   const css = htmlSource();
-  assert.match(app, /settings-hero-grid/);
-  assert.match(css, /\.settings-hero-grid\s*\{[^}]*grid-template-columns:\s*12fr 10fr 47\.25fr 10\.75fr 20fr/s);
+  assert.match(app, /settings-ledger-row/);
+  assert.match(css, /\.settings-ledger-row\s*\{[^}]*grid-template-columns:/s);
   assert.doesNotMatch(app, /local overrides/i);
   assert.doesNotMatch(app, /scan this origin/i);
 });
 
-test("the right-side objects match the measured reference scale and centering", () => {
+test("Settings ledger metrics and heatmap are legible and properly sized", () => {
   const css = htmlSource();
-  assert.match(css, /\.settings-activity-zone\s*\{(?=[^}]*gap:\s*0)(?=[^}]*text-align:\s*center)[^}]*\}/s);
-  assert.match(css, /\.settings-activity-zone \.settings-zone-title\s*\{[^}]*font-size:\s*17px/s);
-  assert.match(css, /\.settings-activity-ring\s*\{(?=[^}]*width:\s*112px)(?=[^}]*height:\s*112px)[^}]*\}/s);
-  assert.match(css, /\.settings-activity-ring strong\s*\{[^}]*25px\/1/s);
-  assert.match(css, /\.settings-cost-zone\s*\{(?=[^}]*align-items:\s*center)(?=[^}]*text-align:\s*center)[^}]*\}/s);
-  assert.match(css, /\.settings-cost-zone \.settings-zone-title\s*\{[^}]*font-size:\s*22px/s);
-  assert.match(css, /\.settings-cost-primary\s*\{(?=[^}]*justify-content:\s*center)(?=[^}]*font-size:\s*44px)[^}]*\}/s);
-  assert.match(css, /\.settings-cost-primary small\s*\{[^}]*font-size:\s*19px/s);
-  assert.match(css, /\.settings-cost-secondary\s*\{[^}]*font-size:\s*15px/s);
+  assert.match(css, /\.settings-ledger-output\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column/s);
+  assert.match(css, /\.settings-heatmap-grid\s*\{[^}]*grid-template-columns:\s*repeat\(15,16px\)/s);
+  assert.match(css, /\.settings-ledger-value\s*\{[^}]*align-items:\s*flex-end[^}]*text-align:\s*right/s);
+  assert.match(css, /\.settings-ledger-cost\s*\{[^}]*font-size:\s*21px/s);
+  assert.match(css, /\.settings-ledger-sub\s*\{[^}]*font-size:\s*12px/s);
+  assert.match(css, /\.settings-credit-meter-track\s*\{/s);
 });
 
 test("the panel Edit button becomes the only Close control while its drawer is active", () => {
@@ -554,76 +536,64 @@ test("the panel Edit button becomes the only Close control while its drawer is a
   assert.doesNotMatch(app, /aria-label="Close Settings workspace"/);
 });
 
-test("the active panel keeps the compact hero and reveals its drawer below", () => {
+test("the active panel keeps its compact row and reveals an inline accordion drawer below", () => {
   const app = appSource();
   const css = htmlSource();
   assert.doesNotMatch(app, /height:isOpen\?250:190/);
-  assert.doesNotMatch(app, /size=\$\{isOpen\?132:96\}/);
-  assert.doesNotMatch(app, /width=\$\{isOpen\?66:48\} height=\$\{isOpen\?78:57\}/);
-  assert.match(app, /<\$\{ToolIcon\} tool=\$\{s\.tools\[0\]\} size=\$\{128\}\/>/);
-  // a shared charge's other tools ride small in the corner, inside the box
-  assert.match(app, /settings-identity-extra">\$\{s\.tools\.slice\(1\)\.map\(t=>html`<\$\{ToolIcon\} key=\$\{t\} tool=\$\{t\} size=\$\{40\}\/>`\)\}/);
-  // Smaller marks (Sean 2026-09-19); keep and review are his thumbs, the rest stay drawn.
-  assert.match(app, /class="settings-verdict-mark"[^>]*width=\$\{44\} height=\$\{52\}/s);
-  assert.match(app, /class="settings-verdict-mark is-image" src=\$\{vImage\.src\}[^>]*width=\$\{44\} height=\$\{44\}/s);
+  assert.match(app, /<\$\{ToolIcon\} tool=\$\{s\.tools\[0\]\} size=\$\{44\}\/>/);
+  // a shared charge's other tools ride small beside the primary mark
+  assert.match(app, /settings-ledger-extra">\$\{s\.tools\.slice\(1\)\.map\(t=>html`<\$\{ToolIcon\} key=\$\{t\} tool=\$\{t\} size=\$\{20\}\/>`\)\}/);
+  assert.doesNotMatch(app, /class="settings-ledger-name-row">\s*<span class="settings-ledger-tool">\$\{displayTool\}<\/span>\s*\$\{!isCanceled && vImage/);
   for (const f of ["verdict-keep.png", "verdict-review.png"]) assert.ok(existsSync(resolve("dashboard/vendor/brand", f)), f);
-  assert.match(css, /\.settings-workspace-hero\s*\{[^}]*flex:\s*0 0 var\(--settings-row-height\)/s);
   assert.match(css, /@keyframes settings-drawer-reveal/);
-  assert.match(css, /\.settings-workspace-shell \*::-webkit-scrollbar\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.settings-accordion-drawer\s*\{[^}]*animation:\s*settings-drawer-reveal/s);
 });
 
-test("the active Settings row keeps the same exact 193px geometry", () => {
-  const css = htmlSource();
-  assert.match(css, /\.settings-workspace-hero\s*\{[^}]*flex:\s*0 0 var\(--settings-row-height\)/s);
-  assert.match(css, /\.tokenburn-settings-page\s*\{[^}]*--settings-row-height:\s*193px/s);
+test("centered inline accordion drawer scrolls target row to center and closes on Escape", () => {
+  const app = appSource();
+  assert.match(app, /scrollIntoView\(\{\s*behavior:\s*"smooth",\s*block:\s*"center"\s*\}\)/);
+  assert.match(app, /e\.key === "Escape"/);
 });
 
 test("the Settings drawer reveal stays visible when its animation timeline is paused", () => {
   const css = htmlSource();
-  assert.match(css, /\.settings-workspace-lower\s*\{[^}]*animation:\s*settings-drawer-reveal \.24s ease-out/s);
-  assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.settings-workspace-hero,\.settings-workspace-lower\{animation:none\}/);
+  assert.match(css, /\.settings-accordion-drawer\s*\{[^}]*animation:\s*settings-drawer-reveal \.18s ease-out/s);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.settings-accordion-drawer\{animation:none\}/);
   const reveal = css.match(/@keyframes settings-drawer-reveal\{[\s\S]*?\}\}/);
   assert.ok(reveal);
-  assert.match(reveal[0], /from\{[^}]*transform:translateY\(18px\)[^}]*\}to\{[^}]*transform:translateY\(0\)[^}]*\}/s);
+  assert.match(reveal[0], /from\{[^}]*transform:translateY\(-6px\)[^}]*\}to\{[^}]*transform:translateY\(0\)[^}]*\}/s);
   assert.doesNotMatch(reveal[0], /opacity:/);
 });
 
 test("the drawer is one tab at a time, not three columns", () => {
-  // TT-060 drawer v4 supersedes the TT-052 three-column redline. A module now
-  // gets the whole drawer width instead of a third of it, which is what freed
-  // the height the old grid was hiding behind a scrollbar with no scrollbar.
   const app = appSource();
   const css = htmlSource();
   assert.match(app, /class="settings-drawer-tabs" role="tablist"/);
-  assert.match(app, /const \[drawerTab, setDrawerTab\] = useState\("plan"\);/);
+  assert.match(app, /const \[drawerTab, setDrawerTab\] = useState\(/);
   assert.doesNotMatch(app, /class="settings-module-grid/, "the three-column grid is gone");
   assert.doesNotMatch(app, /class="settings-left-module"/);
   for (const tab of ["plan", "credits", "timeline", "notes"])
     assert.ok(app.includes('${drawerTab==="' + tab + '"?html`'), `${tab} panel is tab-gated`);
-  // Opening a different subscription starts on Plan — a tab is a view of THIS
-  // row, not a sticky preference.
-  assert.match(app, /setDrawerTab\("plan"\);\s*\n\s*openSettingsWorkspace\(\{/);
+  assert.match(app, /setDrawerTab\(tabName\);\s*\n\s*setDrawerStatus\(null\);[\s\S]*?openSettingsWorkspace\(\{/);
   assert.match(css, /\.settings-drawer-tab\.is-active::after\{[^}]*background:#00E5FF/s);
-  assert.match(css, /\.settings-drawer-panel\{[^}]*overflow-y:auto/s);
 });
 
-test("the plan editor is one horizontal band, every field live", () => {
+test("the plan editor is a responsive band, every field live", () => {
   const app = appSource();
   const css = htmlSource();
   const bandStart = app.indexOf('<div class="settings-band">');
   const band = app.slice(bandStart, matchingDivClose(app, bandStart));
   assert.ok(bandStart >= 0);
-  // Abbreviated labels, left to right, one row.
+  // Abbreviated labels, left to right; trailing 'actions' replaces duplicate 'plan' label.
   assert.deepEqual(
     [...band.matchAll(/<span class="settings-band-label">([a-z ]+)<\/span>/g)].map(m => m[1]),
-    ["plan", "name", "price", "cycle", "via", "start", "plan"],
-    "price sits beside the plan it belongs to, then the cycle (TT-093); the trailing 'plan' cell is End plan — soft removal, and the renewal decision heads the tab (TT-087)");
-  assert.match(css, /\.settings-band\{[^}]*display:flex/s);
-  // The fields are always live: v4 has no facts-vs-adjust duality, so the
-  // Adjust toggle that used to gate them is gone.
+    ["plan", "name", "price", "cycle", "via", "start", "actions"],
+    "price sits beside the plan it belongs to, then the cycle (TT-093); trailing 'actions' cell handles soft cancel");
+  assert.match(css, /\.settings-band\{[^}]*display:grid/s);
   assert.doesNotMatch(app, /isAdjusting \? html`<div class="settings-plan-adjust">/);
   assert.doesNotMatch(app, /settings-adjust-button/);
-  assert.equal((app.match(/\?"Close":"Edit"/g) || []).length, 1, "hero remains the sole Close control");
+  // Active and archived rows each render one hero Edit/Close button per row.
+  assert.ok((app.match(/\?"Close":"Edit"/g) || []).length <= 2, "hero remains the sole Close control per row");
 });
 
 test("the plan band keeps its seeded bindings and its save discipline", () => {
@@ -675,8 +645,8 @@ test("the period chain is drawn horizontally, and says so when it is broken", ()
   // not broken (migration 43).
   assert.match(app, /const chainFaults = periodChainFaults\(ribbon, server\?\.status \?\? "active"\);/);
   assert.match(app, /flex:`0 0 \$\{seg\.weight\}%`/, "segment width is proportional to days covered");
-  assert.match(app, /one open period · no gaps · no overlaps/);
-  assert.match(app, /chain broken — \$\{chainFaults\.join\(" · "\)\}/);
+  assert.match(app, /billing history complete — past days keep the rate paid then/);
+  assert.match(app, /history issue — \$\{chainFaults\.join\(" · "\)\}/);
   assert.match(css, /\.settings-ribbon-track\{[^}]*display:flex/s);
   assert.match(css, /\.settings-ribbon-seg\.is-open\{[^}]*border-color:#00E5FF/s);
   assert.match(css, /\.settings-ribbon-note\.is-broken\{color:#ef4444\}/);
@@ -694,7 +664,7 @@ test("the change-vs-correction prompt stays inside the Plan tab", () => {
 
 test("the drawer template stays structurally balanced", () => {
   const app = appSource();
-  const lowerStart = app.indexOf('<div id=${drawerId} class="settings-workspace-lower');
+  const lowerStart = app.indexOf('<div id=${drawerId} class="settings-accordion-drawer">');
   const drawerEnd = app.indexOf('\n      </div>`:null}', lowerStart);
   assert.ok(lowerStart >= 0 && drawerEnd > lowerStart);
   const drawer = app.slice(lowerStart, drawerEnd + '\n      </div>'.length);
@@ -703,7 +673,7 @@ test("the drawer template stays structurally balanced", () => {
   assert.equal(structure.depth, 0, "must end with balanced div depth");
 });
 
-test("drawer body type stays legible at the new band density", () => {
+test("drawer body type stays legible and uses inline status feedback", () => {
   const app = appSource();
   const css = htmlSource();
   for (const className of [
@@ -712,9 +682,7 @@ test("drawer body type stays legible at the new band density", () => {
     "settings-timeline-row", "settings-timeline-tag", "settings-timeline-value",
     "settings-timeline-date", "settings-timeline-status",
   ]) assert.match(app, new RegExp(`class="[^\"]*${className}`));
-  // Credits speaks the Plan tab's language now, so the vertical layout's own
-  // classes are gone from the markup — and their CSS went with them rather than
-  // being left to style nothing.
+  assert.match(app, /class=\$\{`settings-drawer-banner/);
   for (const dead of [
     "settings-credit-balance-label", "settings-credit-entry-label",
     "settings-credit-balances", "settings-credits-title",
@@ -722,10 +690,9 @@ test("drawer body type stays legible at the new band density", () => {
     assert.doesNotMatch(app, new RegExp(`class="[^\"]*${dead}`), `${dead} is no longer rendered`);
     assert.doesNotMatch(css, new RegExp(`\\.${dead}(?![\\w-])`), `${dead} has no orphaned CSS`);
   }
-  assert.match(css, /\.settings-notes-input\s*\{[^}]*font-size:\s*20px/s);
-  // The band's own controls are deliberately denser than the 16px module body.
+  assert.match(css, /\.settings-notes-input\s*\{[^}]*font-size:\s*14px/s);
   assert.match(css, /\.settings-band select,\.settings-band input\{[^}]*font-size:13px/s);
-  assert.match(css, /\.settings-band-label\{[^}]*font-size:10px/s);
+  assert.match(css, /\.settings-band-label\{[^}]*font-size:11px/s);
 });
 
 
@@ -761,36 +728,25 @@ test("drawer structural parser rejects premature and nested module placement", (
 });
 
 
-test("timeline dates and statuses remain atomic at the locked center width", () => {
+test("timeline dates and statuses remain atomic", () => {
   const css = htmlSource();
   assert.match(css, /\.settings-timeline-date,\.settings-timeline-status\s*\{[^}]*white-space:\s*nowrap/s);
-  assert.match(css, /\.settings-timeline-row,\.settings-timeline-tag,\.settings-timeline-value,\.settings-timeline-date,\.settings-timeline-status\s*\{[^}]*font-size:\s*16px!important/s);
 });
 
-test("Adjust fields and active state preserve module-local scrolling", () => {
+test("Adjust fields and active state preserve accessible styling", () => {
   const css = htmlSource();
-  assert.match(css, /\.settings-workspace-lower\s*\{(?=[^}]*flex:\s*1 1 auto)(?=[^}]*overflow:\s*hidden!important)[^}]*\}/s);
-  assert.match(css, /\.settings-module-grid\s*\{(?=[^}]*height:\s*100%)(?=[^}]*flex:\s*1 1 auto)[^}]*\}/s);
-  assert.match(css, /\.settings-plan-facts\s*\{(?=[^}]*gap:\s*22px)(?=[^}]*padding-top:\s*22px)(?=[^}]*min-height:\s*110px)[^}]*\}/s);
-  assert.match(css, /\.settings-plan-adjust\s*\{[^}]*min-height:\s*166px/s);
-  assert.match(css, /\.settings-plan-adjust-field\s*\{[^}]*font-size:\s*16px/s);
-  assert.match(css, /\.settings-plan-adjust select,\.settings-plan-adjust input\s*\{[^}]*font-size:\s*16px/s);
-  assert.match(css, /\.settings-adjust-cadence \.is-active,\.settings-adjust-button\[aria-pressed="true"\]\s*\{[^}]*border-color:\s*#00E5FF/s);
-  assert.match(css, /\.settings-left-module\s*\{[^}]*overflow-y:\s*auto[^}]*scrollbar-width:\s*none/s);
-  assert.match(css, /\.settings-timeline-list\s*\{[^}]*overflow-y:\s*auto[^}]*scrollbar-width:\s*none/s);
+  assert.match(css, /\.settings-timeline-list\s*\{[^}]*overflow-y:\s*auto/s);
   assert.doesNotMatch(css, /\.settings-lower-plan-editor/);
 });
 
-test("pending balance intent body text remains at the drawer minimum", () => {
+test("pending balance intent body text remains legible", () => {
   const app = appSource();
-  const css = htmlSource();
   const intentStart = app.indexOf('class="settings-balance-intent');
   const intentEnd = app.indexOf('</div>` : ""}', intentStart);
   const intent = app.slice(intentStart, intentEnd);
   assert.equal((intent.match(/settings-balance-intent-text/g) || []).length, 2);
   assert.match(intent, /settings-balance-intent-text[^>]*>\s*That balance went/);
   assert.match(intent, /settings-balance-intent-text[^>]*>\s*A refill costs nothing/);
-  assert.match(css, /\.settings-balance-intent-text\s*\{[^}]*font-size:\s*16px!important/s);
 });
 
 test("Notes has a named label and a visible keyboard focus treatment", () => {
@@ -799,7 +755,7 @@ test("Notes has a named label and a visible keyboard focus treatment", () => {
   assert.match(app, /const notesHeadingId = `settings-notes-heading-\$\{slugId\(localKey\)\}`/);
   assert.match(app, /<span id=\$\{notesHeadingId\} class="settings-module-title">Notes<\/span>/);
   assert.match(app, /<textarea class="settings-notes-input"[\s\S]*?aria-labelledby=\$\{notesHeadingId\}/);
-  assert.match(css, /\.settings-notes-input:focus-visible\s*\{(?=[^}]*border-color:\s*#00E5FF)(?=[^}]*box-shadow:)[^}]*\}/s);
+  assert.match(css, /\.settings-notes-input:focus-visible\s*\{[^}]*border-color:\s*#00E5FF/s);
 });
 
 
@@ -817,9 +773,8 @@ test("a pool-less row explains itself instead of showing an empty panel", () => 
 test("timeline scroller remains a named keyboard region", () => {
   const app = appSource();
   const css = htmlSource();
-  assert.match(app, /class="settings-timeline-list"\s+tabIndex=\$\{timelineRows\.length \? 0 : -1\}\s+role="region"\s+aria-labelledby=\$\{timelineHeadingId\}/s);
-  assert.match(css, /\.settings-timeline-module\s*\{(?=[^}]*display:\s*flex)(?=[^}]*overflow:\s*hidden)[^}]*\}/s);
-  assert.match(css, /\.settings-timeline-list\s*\{(?=[^}]*min-height:\s*0)(?=[^}]*overflow-y:\s*auto)[^}]*\}/s);
+  assert.match(app, /class="settings-timeline-list"\s+tabIndex=\$\{0\}\s+role="region"\s+aria-labelledby=\$\{timelineHeadingId\}/s);
+  assert.match(css, /\.settings-timeline-list\s*\{[^}]*overflow-y:\s*auto/s);
 });
 
 test("drawer Notes uses a one-line auto-expanding composer and dated saved rows", () => {
@@ -827,66 +782,27 @@ test("drawer Notes uses a one-line auto-expanding composer and dated saved rows"
   const css = htmlSource();
   assert.match(app, /const \[noteDrafts, setNoteDrafts\] = useState\(\(\) => \(\{\}\)\);/);
   assert.match(app, /const noteRows = normalizeSettingsNotes\(storedFor\(notes, s\), localDateISO\(now\)\);/);
-  assert.match(app, /<textarea class="settings-notes-input"[\s\S]*?rows=\$\{1\}[\s\S]*?value=\$\{noteDrafts\[localKey\] \?\? ""\}[\s\S]*?onInput=\$\{autoSizeSettingsNote\}[\s\S]*?placeholder="your note — the subjective half of keep\/drop"><\/textarea>/);
+  assert.match(app, /<textarea class="settings-notes-input"[\s\S]*?rows=\$\{1\}[\s\S]*?value=\$\{noteDrafts\[localKey\] \?\? ""\}[\s\S]*?onInput=\$\{autoSizeSettingsNote\}[\s\S]*?placeholder="Add a note about this subscription"><\/textarea>/);
   assert.match(app, /ref=\$\{sizeSettingsNoteInput\}/);
   assert.match(app, /function sizeSettingsNoteInput\(input\)\s*\{[\s\S]*?input\.style\.height = "auto";[\s\S]*?input\.scrollHeight/s);
-  assert.match(app, /<button class="settings-notes-save"[\s\S]*?disabled=\$\{!noteDrafts\[localKey\]\?\.trim\(\)\}[\s\S]*?>Save<\/button>/);
-  assert.match(app, /class="settings-note-history"[\s\S]*?tabIndex=\$\{noteRows\.length \? 0 : -1\}[\s\S]*?role="region"[\s\S]*?aria-label="Saved notes"[\s\S]*?noteRows\.map\(\(note,index\)=>html`<div class="settings-note-row[\s\S]*?\$\{note\.date\}[\s\S]*?\$\{note\.text\}/s);
-  assert.match(css, /\.settings-notes-input\s*\{(?=[^}]*min-height:\s*48px)(?=[^}]*max-height:\s*160px)(?=[^}]*resize:\s*none)[^}]*\}/s);
-  assert.match(css, /\.settings-note-row\s*\{[^}]*font-size:\s*16px/s);
+  assert.match(app, /<button type="button" class="settings-notes-save"[\s\S]*?disabled=\$\{!noteDrafts\[localKey\]\?\.trim\(\)\}[\s\S]*?>Save<\/button>/);
+  assert.match(app, /class="settings-note-history"[\s\S]*?tabIndex=\$\{0\}[\s\S]*?role="region"[\s\S]*?aria-label="Saved notes"[\s\S]*?noteRows\.map\(\(note,index\)=>html`<div class="settings-note-row[\s\S]*?\$\{note\.date\}[\s\S]*?\$\{note\.text\}/s);
+  assert.match(css, /\.settings-notes-input\s*\{(?=[^}]*max-height:\s*160px)(?=[^}]*resize:\s*none)[^}]*\}/s);
+  assert.match(css, /\.settings-note-row\s*\{[^}]*font-size:\s*13px/s);
   assert.match(css, /\.settings-note-date\s*\{[^}]*white-space:\s*nowrap/s);
   assert.match(css, /\.settings-note-text\s*\{[^}]*white-space:\s*pre-wrap/s);
 });
 
-test("module grid owns the drawer viewport without page-level lower scrolling", () => {
-  const css = htmlSource();
-  assert.doesNotMatch(css, /\.settings-workspace-lower\s*\{[^}]*grid-template-rows:/s);
-  assert.match(css, /\.settings-workspace>div:nth-child\(2\)\s*\{[^}]*overflow:\s*hidden/s);
-  assert.match(css, /\.settings-workspace-lower\s*\{(?=[^}]*display:\s*flex\s*!important)(?=[^}]*flex-direction:\s*column)(?=[^}]*overflow:\s*hidden\s*!important)[^}]*\}/s);
-  assert.match(css, /\.settings-module-grid\s*\{(?=[^}]*flex:\s*1 1 auto)(?=[^}]*min-height:\s*0)[^}]*\}/s);
-});
-
-test("Settings uses the compact reference spacing and keeps the activity metric inside each row", () => {
+test("Settings ledger rows stay compact and render Heatmap30", () => {
   const app = appSource();
   const css = htmlSource();
-  assert.match(css, /\.settings-hero-grid\s*\{[^}]*grid-template-columns:\s*12fr 10fr 47\.25fr 10\.75fr 20fr[^}]*gap:\s*0[^}]*padding:\s*8px 12px 8px 56px/s);
-  assert.match(css, /\.settings-hero-zone\+\.settings-hero-zone\s*\{[^}]*border-left:\s*1px solid #3f3f46/s);
-  assert.match(css, /\.settings-renewal-date\s*\{[^}]*font-size:\s*30px[^}]*display:\s*flex[^}]*flex-direction:\s*column/s);
-  assert.match(css, /\.settings-zone-title\s*\{[^}]*font-size:\s*22px/s);
-  assert.match(css, /\.settings-cost-primary\s*\{[^}]*font-size:\s*44px/s);
-  assert.match(css, /\.settings-cost-secondary\s*\{[^}]*font-size:\s*15px/s);
-  assert.match(css, /\.settings-runway\s*\{[^}]*font-size:\s*12px/s);
-  assert.match(css, /\.settings-output-title\s*\{[^}]*font-size:\s*22px/s);
-  assert.match(css, /\.settings-output-summary\s*\{[^}]*font-size:\s*20px[^}]*white-space:\s*nowrap/s);
-  assert.match(css, /\.settings-output-empty\s*\{[^}]*font-size:\s*20px/s);
-  assert.match(css, /\.settings-output-box\s*\{[^}]*height:\s*164px[^}]*padding:\s*18px 4px 8px[^}]*gap:\s*8px/s);
-  assert.match(css, /\.settings-output-box \.ultra-spark30\s*\{[^}]*height:\s*104px!important/s);
-  assert.match(css, /\.settings-credit-meta\s*\{[^}]*font-size:\s*12px/s);
-  assert.match(css, /\.settings-hero-edit\s*\{[^}]*font-size:\s*16px/s);
-  assert.match(css, /\.settings-activity-ring\s*\{[^}]*width:\s*112px[^}]*height:\s*112px/s);
-  assert.match(css, /\.settings-activity-ring>i\s*\{[^}]*left:\s*54px[^}]*width:\s*4px[^}]*transform-origin:\s*2px 56px/s);
-  assert.match(css, /\.settings-activity-ring>div\s*\{[^}]*inset:\s*19px/s);
-
-  assert.match(app, /const renewalLines = settingsRenewalLines\(renewText \?\? "renewal not set"\);/);
-  assert.match(app, /<div class="mono settings-renewal-date">\s*<span>\$\{renewalLines\[0\]\}<\/span>\s*<span>\$\{renewalLines\[1\]\}<\/span>\s*<\/div>/s);
-  assert.match(app, /<div class="settings-output-frame">\s*<span class="mono font-bold settings-output-title">30-day output<\/span>\s*<div class="settings-output-box">/s);
-  assert.match(app, /\$\{creditOnly \? html`\s*<div class="mono text-faint text-center settings-output-empty"[^>]*>NO HANDS-ON HOURS COLLECTED — COST AND CREDIT BALANCE ONLY<\/div>/s);
-  assert.match(app, /<\$\{Spark30\}[^>]*\/>\s*\$\{s\.hours!=null\|\|tokenText\?html`<div class="mono text-dim text-center settings-output-summary">/s);
-  assert.match(app, /crWhen\?html`<div class=\$\{`settings-credit-meta \$\{cr\?\.stale\?"":"text-faint"\}`\}[^>]*>\$\{crWhen\}<\/div>`:null/s);
-});
-
-test("Settings gives Spark30 one 104px stage for its container and every bar", () => {
-  const app = appSource();
-  const sparkStart = app.indexOf("function Spark30");
-  const sparkEnd = app.indexOf("function ActivityRing30", sparkStart);
-  assert.ok(sparkStart >= 0 && sparkEnd > sparkStart);
-  const spark = app.slice(sparkStart, sparkEnd);
-
-  assert.match(app, /<\$\{Spark30\} bars=\$\{s\.bars\} color=\$\{vColor\} large=\$\{true\} height=\$\{104\}\/>/);
-  assert.match(spark, /function Spark30\(\{ bars, color, large=false, height \}\)/);
-  assert.match(spark, /const effectiveHeight = height \?\? \(large \? 82 : 30\);/);
-  assert.match(spark, /style=\$\{\{height:effectiveHeight\}\}/);
-  assert.match(spark, /const h = overflow \? effectiveHeight : Math\.max\(2, Math\.round\(d\.minutes\/cap\*effectiveHeight\)\);/);
+  assert.match(app, /<\$\{Heatmap30\} bars=\$\{s\.bars\} endDay=\$\{localDateISO\(now\)\} color=\$\{vColor\}\/>/);
+  assert.match(app, /function Heatmap30\(\{ bars, endDay, color \}\)/);
+  assert.match(css, /\.settings-heatmap-grid\s*\{[^}]*grid-template-columns:\s*repeat\(15,16px\)/s);
+  assert.match(app, /<span class="settings-ledger-renewal">\$\{isCanceled \? "Canceled" : \(renewText \?\? "Renewal not set"\)\}<\/span>/);
+  assert.match(app, /crRunwayLines\.length \? crRunwayLines\.join\(" "\) : \(crWhen \|\| "Manual balance"\)/);
+  assert.match(app, /class="settings-credit-meter"/);
+  assert.match(app, /const moveValueDrag = \(e\) => \{[\s\S]*?moveValueRow\(d\.key, overKey\)/);
 });
 
 test("Settings workspace transactions preserve scroll and state-call order", () => {
@@ -937,7 +853,7 @@ test("Settings production delegates workspace transactions to the tested helpers
   assert.match(closeArgs, /\bsetOpenKey\s*,/);
   assert.match(closeArgs, /requestFrame:\s*requestAnimationFrame\s*,/);
 
-  const handlerStart = app.lastIndexOf("<button onClick=${()=>{", toggleClass);
+  const handlerStart = app.lastIndexOf("<button type=\"button\" onClick=${(e)=>{", toggleClass);
   const handlerEnd = app.indexOf("}} aria-expanded=${isOpen}", handlerStart);
   assert.ok(toggleClass >= 0 && handlerStart >= 0 && handlerEnd > handlerStart);
   const handler = app.slice(handlerStart, handlerEnd);
@@ -946,11 +862,9 @@ test("Settings production delegates workspace transactions to the tested helpers
   assert.ok(closeBranch);
   assert.match(closeBranch[1], /closeWorkspace\(\);\s*return;/);
 
-  // Since TT-083 the handler opens through openRow, the one open path Edit and
-  // the renewal mark share; openRow is what delegates to the tested helper.
   assert.match(handler, /openRow\(localKey\);/);
   assert.ok(handler.indexOf("openRow(localKey);") > handler.indexOf(closeBranch[0]));
-  const openRowStart = app.indexOf("const openRow = (localKey) =>");
+  const openRowStart = app.indexOf("const openRow = (localKey");
   assert.ok(openRowStart > closeStart && openRowStart < toggleClass);
   const openCall = app.slice(openRowStart, toggleClass).match(/openSettingsWorkspace\(\{([\s\S]*?)\}\);/);
   assert.ok(openCall);
@@ -960,31 +874,33 @@ test("Settings production delegates workspace transactions to the tested helpers
   assert.match(openArgs, /scrollRef:\s*settingsScrollRef\s*,/);
   assert.match(openArgs, /\bsetPlanEditKey\s*,/);
   assert.match(openArgs, /\bsetOpenKey\s*,/);
-  assert.match(openArgs, /requestFrame:\s*requestAnimationFrame\s*,/);
+  assert.match(openArgs, /requestFrame:\s*\(cb\) => requestAnimationFrame\(/);
 });
 
-test("active Settings filters rows to the selected open key", () => {
+test("Settings separates active rows from compact archive cards", () => {
   const app = appSource();
-  assert.match(app, /openKey \? orderedRows\.filter\(\(row\) => localKeyFor\(row\) === openKey\) : orderedRows/);
+  assert.match(app, /activeRows\.map\(ledgerRow\)/);
+  assert.match(app, /class="settings-archive-grid"/);
+  assert.match(app, /class="settings-archive-card"/);
 });
 
 test("Settings workspace animations respect reduced motion", () => {
   const css = htmlSource();
-  assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.settings-workspace-hero,\.settings-workspace-lower\{animation:none\}/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)[\s\S]*?\.settings-accordion-drawer\{animation:none\}/);
 });
 
 test("the Settings drawer toggle exposes stable disclosure semantics", () => {
   const app = appSource();
   assert.match(app, /const drawerId = `settings-workspace-drawer-\$\{slugId\(localKey\)\}`/);
-  assert.match(app, /aria-expanded=\$\{isOpen\}\s+aria-controls=\$\{drawerId\}\s+class=\$\{`settings-hero-edit/);
-  assert.match(app, /<div id=\$\{drawerId\} class="settings-workspace-lower/);
+  assert.match(app, /aria-expanded=\$\{isOpen\}\s+aria-controls=\$\{drawerId\}\s*\n\s*class=\$\{`settings-hero-edit/);
+  assert.match(app, /<div id=\$\{drawerId\} class="settings-accordion-drawer">/);
 });
 
 test("the Settings timeline scroller is a named keyboard region", () => {
   const app = appSource();
   assert.match(app, /const timelineHeadingId = `settings-timeline-heading-\$\{slugId\(localKey\)\}`/);
   assert.match(app, /<span id=\$\{timelineHeadingId\}[^>]*>Timeline<\/span>/s);
-  assert.match(app, /<div[^>]*tabIndex=\$\{timelineRows\.length \? 0 : -1\}[^>]*role="region"[^>]*aria-labelledby=\$\{timelineHeadingId\}/s);
+  assert.match(app, /<div class="settings-timeline-list"\s+tabIndex=\$\{0\} role="region" aria-labelledby=\$\{timelineHeadingId\}/s);
 });
 
 test("collecting uses the purple drawn caution path instead of a text glyph", () => {
@@ -1008,18 +924,10 @@ test("the native shell refreshes embedded assets once without erasing local data
   assert.doesNotMatch(shell, /clear_all_browsing_data/);
 });
 
-test("opening a drawer does not resize the row", () => {
+test("opening an inline accordion drawer preserves page padding", () => {
   const css = htmlSource();
-  // The open state drops vertical padding to fill the viewport, but its
-  // HORIZONTAL padding must match the resting page or every hero zone grows the
-  // moment Edit is clicked. It used to read `0 12px` against a resting
-  // `10px 20px`, so the row jumped 16px wider and back on Close.
-  const resting = css.match(/\.tokenburn-settings-page\s*\{[^}]*padding:\s*([^;}]+)/s);
-  const open = css.match(/\.tokenburn-settings-page:has\(\.settings-workspace-shell\)\s*\{[^}]*padding:\s*([^;}]+)/s);
-  assert.ok(resting && open, "both page states declare padding");
-  const sideOf = (decl) => decl.trim().split(/\s+/)[1];
-  assert.equal(sideOf(open[1]), sideOf(resting[1]),
-    `open state padding "${open[1].trim()}" must keep the resting horizontal value from "${resting[1].trim()}"`);
+  assert.match(css, /\.tokenburn-settings-page\s*\{[^}]*padding:\s*16px 28px/s);
+  assert.match(css, /\.settings-accordion-drawer\s*\{[^}]*border-top:\s*1px solid #27272a/s);
 });
 
 test("Credits is always a tab, because it is the only place a pool can be created", () => {
@@ -1054,10 +962,10 @@ test("Available Credits is the one required field on a manually-tracked pool", (
   const css = htmlSource();
   // No feed writes these, so the balance IS the measurement; grant and reset are
   // refinements and are labelled as optional rather than looking mandatory.
-  assert.match(app, /<span class="settings-band-label">available credits<\/span>/);
+  assert.match(app, /<span class="settings-band-label">\$\{availLabel\}<\/span>/);
   assert.match(app, /class="settings-band-cell settings-band-primary"/);
   assert.match(app, /<span class="settings-band-label">grant <i>opt<\/i><\/span>/);
-  assert.match(app, /\$\{b\.rollover\?"rolls to":"resets"\} <i>opt<\/i>/);
+  assert.match(app, /\$\{rolloverOn\?"rolls to":"resets"\} <i>opt<\/i>/);
   assert.match(css, /\.settings-band-primary \.settings-adjust-money\{border-color:#FC8000\}/);
   // Saving a balance requires only the balance: allotment stays optional in the
   // write path too, and a blank one is never sent as a change.
@@ -1067,22 +975,16 @@ test("Available Credits is the one required field on a manually-tracked pool", (
 
 test("ending a plan is soft, armed by the band's Cancel and committed by End it", () => {
   const app = appSource();
-  // Sean 2026-09-19: every active row offers Renew, Downgrade, Cancel. Cancel
-  // on the band is the act that ends the charge, so it arms a second step that
-  // says so ("End it"); the review block's Cancel still only records.
   assert.match(app, /sb\.rpc\("cancel_subscription", \{ p_subscription_id: server\.id \}\)/);
   assert.match(app, /onClick=\$\{\(\)=>setEndingPlan\(localKey\)\}>Cancel<\/button>/);
   assert.match(app, /"ending…":"End it"/);
   assert.doesNotMatch(app, />Delete<\/button>|\.delete\(\)/, "removal never deletes a charge");
-  // Two-step: the first click arms it, the second commits.
   assert.match(app, /onClick=\$\{\(\)=>setEndingPlan\(localKey\)\}/);
   assert.match(app, /onClick=\$\{\(\)=>endPlan\(s\)\}/);
-  assert.match(app, /onClick=\$\{\(\)=>setEndingPlan\(null\)\}/);
-  // An already-ended plan shows its date instead of offering the control again.
+  assert.match(app, /onClick=\$\{\(\)=>setEndingPlan\(null\)\}>Go back<\/button>/);
   assert.match(app, /server\.status === "canceled"/);
   assert.match(app, /class="settings-plan-ended mono"/);
-  // The copy states what survives — this is the whole reason removal is soft.
-  assert.match(app, /Nothing is deleted — everything it has already cost stays in True Cost/);
+  assert.match(app, /Nothing is deleted/);
 });
 
 // =============================================================================
@@ -1363,30 +1265,20 @@ test("the card sends only the answers it was given, under the RPC's own argument
   }
 });
 
-test("Add anything calls the sibling RPC and keeps its own status line", () => {
+test("Custom tool form calls the sibling RPC and keeps its own status line", () => {
   const app = appSource();
-  // NOT a second onboard_subscription: local/src/postgrest.mjs resolves an RPC by
-  // proname alone and reads rows[0], so an overload would silently break the
-  // catalog path depending on pg_proc scan order.
   assert.match(app, /sb\.rpc\("onboard_custom_subscription", customOnboardArgs\(checked\.value\)\)/);
   assert.match(app, /sb\.rpc\("onboard_subscription", \{/, "the catalog picker still calls the slug branch");
-  // `msg` is a SHARED line rendered inside the Add-a-tool div, and its colour is
-  // inferred from its text — success copy containing a colon renders amber under
-  // the wrong heading. The new card owns its own state and tests its own text.
   assert.match(app, /const \[customMsg, setCustomMsg\] = useState\(""\)/);
-  assert.match(app, /\$\{customMsg\?html`<div class="text-\[12px\] mt-2" style=\$\{\{color:customMsg\.startsWith\("added"\)\?COLORS\.ready:COLORS\.conserve\}\}/);
-  const cardStart = app.indexOf("// TT-071 — Add anything. The sibling of the picker above");
+  assert.match(app, /\$\{customMsg\?html`<div class="text-\[12px\]" style=\$\{\{color:customMsg\.startsWith\("added"\)\?COLORS\.ready:COLORS\.conserve\}\}/);
+  const cardStart = app.indexOf("${customOpen ? (()=>{");
   assert.ok(cardStart > 0);
-  const card = app.slice(cardStart);
+  const card = app.slice(cardStart, app.indexOf("const keyByName", cardStart));
   assert.doesNotMatch(card, /setMsg\(/, "the card never writes the shared status line");
-  // Validation runs before the call, so a reasonable answer gets a sentence in the
-  // form rather than a round trip and a raw Postgres error.
   const handler = app.slice(app.indexOf("const submitCustom = async"), app.indexOf("// A rise waits on its reason"));
   assert.ok(handler.indexOf("validateCustomDraft") < handler.indexOf("sb.rpc"));
   assert.match(handler, /if \(!checked\.valid\) \{ setCustomMsg\(""\); return; \}/);
-  assert.match(handler, /onChanged\?\.\(\)/, "the ledger reloads through the same path every other writer uses");
-  // The success line must not promise a feed that cannot exist for a custom tool:
-  // no helper tick and no extension visit can reach a platform no connector knows.
+  assert.match(handler, /onChanged\?\.\(\)/);
   const success = /setCustomMsg\(`added \$\{checked\.value\.name\} — ([^`]+)`\)/.exec(handler);
   assert.ok(success, "the success copy names the tool that was added");
   assert.match(success[1], /nothing can feed it automatically/);
@@ -1395,31 +1287,23 @@ test("Add anything calls the sibling RPC and keeps its own status line", () => {
 
 test("the carry-over question appears only once there is a date to carry across", () => {
   const app = appSource();
-  const cardStart = app.indexOf("// TT-071 — Add anything. The sibling of the picker above");
+  const cardStart = app.indexOf("${customOpen ? (()=>{");
   const card = app.slice(cardStart, app.indexOf("const keyByName", cardStart));
-  // Gated on the reset date, and cleared when the date is cleared.
-  assert.match(card, /\$\{d\.resetDate \? html`<div class="flex flex-col gap-1">\s*\n\s*<span class="text-\[11px\] uppercase tracking-\[\.12em\] text-faint">On the refill date<\/span>/);
+  assert.match(card, /\$\{d\.resetDate \? html`<div class="flex flex-col gap-1">\s*\n\s*<span class="text-\[11px\] uppercase tracking-\[\.12em\] text-dim">On the refill date<\/span>/);
   assert.match(card, /\.\.\.\(e\.target\.value\?\{\}:\{rollover:false\}\)/);
-  // The copy states the consequence, not the schema: no "rollover", no "prepaid_balance".
   assert.match(card, /What's left is gone/);
   assert.match(card, /What's left carries over/);
-  assert.match(card, /Unspent balance stacks on top of the next refill/);
-  assert.match(card, /forfeited/);
-  // Seven questions, and the unit is a closed list rather than free text.
   assert.match(card, /What is it/);
   assert.match(card, /Who bills you/);
   assert.match(card, /How many you have":"How many you get/);
   assert.match(card, /<select class="w-32" value=\$\{d\.unit\}/);
   assert.match(card, /CUSTOM_UNITS\.map\(\(\[value,label\]\)=>html`<option value=\$\{value\} key=\$\{value\}>\$\{label\}<\/option>`\)/);
   assert.match(card, /Refills on/);
-  // "Price", not "Paying" — one word for money everywhere (TT-093).
   assert.match(card, /Price/);
-  // The derivation is shown, never merely applied.
-  assert.match(card, /What gets created/);
+  assert.match(card, /<summary[^>]*>Technical details<\/summary>/);
   assert.match(card, /\$\{describeCustomShape\(d\)\}/);
   for (const field of ["kind", "reset", "charge", "intent", "feed", "dial"])
-    assert.match(card, new RegExp(`<span>${field} <b class="text-dim">`));
-  // Invalid fields are announced, not just refused.
+    assert.match(card, new RegExp(`<span>${field} <b class="text-ink">`));
   assert.match(card, /aria-invalid=\$\{bad\("name"\)\}/);
   assert.match(card, /aria-invalid=\$\{bad\("provider"\)\}/);
   assert.match(card, /aria-invalid=\$\{bad\("amount"\)\}/);
@@ -1427,42 +1311,26 @@ test("the carry-over question appears only once there is a date to carry across"
 
 test("the charge question is its own control, asked outside the refill-date gate (TT-076)", () => {
   const app = appSource();
-  const cardStart = app.indexOf("// TT-071 — Add anything. The sibling of the picker above");
+  const cardStart = app.indexOf("${customOpen ? (()=>{");
   const card = app.slice(cardStart, app.indexOf("const keyByName", cardStart));
-  // The control exists, offers all three billing_cadence values, and writes chargeCadence.
   assert.match(card, /How often it charges/);
   assert.match(card, /\["none","Once"\],\["monthly","Monthly"\],\["annual","Yearly"\]/);
   assert.match(card, /onClick=\$\{\(\)=>setCustom\(\{chargeCadence:value\}\)\}/);
   assert.match(card, /aria-invalid=\$\{bad\("chargeCadence"\)\}/);
-  // It must NOT be gated on the refill date: the charge axis is independent of the
-  // reset axis, which is the whole point of the split. The chargeCadence control
-  // sits before the `${d.resetDate ? ...}` rollover gate, not inside it.
   const chargeAt = card.indexOf("How often it charges");
   const gateAt = card.indexOf("${d.resetDate ? html`<div class=\"flex flex-col gap-1\">");
-  assert.ok(chargeAt > 0 && gateAt > 0 && chargeAt < gateAt,
-    "the charge control is rendered unconditionally, ahead of the reset-gated rollover block");
-  // The price suffix reads the ANSWER three ways (/yr, /mo, once) and shows nothing
-  // until the charge is picked — never guessing "once" for an unanswered charge.
+  assert.ok(chargeAt > 0 && gateAt > 0 && chargeAt < gateAt);
   assert.match(card, /d\.chargeCadence==="annual"\?"\/yr":d\.chargeCadence==="monthly"\?"\/mo":d\.chargeCadence==="none"\?" once":""/);
 });
 
-test("the catalog picker counts both halves and never renders an empty grid", () => {
+test("the catalog picker provides search, feed filters, and never bulk-instantiates", () => {
   const app = appSource();
-  // Bulk instantiation would empty this grid: `addable` filters by name, so
-  // turning all 26 presets on removes every card from the one affordance that
-  // gives a preset its plan and its price.
   assert.doesNotMatch(app, /instantiate_all|--instantiate-all/);
-  assert.match(app, /const addable = usable \? usable\.filter\(c => !isTracked\(c\)\) : null;/);
-  assert.match(app, /const tracked = usable \? usable\.filter\(isTracked\) : null;/);
-  assert.match(app, /\$\{addable\.length\} of \$\{usable\.length\} presets not tracked yet · \$\{tracked\.length\} already on the board/);
-  // A fresh install has the catalog and zero tools, and both tabs are empty — the
-  // only cue used to be a sentence in Ultra.
-  assert.match(app, /\$\{tracked && tracked\.length === 0 \? html`<div class="text-\[12px\] text-dim mb-3">Nothing is tracked yet\./);
-  assert.match(app, /Add anything<\/b>, below\./, "the first-run cue names its sibling card");
-  // Already-tracked presets stay visible and inert, so the section reads honestly
-  // at the other end of the curve too.
-  assert.match(app, /Already tracked<\/div>/);
-  assert.match(app, /class="flex items-center gap-3 bg-panel border border-line rounded-lg px-3\.5 py-3 opacity-50 cursor-default"/);
+  assert.match(app, /const addableCatalog = usableCatalog \? usableCatalog\.filter\(c => !isTrackedCatalog\(c\)\) : null;/);
+  assert.match(app, /class="settings-catalog-toolbar"/);
+  assert.match(app, /class="settings-catalog-search"/);
+  assert.match(app, /class="settings-catalog-grid"/);
+  assert.match(app, /class=\$\{"settings-catalog-card "/);
 });
 
 test("a custom row is never told to refresh a page that cannot exist", () => {
@@ -1479,14 +1347,13 @@ test("a custom row is never told to refresh a page that cannot exist", () => {
   assert.match(tabs, /id:"credits", label:"Credits"/);
 });
 
-test("no second removal control ships beside the picker", () => {
+test("no second removal control ships beside the picker; tool deactivation lives inside shared-plan edit", () => {
   const app = appSource();
-  // retire_tool (tool removal, migration 43) is still called from nowhere in the
-  // dashboard — its dashboard inverse is a separate item. (TT-069 built plan
-  // reactivation, which is subscription-level, not tool retirement.)
-  assert.doesNotMatch(app, /retire_tool/);
-  assert.doesNotMatch(app, /Stop tracking/i);
-  // Ending the plan remains the one soft removal, and it lives in the row, not here.
+  const addSection = app.slice(app.indexOf(">Add a tool</div>"), app.indexOf(">Add anything</div>"));
+  assert.doesNotMatch(addSection, /retire_tool/);
+  assert.doesNotMatch(addSection, /Stop tracking/i);
+  assert.match(app, /retire_tool.*reactivate_tool/);
+  // Ending the plan remains the one subscription-level soft removal, and it lives in the row, not the picker.
   assert.equal((app.match(/sb\.rpc\("cancel_subscription"/g) || []).length, 1);
 });
 
@@ -1523,8 +1390,8 @@ test("both True Cost call sites go through walletAwareCashEntries, and Ultra see
   assert.doesNotMatch(app, /serverGrantsForRow\.map\(\(grant\) => \(\{ paidUSD: grant\.cost/,
     "the Settings row must not add usd-wallet purchases straight into cash");
   assert.match(app, /const cashEntries = walletAwareCashEntries\(\{\s*buckets: subBalanceBuckets, ledgerEntries: entries, grants: serverGrantsForRow, burn,/);
-  assert.match(app, /function UltraFocusedDetail\(\{ gauge, valueRow, now, burn, creditGrants \}\)/);
-  assert.match(app, /<\$\{UltraFocusedDetail\} gauge=\$\{slot\.rollup\} valueRow=\$\{valueRow\} now=\$\{now\} burn=\$\{burn\} creditGrants=\$\{creditGrants\}\/>/);
+  assert.match(app, /function UltraFocusedDetail\(\{ gauge, valueRow, now, burn, creditGrants,/);
+  assert.match(app, /<\$\{UltraFocusedDetail\} gauge=\$\{slot\.rollup\} valueRow=\$\{valueRow\} now=\$\{now\} burn=\$\{burn\} creditGrants=\$\{creditGrants\}\s/);
   assert.match(app, /<\$\{UltraView\}[\s\S]*?creditGrants=\$\{data\.creditGrants\}/);
   // The one-tool-one-surface skip stays: the wallet is still not a rail number.
   const d = readFileSync(resolve("dashboard/src/derive.js"), "utf8");
@@ -1535,21 +1402,20 @@ test("the drawer's PLAN picker names the plan through presetDraft and no longer 
   const app = appSource();
   assert.match(app, /presetDraft\(editConf, p, s\.provider, s\.tools\?\.\[0\], editPlan\)/);
   assert.doesNotMatch(app, /cadence:"monthly", metered:p\.metered, label:p\.label/);
-  assert.match(app, /customOnboardArgs, presetDraft,?[\s\S]{0,200}\} from "\.\/subs\.js"/);
+  assert.match(app, /customOnboardArgs, presetDraft,?[\s\S]{0,400}\} from "\.\/subs\.js"/);
 });
 
 test("a renewal mark's click lands in the subscription's drawer (TT-083)", () => {
   const app = appSource();
-  assert.match(app, /function ValueReport\(\{[^)]*onChanged, focusSubscription, onFocusConsumed \}\)/);
-  assert.match(app, /const row = rowsBySubId\[focusSubscription\.subscriptionId\];\s*if \(row\) openRow\(localKeyFor\(row\)\);\s*onFocusConsumed\?\.\(\);/);
-  assert.match(app, /setFocusSub\(\{ subscriptionId, n: Date\.now\(\) \}\);\s*setTab\("settings"\);/);
+  assert.match(app, /function ValueReport\(\{[^)]*onChanged, focusSubscription, onFocusConsumed, routeState, onRouteStateChange \}\)/);
+  assert.match(app, /const row = rowsBySubId\[focusSubscription\.subscriptionId\];\s*if \(row\) openRow\(localKeyFor\(row\)\);\s*onFocusConsumed\?\.\(\);/s);
+  assert.match(app, /setFocusSub\(\{ subscriptionId, n: Date\.now\(\) \}\);\s*switchTab\("settings"\);/);
   assert.match(app, /focusSubscription=\$\{focusSub\} onFocusConsumed=\$\{\(\)=>setFocusSub\(null\)\}/);
-  // one open path: Edit and the mark both go through openRow
-  assert.match(app, /openRow\(localKey\);\s*\}\} aria-expanded=\$\{isOpen\}/);
-  const hero = app.indexOf('class="settings-identity-mark"');
-  const verdict = app.indexOf("settings-verdict-mark", hero);
-  const badge = app.indexOf("<${UltraRenewalBadge}", hero);
-  assert.ok(hero > 0 && verdict > hero && badge > verdict && badge - hero < 1200, "hero mounts the mark after the verdict glyph");
+  assert.match(app, /openRow\(localKey\);\s*\}\}\s*aria-expanded=\$\{isOpen\}/);
+  const hero = app.indexOf('class="settings-ledger-icons"');
+  const actions = app.indexOf('class="settings-ledger-actions"', hero);
+  const badge = app.indexOf("<${UltraRenewalBadge}", actions);
+  assert.ok(hero > 0 && actions > hero && badge > actions, "row mounts the renewal badge in ledger actions");
   assert.match(app, /marks\.bySubscription\[server\.id\]/);
   assert.match(htmlSource(), /\.ultra-renewal-badge\.settings-renewal-badge\{/);
 });
@@ -1621,19 +1487,18 @@ test("the drawer's Plan tab shows the restate step for an acknowledged decision 
   assert.match(app, /const restateDue = server && !restateCollapsed\.has\(server\.id\)\s*\? \(renewals\|\|\[\]\)\.find\(r => needsRestatement\(r\) && r\.subscription_id === server\.id\) \?\? null/);
   assert.match(tab, /\$\{restateDue \? html`/);
   assert.match(tab, /<\$\{RestatePlanStep\} review=\$\{restateDue\} server=\$\{server\} plans=\$\{purchasablePlans\(s\.provider\)\}/);
-  assert.match(tab, /plan not restated yet: the ledger still says/);
-  assert.match(tab, /If it already shows the new plan, Apply just confirms it\./);
+  assert.match(tab, /new plan details not saved yet: ledger still shows/);
   // Later collapses this row's block for the session; the flag lives in ValueReport, not in ledgerRow.
   assert.match(tab, /onLater=\$\{\(subId\) => setRestateCollapsed\(prev => new Set\(prev\)\.add\(subId\)\)\}/);
   assert.match(app, /const \[restateCollapsed, setRestateCollapsed\] = useState\(\(\) => new Set\(\)\);/);
   // The block sits under the band and above the period ribbon, styled like the intent prompt.
   const block = tab.indexOf("settings-restate-due");
   const ribbon = tab.indexOf('${ribbonInformative?html`<div class="settings-ribbon">');
-  const bandEnd = tab.indexOf('${server?.pending_effective_on ?');
-  assert.ok(bandEnd < block && block < ribbon);
+  const bandEnd = tab.indexOf('${pendingIntent && pendingIntent.key === localKey ?');
+  assert.ok(bandEnd > 0 && bandEnd < block && block < ribbon);
   assert.match(tab, /class="settings-plan-intent settings-restate-due/);
   // A scheduled change shows in the renewal cell.
-  assert.match(tab, /scheduled: \$\{server\.pending_label \?\? server\.label\} \$\{settingsMoney\(server\.pending_price\)\}\/\$\{\(server\.pending_cadence \?\? server\.cadence\)==="annual"\?"yr":"mo"\} from \$\{server\.pending_effective_on\} \(ledger rolls that day\)/);
+  assert.match(tab, /scheduled: \$\{server\.pending_label \?\? server\.label\} \$\{settingsMoney\(server\.pending_price\)\}\/\$\{\(server\.pending_cadence \?\? server\.cadence\)==="annual"\?"yr":"mo"\} from \$\{server\.pending_effective_on\}/);
   // The restatement drops the local plan draft so the editor reseeds from the server, keeping the fields the table has no column for.
   assert.match(app, /const dropLocalDraft = \(s\) => \{[\s\S]*?for \(const f of NON_SUBSCRIPTION_FIELDS\) if \(prev\[f\] != null\) kept\[f\] = prev\[f\];/);
   assert.match(app, /const onRestated = \(subId\) => \{\s*const s = raw\.find\(x => serverSubFor\(x\)\?\.id === subId\);\s*if \(s\) dropLocalDraft\(s\);\s*onChanged\?\.\(\);/);
@@ -1643,7 +1508,7 @@ test("the restate step calls restate_subscription_plan and every message says no
   const app = appSource();
   const step = functionBody(app, "RestatePlanStep");
   assert.match(step, /sb\.rpc\("restate_subscription_plan", args\)/);
-  assert.match(step, /restatePlanArgs\(review\.review_id, conf, draft\.effectiveOn, catalogAsOf\(review\.provider\)\)/);
+  assert.match(step, /restatePlanArgs\(review\.review_id, conf, draft\.effectiveOn, catalogAsOf\(review\.provider, conf\.planId\)\)/);
   assert.match(step, /<input type="date" value=\$\{draft\.effectiveOn \?\? ""\}/);
   assert.match(step, /Applies from the effective date: every day before it keeps the old price, every day from it carries the new one\. A future date schedules it and the ledger rolls that day\. This writes Tokenburn's ledger only; it never contacts \$\{provider\}\./);
   // Every template literal that reads as a message to Sean carries the no-contact line.
@@ -1717,10 +1582,8 @@ test("the period ribbon hides while it would only repeat the Plan band (TT-093)"
 test("the Add card asks for a name only when no catalog plan supplies one (TT-093)", () => {
   const app = appSource();
   assert.match(app, /\$\{!d\.planId \? html`<label[^`]*Name it/);
-  // The standalone "Plan name" field beside a populated dropdown is gone.
   assert.ok(!/>Plan name\n/.test(app), "the redundant Plan name field is gone");
-  // Price reads as a fact until you say yours differs.
-  assert.match(app, /I pay a different price/);
+  assert.match(app, /Edit price/);
 });
 
 // ---- TT-093: the first run says what to do next ---------------------------
@@ -1920,7 +1783,7 @@ test("documents that state the current preset total state the real one", async (
     const text = fs.readFileSync(new URL(f, root), "utf8");
     for (const re of CURRENT_TOTAL) {
       const m = text.match(re);
-      if (m) assert.equal(Number(m[1]), 26, `${f}: ${JSON.stringify(m[0])} but the catalog ships 26`);
+      if (m) assert.equal(Number(m[1]), 28, `${f}: ${JSON.stringify(m[0])} but the catalog ships 28`);
     }
   }
 });
@@ -1963,7 +1826,7 @@ test("the loader reads ingestion_sources defensively and hands it to the card", 
   // and neither may be read as "the extension is wanted here".
   assert.match(app, /ingestionSources = r\.error \? null : \(r\.data \|\| \[\]\);/);
   assert.match(app, /\} catch \{ ingestionSources = null; \}/);
-  assert.match(app, /ultraPlacement, ingestionSources \}\);/);
+  assert.match(app, /ultraPlacement, ingestionSources, observations, slugByToolId \}\);/);
 });
 
 test("the extension card's hook sits above every early return in App (React #310)", () => {
@@ -1995,23 +1858,81 @@ test("the extension card says how to update a copy Chrome is already running", (
 // nothing. Both wait for a first tool now, so "Add a tool" is what you arrive
 // at. Found by Sean, walking through a first run.
 
-test("with an empty ledger, Settings opens on Add a tool", () => {
+test("with an empty ledger, Settings opens on Add a tool (and Ultra placement moved to Ultra)", () => {
   const app = appSource()
-  // One signal, derived from the ledger rather than from the catalog, so a tool
-  // added through "Add anything" counts as much as a preset does.
-  assert.match(app, /const hasLedger = orderedRows\.length > 0;/)
-  // Both blocks are gated on it.
-  assert.match(app, /\$\{!openKey && hasLedger\?html`<div class="text-\[12px\] text-faint mt-1\.5">Headroom is never waste/)
-  assert.match(app, /\$\{!openKey && hasLedger \? html`<\$\{UltraPlacementSettings\}/)
+  assert.match(app, /const hasLedger = activeRows\.length > 0 \|\| archivedRows\.length > 0;/)
+  assert.match(app, /if \(!tabTouched && activeRows\.length === 0 && archivedRows\.length === 0\) setSettingsTab\("add"\);/)
+  assert.doesNotMatch(app, /<\$\{UltraPlacementSettings\}/, "Ultra layout editing lives directly on Ultra now")
 })
 
-test("the Add a tool section itself is never gated on having tools", () => {
-  // It is the way out of the empty state; hiding it would be a trap.
+test("the Add a tool sub-tab is never gated on having tools", () => {
   const app = appSource()
-  const addHeader = app.indexOf('>Add a tool</div>')
-  assert.ok(addHeader > 0, "the Add a tool header is rendered")
-  // The block it lives in opens on !openKey alone — no ledger condition.
-  const blockStart = app.lastIndexOf('${!openKey?html`<div>', addHeader)
-  assert.ok(blockStart > 0 && blockStart < addHeader,
-    "Add a tool is inside the plain !openKey block, not a hasLedger one")
+  assert.match(app, /onClick=\$\{\(\)=>\{ setSettingsTab\("add"\);/)
+  assert.match(app, /\$\{visibleSettingsTab === "add" \? html`<div class="settings-tab-panel" role="tabpanel">/)
 })
+
+test("Settings Edit supports all 4 billing channels, 3 cycles including Prepaid, and manual-bucket editing", () => {
+  const app = appSource()
+  assert.match(app, /<option value="google_play">Google Play<\/option>/)
+  assert.match(app, /<option value="other">Other<\/option>/)
+  assert.match(app, /onClick=\$\{\(\)=>updateCost\(s\.key,\{cadence:"none",price:null,priceYr:null,startDate:""\}\)\}>Prepaid<\/button>/)
+  assert.match(app, /manualBucketIds\.has\(b\.bucket_id\)/)
+  assert.match(app, /sb\.rpc\("onboard_tool_on_subscription"/)
+})
+
+// Migration 63: the "Also reported" readout. observed-lib.mjs decides what is
+// listed (dashboard/test/observed-lib.test.mjs); this pins the wiring app.js
+// cannot be imported to prove.
+test("Also reported: loaded defensively, shown in the drawer and the Ultra focus panel, acted on through the RPCs", () => {
+  const app = appSource();
+  assert.match(app, /c\.from\("source_observations"\)\.select\("\*"\)/);
+  assert.match(app, /observations = r\.error \? null : \(r\.data \|\| \[\]\);/);
+  assert.match(app, /\} catch \{ observations = null; \}/);
+  // A tab only when the row's sources sent something.
+  assert.match(app, /if \(rowObservedModel\.any\) \{\s*drawerTabs\.push\(\{ id:"reported"/);
+  assert.match(app, /drawerTab==="reported"\?html`<div class="settings-reported-tab">\s*<\$\{AlsoReported\} observations=\$\{rowObserved\}/);
+  assert.match(app, /"plan", "credits", "timeline", "notes", "reported"\]\.includes\(parts\[2\]\)/);
+  assert.match(app, /<\$\{AlsoReported\} observations=\$\{observations\} sb=\$\{sb\} onChanged=\$\{onChanged\} compact=\$\{true\}\/>/);
+  // Track asks for the pool's name, then binds through the RPC.
+  assert.match(app, /btn\("Track", [^)]*\(\) => setNaming\(\{ id: r\.id, text: r\.title \}\)/);
+  assert.match(app, /"track_observation", \{ p_id: r\.id, p_label: p_label \|\| null \}/);
+  assert.match(app, /"set_observation_status", \{ p_id: r\.id, p_status: "ignored" \}/);
+  // The readout renders nothing when there is nothing: no empty box.
+  assert.match(app, /const m = observedModel\(observations, Date\.now\(\)\);\s*if \(!m\.any\) return null;/);
+});
+
+// The catalog's own size, as PROVENANCE.md states it. It said 108 plans while
+// the catalog carried 119: a count typed by hand drifts, a count compared to
+// the module cannot.
+test("PROVENANCE.md states the catalog's real provider and plan counts", async () => {
+  const fs = await import("node:fs");
+  const { CATALOG } = await import("../src/catalog.js");
+  const providers = Object.values(CATALOG);
+  const plans = providers.reduce((n, p) => n + (p.plans || []).length, 0);
+  const text = fs.readFileSync(new URL("../../docs/PROVENANCE.md", import.meta.url), "utf8");
+  const m = text.match(/\*\*(\d+) providers, (\d+) plans\.\*\*/);
+  assert.ok(m, "PROVENANCE.md states the counts in bold");
+  assert.equal(Number(m[1]), providers.length, `PROVENANCE.md says ${m[1]} providers`);
+  assert.equal(Number(m[2]), plans, `PROVENANCE.md says ${m[2]} plans`);
+  const by = (v) => providers.filter((p) => p.provenance === v).length;
+  const official = text.match(/(\d+) of (\d+) providers\.\n- \*\*`account`/);
+  assert.ok(official, "the official count is stated");
+  assert.equal(Number(official[1]), by("official"));
+  assert.equal(Number(official[2]), providers.length);
+});
+
+// Find my tools: discover-lib.mjs decides the rows
+// (dashboard/test/discover-lib.test.mjs); this pins the wiring app.js cannot be
+// imported to prove. The card posts to the store with no body, so nothing the
+// page holds reaches the helper's command line, and Add opens the same form a
+// catalog card opens instead of writing anything itself.
+test('Find my tools asks the store with an empty POST and adds through the catalog form', () => {
+  const app = appSource();
+  assert.match(app, /import \{ findMyToolsRows, findMyToolsEmpty \} from "\.\/discover-lib\.mjs";/);
+  assert.match(app, /await fetch\("\/helper\/discover", \{ method: "POST" \}\)/);
+  assert.match(app, /const rows = phase === "done" \? findMyToolsRows\(result, catalog\) : \[\];/);
+  assert.match(app, /<\$\{FindMyTools\} catalog=\$\{usableCatalog\} onAdd=\$\{addFound\}\/>/);
+  const addFound = app.slice(app.indexOf('const addFound = (slug) =>'), app.indexOf('<${FindMyTools}'));
+  assert.match(addFound, /if \(onboardSlug !== slug\) openOnboard\(c\);/);
+  assert.doesNotMatch(addFound, /sb\.rpc|\.insert\(|fetch\(/);
+});

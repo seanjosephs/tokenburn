@@ -101,6 +101,16 @@ test("cardVerdict: depleted anywhere beats danger", () => {
   assert.equal(cardVerdict(g).state, "depleted");
 });
 
+test("cardVerdict: 5-hour danger beats weekly wasting", () => {
+  const g = {
+    five: B({ used_percent: 90, pct_window_elapsed: 50 }),
+    week: B({ label: "weekly cap", used_percent: 30, pct_window_elapsed: 88 }),
+  };
+  const v = cardVerdict(g);
+  assert.equal(v.state, "danger");
+  assert.match(v.why, /5-hour/);
+});
+
 test("cardVerdict: on pace -> healthy; under pace -> behind", () => {
   const healthy = { five: B({ used_percent: 70, pct_window_elapsed: 75 }), week: B({ label: "weekly cap", used_percent: 30, pct_window_elapsed: 35 }) };
   assert.equal(cardVerdict(healthy).state, "healthy");
