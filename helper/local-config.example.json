@@ -8,6 +8,11 @@
     "binPath": null,
     "timeoutMs": 15000
   },
+  "claudeEnterprise": {
+    "_doc": "A second Claude login, for a Team or Enterprise account next to a personal one. The same get_usage reader, run with CLAUDE_CONFIG_DIR pointed at configDir, feeds the Claude Enterprise dials. Nothing runs unless that folder exists, so this section costs nothing if you have one account. To create the second login: CLAUDE_CONFIG_DIR=~/.claude-enterprise claude auth login. configDir null means ~/.claude-enterprise; binPath and timeoutMs fall back to claudeSdk's.",
+    "enabled": true,
+    "configDir": null
+  },
   "claudeStatusline": {
     "_doc": "Claude Code statusLine reader (confidence: MEASURED \u2014 the real server 5h/weekly numbers). Reads ~/.claude/rate_limits.json, written by helper/statusline/tokenburn-statusline.mjs once you wire it into ~/.claude/settings.json (see README step 5b). Fills any window claudeSdk above didn't cover. Override 'path' if you point the statusLine at a non-default file via TOKENBURN_RATE_LIMITS_PATH.",
     "enabled": true,
@@ -26,15 +31,38 @@
       "cacheRead": 0.1
     }
   },
+  "codexAppServer": {
+    "_doc": "ChatGPT weekly cap, Codex credits and reset credits (confidence: MEASURED). Starts `codex app-server` and sends one account/rateLimits/read request: no model turn, no cost. When the codex CLI is missing or signed out, the rollout-log reader fills in the weekly cap from ~/.codex/sessions. binPath overrides the auto-detected `codex` location (needed if a LaunchAgent's minimal PATH cannot find it).",
+    "enabled": true,
+    "binPath": null,
+    "timeoutMs": 15000
+  },
+  "antigravity": {
+    "_doc": "Google Antigravity (confidence: MEASURED). Runs `agy usage --json` for the Gemini 5-hour and weekly pools and the weekly partner-model pool. Silent when `agy` is not installed. binPath overrides the auto-detected location.",
+    "enabled": true,
+    "binPath": null,
+    "timeoutMs": 15000
+  },
+  "activity": {
+    "_doc": "Engagement receipts from the same local session logs: sessions, turns, hands-on minutes and projects per tool per day. Feeds True Cost per hour and per active day. gemini: false turns off the derived Gemini active days (worked out from the extension's readings, since Gemini has no local log).",
+    "enabled": true,
+    "gemini": true
+  },
+  "codexTokens": {
+    "_doc": "Daily Codex token volume, summed from ~/.codex/sessions and ~/.codex/archived_sessions for the last 35 days. A floor, not OpenAI's own figure: usage from other machines never reaches these files.",
+    "enabled": true
+  },
   "apiKeys": {
-    "_doc": "Provide API keys for the tools you want to poll. The helper will automatically fetch their usage on each tick.",
+    "_doc": "Read-only keys for the tools you want polled. Each stays in this file on this machine and is sent only to that provider's own API, once per helper run. Leave a tool blank to skip it. HeyGen and Perplexity are absent on purpose: HeyGen's API reports only its pay-as-you-go wallet, not a plan's credits, and Perplexity has no balance endpoint, so both are typed in Settings. github is a fine-grained personal access token with read-only Plan permission, plus your login.",
     "deepseek": "",
-    "heygen": "",
     "runway": "",
     "mistral": "",
     "grok": "",
     "kling": "",
     "cursor": "",
-    "perplexity": ""
+    "github": {
+      "user": "",
+      "token": ""
+    }
   }
 }

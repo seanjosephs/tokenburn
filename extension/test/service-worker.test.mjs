@@ -16,6 +16,7 @@ globalThis.chrome = {
   action: { async setBadgeText() {}, async setBadgeBackgroundColor() {} },
   alarms: { async create() {}, async clear() {}, onAlarm: { addListener() {} } },
   tabs: { async create() { return { id: 1 }; }, async remove() {} },
+  permissions: { onAdded: { addListener() {} } },
   runtime: {
     onMessage: { addListener(fn) { listeners.message = fn; } },
     onInstalled: { addListener(fn) { listeners.installed = fn; } },

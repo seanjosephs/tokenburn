@@ -89,7 +89,9 @@ test('readActivity: aggregates sessions/turns/minutes/projects per local day, in
     // NOW anchors the test; events sit ~2h back on the same local day... use a
     // fixed "now" late in a day and events shortly before it, so local-day
     // bucketing is deterministic in any tz.
-    const now = Date.parse('2026-07-03T20:00:00Z');
+    // 20:00 on this machine's own clock: every event below then falls on one
+    // local day. A fixed UTC instant straddled local midnight in UTC+5:30.
+    const now = new Date(2026, 6, 3, 20, 0, 0).getTime();
     const T = (minAgo) => new Date(now - minAgo * MIN).toISOString();
 
     writeFileSync(join(pA, 'sess-1.jsonl'),
@@ -110,7 +112,7 @@ test('readActivity: aggregates sessions/turns/minutes/projects per local day, in
       + codexLine(T(20), 'turn_context'),
     );
 
-    const rows = await readActivity({ claudeDir, codexDir, statePath, now });
+    const rows = await readActivity({ claudeDir, claudeEnterpriseDir: join(root, 'nope-ent'), codexDir, antigravityDir: join(root, 'nope-agy'), statePath, now });
     const claude = rows.find((r) => r.tool_slug === 'claude-code');
     const codex = rows.find((r) => r.tool_slug === 'codex');
     assert.equal(claude.day, dayKey(now - 60 * MIN));
@@ -125,13 +127,13 @@ test('readActivity: aggregates sessions/turns/minutes/projects per local day, in
 
     // incremental: appending one more assistant message bumps turns without double-counting old lines
     appendFileSync(join(pB, 'sess-2.jsonl'), claudeLine(T(5), 'assistant', 'sess-2', 'm4'));
-    const rows2 = await readActivity({ claudeDir, codexDir, statePath, now });
+    const rows2 = await readActivity({ claudeDir, claudeEnterpriseDir: join(root, 'nope-ent'), codexDir, antigravityDir: join(root, 'nope-agy'), statePath, now });
     const claude2 = rows2.find((r) => r.tool_slug === 'claude-code');
     assert.equal(claude2.turns, 4);
     assert.equal(claude2.sessions, 2);
 
     // a third run with nothing new emits the same aggregates (idempotent)
-    const rows3 = await readActivity({ claudeDir, codexDir, statePath, now });
+    const rows3 = await readActivity({ claudeDir, claudeEnterpriseDir: join(root, 'nope-ent'), codexDir, antigravityDir: join(root, 'nope-agy'), statePath, now });
     assert.deepEqual(rows3.find((r) => r.tool_slug === 'claude-code'), claude2);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -140,7 +142,7 @@ test('readActivity: disabled or missing dirs -> clean empty', async () => {
   const root = mkdtempSync(join(tmpdir(), 'tt-activity-'));
   try {
     const statePath = join(root, 'state.json');
-    assert.deepEqual(await readActivity({ claudeDir: join(root, 'nope'), codexDir: join(root, 'nope2'), statePath }), []);
+    assert.deepEqual(await readActivity({ claudeDir: join(root, 'nope'), claudeEnterpriseDir: join(root, 'nope-ent'), codexDir: join(root, 'nope2'), antigravityDir: join(root, 'nope-agy'), statePath }), []);
     assert.deepEqual(await readActivity({ statePath, config: { enabled: false } }), []);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

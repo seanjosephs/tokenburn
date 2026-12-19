@@ -1,0 +1,20 @@
+Lumen Studio
+Dashboard
+Projects
+Billing
+
+Jane Roe
+jane.roe@example.com
+
+Hi Jane Roe, you have 310 credits left
+Plan: Creator
+$20/month
+Renews on Jan 3
+
+API key
+sk-live-9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c
+Workspace ID 3f2b8c1e-5d4a-4b7e-9c1d-2a6f8e0b7c55
+Invite link https://lumen.example/invite/Zk3Qp9
+
+Sign out
+© 2026 Lumen Studio

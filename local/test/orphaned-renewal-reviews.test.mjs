@@ -17,7 +17,7 @@
 //     their date;
 //   * a plan_migration review is never touched;
 //   * a kept cycle that rolls the anchor keeps its own reviews;
-//   * a canceled subscription's reviews are left alone;
+//   * a canceled subscription's pending undecided reviews are dismissed (migration 60);
 //   * a cleared anchor retires the future reviews raised from it;
 //   * strip_alerts raises no renewal mark for a retired orphan;
 //   * a second run changes nothing, and so does re-running the migration.
@@ -247,13 +247,13 @@ describe('the anchor roll', () => {
 })
 
 describe('rows the generator does not derive a renewal for', () => {
-  test('a canceled subscription keeps its pending reviews', async () => {
+  test('a canceled subscription dismisses its pending undecided reviews (migration 60)', async () => {
     const db = await newStore(allFiles())
     const { subscription_id: sub } = await onboard(db, 'chatgpt', 'Pro', 11)
     await moveAnchorToToday(db, sub)
     await db.query(`update subscriptions set status = 'canceled' where id = $1`, [sub])
     await generate(db)
-    for (const r of await reviewsOf(db, sub)) assert.equal(r.status, 'pending')
+    for (const r of await reviewsOf(db, sub)) assert.equal(r.status, 'dismissed')
   })
 
   test('a cleared anchor retires the future reviews raised from it', async () => {

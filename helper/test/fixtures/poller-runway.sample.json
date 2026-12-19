@@ -1,0 +1,14 @@
+{
+  "creditBalance": 4321,
+  "tier": {
+    "maxMonthlyCreditSpend": 100000,
+    "models": {
+      "gen4_turbo": { "maxConcurrentGenerations": 5, "maxDailyGenerations": 200 }
+    }
+  },
+  "usage": {
+    "models": {
+      "gen4_turbo": { "dailyGenerations": 3 }
+    }
+  }
+}

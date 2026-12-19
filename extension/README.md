@@ -26,6 +26,35 @@ Claude Code and ChatGPT are not read here. The helper reads those on your Mac.
 
 There is no account, no key and no password.
 
+## Capture this page
+
+For a tool with no built-in reader. On its usage or billing page, open the
+popup and press **Capture this page**:
+
+1. Opening the popup grants the extension that one tab (`activeTab`); the
+   button reads its visible text with `scripting` and hands it to
+   `src/lib/generic.js`, which proposes what looks like usage. The text is not
+   stored or sent; only the proposals are.
+2. Pick the tool (the popup preselects one when the site matches a saved page,
+   a catalog address, or a tool name) and press **Save**. The store keeps the
+   page address without its query string (`save_page_recipe`, migration 64)
+   and the numbers as observations (`record_observations`, migration 63).
+3. In Tokenburn, **Also reported** lists them; **Track** binds one to a
+   bucket. The next capture writes tracked numbers as readings
+   (`via browser_extension`, `confidence scraped`).
+
+A signed-out page writes nothing and saves nothing. A page where nothing looks
+like usage is not saved either.
+
+**Captured pages** lists every saved page with its last read. Each starts on
+manual refresh. A timer (30 minutes, 1, 2 or 4 hours; the store refuses under
+30) is opt-in: choosing one asks Chrome for that one site
+(`optional_host_permissions`), and the timer starts only once it is allowed.
+One alarm (`tokentool-page-recipes`, every 30 minutes) opens each due page in a
+background tab, reads it, and closes the tab. A due page whose site permission
+was taken back is not opened, and the wake log says so. **forget** deletes the
+page and gives the site permission back when no other page uses it.
+
 ## The options page
 
 - **Connection** says whether the extension can reach Tokenburn, and what to do
@@ -60,10 +89,12 @@ passive text readers, all frames  ──▶   src/background/service-worker.js  
 - **Pure modules.** Parsers, row mapping, change detection, the store client
   and the options page's wording live in `src/lib/` with no `chrome.*`, and run
   under `node --test`.
-- The store client (`src/lib/store.js`) is three `fetch` calls against the
+- The store client (`src/lib/store.js`) is a handful of `fetch` calls against the
   store's `/rest/v1` API, with no credentials: the store has none to check.
-  Only a loopback address is ever used, and the manifest's permissions allow
-  nothing else.
+  Only a loopback address is ever used for writing. The manifest asks for
+  `activeTab` and `scripting` (the open tab, on a click) and lists any https
+  site as optional, so nothing beyond the built-in pages is granted until you
+  turn on a timer for one.
 
 ## What is stored where
 

@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// Stand-in for the `claude` command-line tool, for tests.
+// Answers one stream-json `get_usage` control request with a committed
+// fixture, the way the real tool does, and nothing else. No network, no login.
+//   TOKENBURN_STANDIN_CLAUDE_FIXTURE  path to a get_usage rate_limits JSON
+//                                     (default: ../fixtures/claude-get-usage.sample.json)
+//   TOKENBURN_STANDIN_CLAUDE_SHIFT=1  move every resets_at into the future, so
+//                                     a fixture's windows have not lapsed
+import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const path = process.env.TOKENBURN_STANDIN_CLAUDE_FIXTURE || join(here, '..', 'fixtures', 'claude-get-usage.sample.json');
+const rateLimits = JSON.parse(readFileSync(path, 'utf8'));
+
+if (process.env.TOKENBURN_STANDIN_CLAUDE_SHIFT) {
+  const future = (days) => new Date(Date.now() + days * 86400_000).toISOString();
+  const shift = (node, days) => { if (node && typeof node === 'object' && 'resets_at' in node && node.resets_at) node.resets_at = future(days); };
+  shift(rateLimits.five_hour, 0.1);
+  shift(rateLimits.seven_day, 4);
+  for (const m of rateLimits.model_scoped || []) shift(m, 4);
+}
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  if (msg?.type !== 'control_request' || msg.request?.subtype !== 'get_usage') return;
+  process.stdout.write(`${JSON.stringify({
+    type: 'control_response',
+    response: { subtype: 'success', request_id: msg.request_id, response: { rate_limits_available: true, rate_limits: rateLimits } },
+  })}\n`);
+});

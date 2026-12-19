@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendWakeLog, WAKE_LOG_MAX, WAKE_TARGETS, WAKE_ALARM_NAME, WAKE_INTERVAL_MINUTES,
+  appendWakeLog, WAKE_LOG_MAX, WAKE_TARGETS, WAKE_ALARM_NAME, POST_RESET_ALARM_NAME,
+  WAKE_INTERVAL_MINUTES, postResetWakeTime,
 } from '../src/lib/scheduled-wake.js';
 
 test('appendWakeLog appends and caps at max, dropping oldest first', () => {
@@ -36,4 +37,19 @@ test('wake targets: Gemini and Flow usage surfaces, no composer marker', () => {
   assert.equal(byTool['Claude Code'], undefined);
   // TT-034 retired the "hi"-typing wake: no target carries the old ping marker.
   for (const t of WAKE_TARGETS) assert.doesNotMatch(t.url, /tokenburn-ping/);
+});
+
+test('postResetWakeTime schedules 60s after Gemini 5-hour resets_at and ignores weekly/past', () => {
+  const nowMs = Date.parse('2026-12-09T19:52:52Z');
+  const resets = '2026-12-09T20:12:00.000Z';
+  const when = postResetWakeTime([
+    { tool: 'gemini-app', bucketLabel: 'weekly cap', resets_at: '2026-12-13T11:12:00.000Z' },
+    { tool: 'gemini-app', bucketLabel: '5-hour window', resets_at: resets },
+  ], { nowMs });
+  assert.equal(POST_RESET_ALARM_NAME, 'tokentool-gemini-post-reset');
+  assert.equal(when, Date.parse(resets) + 60_000);
+  // Past reset -> null
+  assert.equal(postResetWakeTime([
+    { tool: 'gemini-app', bucketLabel: '5-hour window', resets_at: '2026-12-09T19:00:00.000Z' },
+  ], { nowMs }), null);
 });

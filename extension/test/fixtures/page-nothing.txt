@@ -1,0 +1,21 @@
+Orbit
+Chat
+Settings
+
+Profile
+Display name
+Jane Roe
+Email
+jane.roe@example.com
+Theme
+Dark
+Language
+English (US)
+Member since 2024
+Version 3.14.2
+Battery 99%
+Call us at 555 0100
+2 new notifications
+
+Sign out
+© 2026 Orbit Labs, 500 Market Street

@@ -41,7 +41,7 @@ The stage holds three per row. A second row opens only when more than three **wi
 
 A row is three dials of a fixed size. When the window is too narrow to hold them, the whole row is scaled down as a unit rather than clipped.
 
-If you save your own arrangement in Settings, that wins. Every tool you put on the stage draws: a dial if it reports windows, otherwise its pool rings. The stage grows by rows of three to hold them all, nothing is cut for capacity, and the plan-cost rule no longer applies. You put it there on purpose.
+If you customize your arrangement directly on Ultra using **Edit layout**, that wins. Every tool you keep on the stage draws: a dial if it reports windows, otherwise its pool rings. The stage grows by rows of three to hold them all, nothing is cut for capacity, and the plan-cost rule no longer applies. You put it there on purpose.
 
 The rail is a narrow column. It disappears when there is nothing on it, and it slides away while a dial is focused. In a narrow window everything stacks into one column and the rail moves below the dials.
 
@@ -200,7 +200,7 @@ Before the first reading lands you get the Tokenburn icon followed by the text `
 | `✕` | Empty. Nothing left in that window. | grey |
 | *(none)* | Stale. No fresh reading. A hollow grey ring stands in for the glyph on the strip. | grey |
 
-The same warning-triangle character carries two meanings. The colour is the difference: **purple means you are spending too fast, orange means you are not spending fast enough.**
+The same warning-triangle character carries two meanings. The colour is the difference: **purple means use is ahead of the clock, orange means most of the allowance is still there as the window nears its end.**
 
 "On pace" allows a 20-point slack either side before it flips to `⚡︎` or `⚠︎`.
 
@@ -365,9 +365,9 @@ Ultra is the dashboard. Settings is the ledger behind it: one tall row per thing
 
 A "row" is a subscription, not a tool. If one charge covers two tools (a Google plan covering Gemini and Flow), they share a row.
 
-Open a row and everything below the list is hidden until you close it again. Ultra placement, Add a tool and Add anything only show while no row is open.
+Open a row and everything below the list is hidden until you close it again. Add a tool, Add anything, and the Archive only show while no row is open.
 
-Before you have tracked anything there is no row list to speak of, so Settings opens straight onto **Add a tool** — which is where the setup guide's "Open Settings" is sending you. The headroom note and Ultra placement appear with your first tool, because until then they would be describing rows that do not exist and offering to save a list of nothing.
+Before you have tracked anything there is no row list to speak of, so Settings opens straight onto **Add a tool** — which is where the setup guide's "Open Settings" is sending you. The headroom note appears with your first active tool.
 
 ### What each row shows
 
@@ -401,16 +401,16 @@ Two extra marks can appear on the logo:
 
 The mark sits at the upper left of the logo. It is a label, not a button. The verdict also colours the 30-day bars, the activity ring and the cost figure.
 
-| Verdict | Mark | Bars / cost colour | Meaning |
-| --- | --- | --- | --- |
-| keep | thumbs-up image | green | Used on eight or more of the last 30 days, or pushed near its ceiling. It earns its price. |
-| review | burnt thumbs-down image | purple | Used on three days or fewer, and never above about 60% of a window. A cheaper tier likely covers you. |
-| upgrade | cyan up arrow | cyan | Heavy use **and** buying credits on top. The tier is the constraint. |
-| free | green check | grey | No cost recorded. |
-| collecting | purple warning triangle | grey | Not enough measured use yet to judge. Nothing is being claimed about this plan. |
-| cost-needed | no mark | not shown | A paid credit plan with no dollar price set. |
+| Verdict | Bars / cost colour | Meaning |
+| --- | --- | --- |
+| keep | green | Used on eight or more of the last 30 days, or pushed near its ceiling. It earns its price. |
+| review | purple | Used on three days or fewer, and never above about 60% of a window. A cheaper tier likely covers you. |
+| upgrade | cyan | Heavy use **and** buying credits on top. The tier is the constraint. |
+| free | grey | No cost recorded. |
+| collecting | grey | Not enough measured use yet to judge. Nothing is being claimed about this plan. |
+| cost-needed | not shown | A paid credit plan with no dollar price set. |
 
-On a credit-metered row the verdict colour appears nowhere. There are no bars, there is no ring, and the Plan Cost figure is grey. Only the mark carries the verdict there, and a `cost-needed` row has no mark either.
+On a credit-metered row the verdict colour appears nowhere. There are no bars, there is no ring, and the Plan Cost figure is grey.
 
 Under the list sits the rule the verdicts follow: headroom is never waste, so "review" needs barely-used **and** never-near-the-ceiling, on data Tokenburn trusts. Hours and conversations come from your local session logs.
 
@@ -466,7 +466,7 @@ Renew and Downgrade are unavailable until Tokenburn has raised a renewal review 
 
 None of these buttons contact the provider. You still cancel or change the plan on the provider's site, or, for an App Store charge, in iOS Settings → Subscriptions.
 
-When a renewal review is due, a block with a faint orange wash and an orange stripe down its left edge sits above the band: the verdict, the arguments for and against in plus/minus lines, and **Keep / Upgrade / Downgrade / Cancel**. If the renewal date has already passed and you never answered, the stripe is purple and the block says `unanswered`.
+When a renewal review is due, a block with a faint orange wash and an orange stripe down its left edge sits above the band: the verdict, the arguments for and against in plus/minus lines, and **Keep / Upgrade / Downgrade / Cancel**. If the renewal date has already passed and you never answered, the stripe is purple and the block says `to decide`.
 
 **Plan history**, under the band, appears once there is more than one period or a closed one. It is a horizontal chain: each segment is a stretch of time at one price, the open one outlined in cyan and tagged `OPEN`. The line under it reads `one open period · no gaps · no overlaps` when the chain is sound, and turns red naming the fault when it is not.
 
@@ -496,15 +496,18 @@ Nothing here is typed directly. Every line came from something you did elsewhere
 
 A box, a **Save** button, and dated entries underneath, newest first. Save is unavailable while the box is empty. Each saved note is stamped with today's date and cannot be edited afterwards. You add another. Notes live in this browser only.
 
-### Ultra placement
+### Customizing Ultra layout (in-place on Ultra)
 
-Below the row list, and only once you have tracked something — on an empty board there is nothing to place. One line per active tool, with **Stage**, **Rail** and **Off**, plus ↑ ↓ arrows to order it within Stage or Rail.
+Ultra layout editing lives directly on the **Ultra** tab via the **Edit layout** button in the header (there is no separate Stage/Rail table in Settings). While editing:
 
-- **Stage** is the big dials. Unavailable for a tool that draws no ring.
-- **Rail** is the side list of numbers. Unavailable for a tool that only has rate-limit windows.
-- **Off** means it does not appear on Ultra at all. The Off group has no arrows. There is no order to set there, so it is listed alphabetically.
+- Drag dials on the Stage or rows on the Rail to reorder them immediately.
+- Click `⇄` on a dual-capable pool to move it between Stage and Rail.
+- Click `✕` to hide a tool from Ultra; hidden active tools appear in the bottom dock (`Hidden: + Tool`) so you can bring any of them back in one click.
+- Press **Reset to auto** in the header to hand layout back to automatic mode, or **Done** / `Escape` to finish.
 
-Until you save, Ultra arranges itself and this list mirrors what it is currently showing. **Save this list** turns it into the whole list: anything left off, including a tool you add next month, stays off Ultra until you put it on. After saving, the button becomes **Save order** and stays unavailable until you change something. **Back to automatic** hands the arrangement back to Ultra. **Undo changes** appears whenever the list differs from what is saved. Unlike row order, this is stored on the server.
+### Archive
+
+Canceled subscriptions move out of the top active list and off Ultra into the dimmed **Archive** section at the bottom of Settings. Every archived row retains its full Timeline and Notes, can still be opened with **Edit**, and can be restored with one click on **Reactivate**.
 
 ### Add a tool
 
@@ -568,7 +571,7 @@ A dial only ever shows a number that something wrote into your store. There are 
 
 | Dial | Written by | What has to be true for it to update |
 |---|---|---|
-| ChatGPT, weekly cap | Helper, reading Codex's own logs in `~/.codex/sessions` | The helper is scheduled, and you use Codex on this Mac |
+| ChatGPT, weekly cap | Helper, asking the `codex` CLI for your account's live limits (Codex's logs in `~/.codex/sessions` as fallback) | The helper is scheduled and `codex` is signed in. Usage on the web, in Work and a usage reset all show at the next refresh |
 | ChatGPT, usage credits | You, in Settings | Nothing. You type the balance |
 | Claude Code: 5-hour window, weekly cap, weekly cap · Fable | Helper, by asking the `claude` command-line tool for your usage | The helper is scheduled, and `claude` is installed and signed in on this Mac. If it is signed out, the 5-hour and weekly windows fall back to an estimate from your local session logs, but Fable has no other source: its bar in a dial's detail reads "not read since" a date, with the fix underneath (`claude auth login` in Terminal), and the helper's log, `~/Library/Logs/token-tool-helper.log`, says why on every run. |
 | Gemini: 5-hour window, weekly cap | Extension, reading `gemini.google.com/usage` | The extension is installed and connected. Its hourly wake does the visit for you |
@@ -585,7 +588,7 @@ And if you never install the helper, they stay empty. There is nowhere to type a
 
 ### The helper
 
-The helper is a script that runs on your Mac every few minutes and posts what it finds to your store. For ChatGPT it reads the session logs Codex already writes, and nothing leaves your machine. For Claude Code it asks the `claude` command-line tool for your usage, which makes one call to Anthropic's usage endpoint and costs nothing. It opens no browser. If you give it API keys it also calls those providers directly, and the Perplexity one works by sending a tiny real request, so that one is not free.
+The helper is a script that runs on your Mac every few minutes and posts what it finds to your store. For ChatGPT it asks the `codex` command-line tool for your account's live limits through a read-only usage call that runs no model turn and costs nothing; Codex's session logs are the fallback. For Claude Code it asks the `claude` command-line tool for your usage, which makes one call to Anthropic's usage endpoint and costs nothing. It opens no browser. If you give it API keys it also calls those providers directly, and the Perplexity one works by sending a tiny real request, so that one is not free.
 
 **Install it.** The "Set up Tokenburn" card on the dashboard has step 2, "Install the helper", with a command and a **copy** button. It looks like this, with the path filled in for your machine:
 
@@ -652,11 +655,13 @@ There is a field here only for pools counted in credits or in dollars, and for a
 - If the number you enter is higher than the last one, you are asked whether the plan refilled or you bought a top-up. The two mean opposite things for cost, and nothing on hand can tell them apart.
 - On the Ultra screen's credits strip, an asterisk marks the dials that refresh themselves, and those icons double as refresh buttons. No asterisk means that number is yours to keep current.
 
-### A tool you added yourself can never be fed automatically
+### Feeding a tool you added yourself
 
-The helper and the extension only know the tools in the picker. A tool made with "Add anything" is one neither has heard of, so you keep it current yourself. Its stale note says so, and points you at Settings instead of telling you to run something that cannot work.
+The helper and the extension's built-in readers only know the tools in the picker. A tool made with "Add anything" is one none of them has heard of, so by default you keep it current yourself, and its stale note points you at Settings.
 
-If the thing you want is already in the picker, add it from the picker rather than by hand. That is the difference between a dial that fills itself and one you maintain. Check the table at the top first, though. Several presets in the picker have no reader behind them yet, and those are hand-fed as well.
+There is a way to feed it now. Open its usage or billing page in Chrome, open the extension, and press **Capture this page**. Pick the tool and press **Save**. The numbers the page showed appear under **Also reported** for that tool; press **Track** on the one you want, and from the next capture on it is that dial's reading. The page stays on manual refresh unless you choose a timer for it under **Captured pages** in the popup.
+
+If the thing you want is already in the picker, add it from the picker rather than by hand. That is the difference between a dial that fills itself and one you feed. Check the table at the top first, though. Several presets in the picker have no reader behind them yet, and Capture this page works for those too.
 
 ### The store behind all of it
 
@@ -712,7 +717,7 @@ No review is raised when:
 - The billing cycle is set to none — **Prepaid** in the catalogue picker, **Once** in the Add anything form. A prepaid wallet has no recurring charge.
 - The subscription is ended.
 
-If the renewal date moves — you edit the plan, restate it, a scheduled change lands, you reactivate — reviews already raised for the old date are retired on the next refresh. No mark, no banner. Reviews for a date that has already arrived are never retired; they stay and go **unanswered**.
+If the renewal date moves — you edit the plan, restate it, a scheduled change lands, you reactivate — reviews already raised for the old date are retired on the next refresh. No mark, no banner. Reviews for a date that has already arrived are never retired; they stay and read **to decide**.
 
 ### Where the mark shows up
 
@@ -730,7 +735,7 @@ On the strip, if the tool has no logo showing (you hid it in settings, or it did
 
 The strip flame for a renewal does **not** blink. A flashing Tokenburn mark that has replaced a tool's logo is the overflow alert — a different thing, meaning a capped allowance while a paid wallet is draining.
 
-Overdue looks identical on the strip. In the app, the mark's tooltip reads "overdue" instead of "due", and the decision block turns purple and adds **unanswered**.
+Overdue looks identical on the strip. In the app, the mark's tooltip reads "overdue" instead of "due", and the decision block turns purple and adds **to decide**.
 
 ### The macOS notification
 
@@ -753,7 +758,7 @@ The menu-bar side of the app runs from launch whether or not you have opened the
 
 - Opening the popover, the drawer, or the Plan tab.
 - Receiving or dismissing the macOS banner.
-- The renewal date passing. The mark stays and the review reads **unanswered** until you answer it.
+- The renewal date passing. The mark stays and the review reads **to decide** until you answer it.
 - Quitting and relaunching.
 - Ending the plan with **Cancel → End it** on the Plan band. That closes the charge but records no decision, so a mark already up stays up. The **Cancel** button inside the renewal block does both.
 

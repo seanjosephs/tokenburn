@@ -273,9 +273,9 @@ Intended consumers: the dashboard's Section 2 burn-history charts (units burned
 per day per bucket), and the prepaid **days-remaining** estimate
 (`remaining ÷ recent avg daily_burn`) for `conserve` wallets.
 
-## The waste history: `cycle_waste` + `cycle_waste_summary`
+## Unused history: `cycle_waste` + `cycle_waste_summary`
 
-The third question: "how much did I **leave on the table** each cycle". A
+The third question: "how much did I leave **unused before reset** each cycle". A
 *cycle* is one complete window of a renewing bucket (one 5-hour Claude window,
 one Codex week, one Flow month). When it resets, whatever wasn't used expired —
 that's the waste the Value page prices against the subscription.

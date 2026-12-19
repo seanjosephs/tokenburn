@@ -32,7 +32,9 @@ import { homedir } from 'node:os';
 import { loadState, saveState } from '../state.mjs';
 
 const DEFAULT_CLAUDE_DIR = join(homedir(), '.claude', 'projects');
+const DEFAULT_CLAUDE_ENTERPRISE_DIR = join(homedir(), '.claude-enterprise', 'projects');
 const DEFAULT_CODEX_DIR = join(homedir(), '.codex', 'sessions');
+const DEFAULT_ANTIGRAVITY_DIR = join(homedir(), '.gemini', 'antigravity', 'brain');
 
 export const ACTIVITY_DEFAULTS = {
   gapMinutes: 15,          // a silence longer than this ends an active block
@@ -77,6 +79,18 @@ export function blocksToMinutes(blocks) {
 }
 
 // ---------------------------------------------------------------- parsing ---
+
+// Antigravity transcript line -> { tsMs, isTurn? } or null.
+export function parseAntigravityActivityLine(line) {
+  if (!line.includes('"created_at"')) return null;
+  let o;
+  try { o = JSON.parse(line); } catch { return null; }
+  const tsMs = Date.parse(o?.created_at);
+  if (!Number.isFinite(tsMs)) return null;
+  const out = { tsMs };
+  if (o.type === 'USER_INPUT' || o.source === 'USER_EXPLICIT') out.isTurn = true;
+  return out;
+}
 
 // Claude transcript line -> { tsMs, turnKey?, sessionId? } or null.
 export function parseClaudeActivityLine(line) {
@@ -221,7 +235,9 @@ function pruneDays(days, nowMs, keepDays) {
  */
 export async function readActivity({
   claudeDir = DEFAULT_CLAUDE_DIR,
+  claudeEnterpriseDir = DEFAULT_CLAUDE_ENTERPRISE_DIR,
   codexDir = DEFAULT_CODEX_DIR,
+  antigravityDir = DEFAULT_ANTIGRAVITY_DIR,
   statePath,
   config = {},
   now = Date.now(),
@@ -265,8 +281,17 @@ export async function readActivity({
     (path) => ({ session: basename(path, '.jsonl'), project: basename(dirname(path)) }),
   );
   scan(
+    walkFiles(claudeEnterpriseDir, (n) => n.endsWith('.jsonl')), 'claude-enterprise', parseClaudeActivityLine,
+    (path) => ({ session: basename(path, '.jsonl'), project: basename(dirname(path)) }),
+  );
+  scan(
     walkFiles(codexDir, (n) => /^rollout-.*\.jsonl$/.test(n)), 'codex', parseCodexActivityLine,
     (path) => ({ session: basename(path, '.jsonl'), project: null }),
+  );
+  scan(
+    walkFiles(antigravityDir, (n) => n === 'transcript.jsonl'), 'antigravity', parseAntigravityActivityLine,
+    // path: <brain>/<conversation-uuid>/.system_generated/logs/transcript.jsonl
+    (path) => ({ session: basename(dirname(dirname(dirname(path)))), project: null }),
   );
 
   pruneDays(act.days, now, cfg.keepDays);

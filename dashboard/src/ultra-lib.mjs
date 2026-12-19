@@ -8,7 +8,7 @@
 // already uses twice: compact.js/compact-lib.mjs and strip.js/menubar-lib.mjs.
 //
 // Nothing here touches the DOM, React, or the network.
-import { isWindowGauge, isPoolGauge, gaugeBuckets, windowRingModel, STATE_META, BALANCE_UNITS } from "./derive.js";
+import { isWindowGauge, isPoolGauge, gaugeBuckets, windowRingModel, isGhostReading, STATE_META, BALANCE_UNITS, displayToolName, hidesStaleFive } from "./derive.js";
 
 // ---- 1. the monogram ----
 // ToolIcon sizes its wrapper from the `size` prop but used to hardcode a 10px
@@ -106,7 +106,7 @@ export function ultraStageState({ tools = [], activeTools = null, layout = {} } 
       mode: "untracked",
       title: "Nothing is tracked yet.",
       lines: [
-        "Open Settings and pick the tools you pay for. A preset arrives knowing where its numbers come from, so its dial fills itself — and anything the list doesn't carry, you can add by hand.",
+        "Open Settings and pick the tools you pay for. A preset arrives knowing where its numbers come from, so its dial fills itself, and anything the list doesn't carry, you can add by hand.",
       ],
     };
   }
@@ -128,7 +128,7 @@ export function ultraStageState({ tools = [], activeTools = null, layout = {} } 
     mode: "no-numbers",
     title: `${count(on, "tool")} active, and no amount recorded against any of them yet.`,
     lines: [
-      "A dial is a fraction, so it needs a ceiling before it can draw. Set the amount in Settings — a catalog preset gets fed from there automatically; a tool you named yourself is typed in by hand.",
+      "A dial is a fraction, so it needs a ceiling before it can draw. Set the amount in Settings. A catalog preset gets fed from there automatically; a tool you named yourself is typed in by hand.",
     ],
   };
 }
@@ -167,8 +167,8 @@ function railOnlyState(entries, layout) {
   const lines = [];
   if (balances) {
     lines.push(balances === 1
-      ? "One of these is a balance, and a balance reads as a number here rather than a ring — the stage draws windows, not wallets. Nothing is missing."
-      : `${balances} of these are balances, and a balance reads as a number here rather than a ring — the stage draws windows, not wallets. Nothing is missing.`);
+      ? "One of these is a balance, and a balance reads as a number here rather than a ring. The stage draws windows, not wallets. Nothing is missing."
+      : `${balances} of these are balances, and a balance reads as a number here rather than a ring. The stage draws windows, not wallets. Nothing is missing.`);
   }
   if (noAmount) {
     lines.push(noAmount === 1
@@ -177,8 +177,8 @@ function railOnlyState(entries, layout) {
       // very rail while allotment is null, so the old sentence contradicted the
       // number beside it. A ring is a fraction, and it is the denominator that
       // is absent.
-      ? "One of these has no size recorded — a balance with no ceiling is not a fraction, so there is nothing to draw. Put the total in Settings and it gets a ring."
-      : `${noAmount} of these have no size recorded — a balance with no ceiling is not a fraction, so there is nothing to draw. Put the totals in Settings and they get rings.`);
+      ? "One of these has no size recorded. A balance with no ceiling is not a fraction, so there is nothing to draw. Put the total in Settings and it gets a ring."
+      : `${noAmount} of these have no size recorded. A balance with no ceiling is not a fraction, so there is nothing to draw. Put the totals in Settings and they get rings.`);
   }
   if (unpaid) {
     lines.push(unpaid === 1
@@ -196,6 +196,104 @@ function railOnlyState(entries, layout) {
 
 function count(n, noun) {
   return n === 1 ? `One ${noun} is` : `${n} ${noun}s are`;
+}
+
+function formatResetExpiry(expMs, nowMs) {
+  const expDate = new Date(expMs);
+  const nowDate = new Date(nowMs);
+  const sameDay = expDate.getFullYear() === nowDate.getFullYear()
+    && expDate.getMonth() === nowDate.getMonth()
+    && expDate.getDate() === nowDate.getDate();
+  const h = expDate.getHours();
+  const m = String(expDate.getMinutes()).padStart(2, "0");
+  const h12 = h % 12 || 12;
+  const suffix = h < 12 ? "a" : "p";
+  const ampm = h < 12 ? "AM" : "PM";
+  const datePart = expDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return {
+    expiryText: sameDay ? `exp today ${h12}:${m}${suffix}` : `exp ${datePart}`,
+    fullExpiryText: sameDay ? `Today, ${h12}:${m} ${ampm}` : `${datePart}, ${h12}:${m} ${ampm}`,
+  };
+}
+
+// Build a clean dial-badge view model for Reset Credits (e.g. OpenAI Codex
+// "Full reset" grants or Claude manual reset slots). Never mounts when 0.
+export function resetCreditsBadgeModel(bucket, nowMs = Date.now()) {
+  if (!bucket || bucket.remaining == null) return null;
+  const countNum = Number(bucket.remaining);
+  if (!isFinite(countNum) || countNum <= 0) return null;
+
+  const rawCredits = Array.isArray(bucket.raw?.credits) ? bucket.raw.credits : null;
+  let items = [];
+  if (rawCredits && rawCredits.length > 0) {
+    items = rawCredits
+      .map((c, idx) => {
+        const expIso = c?.expiresAt ?? c?.expires_at ?? c?.reset_at ?? null;
+        const expMs = expIso ? Date.parse(expIso) : NaN;
+        if (Number.isFinite(expMs) && expMs <= nowMs) return null;
+        const secondsLeft = Number.isFinite(expMs) ? Math.round((expMs - nowMs) / 1000) : null;
+        const fmt = Number.isFinite(expMs) ? formatResetExpiry(expMs, nowMs) : { expiryText: null, fullExpiryText: "No expiry" };
+        return {
+          id: c?.id || `reset-${idx}`,
+          title: c?.title || "Reset",
+          expiresAt: expIso,
+          expMs: Number.isFinite(expMs) ? expMs : Infinity,
+          secondsLeft,
+          urgent: secondsLeft != null && secondsLeft <= 86400,
+          expiryText: fmt.expiryText,
+          fullExpiryText: fmt.fullExpiryText,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.expMs - b.expMs)
+      .map(({ expMs, ...rest }) => rest);
+    if (!items.length) return null;
+  } else {
+    const expMs = bucket.reset_at ? Date.parse(bucket.reset_at) : NaN;
+    if (Number.isFinite(expMs) && expMs <= nowMs) return null;
+    const secondsLeft = Number.isFinite(expMs) ? Math.round((expMs - nowMs) / 1000) : null;
+    const fmt = Number.isFinite(expMs) ? formatResetExpiry(expMs, nowMs) : { expiryText: null, fullExpiryText: "No expiry" };
+    items = [{
+      id: "reset-0",
+      title: "Reset",
+      expiresAt: bucket.reset_at ?? null,
+      secondsLeft,
+      urgent: secondsLeft != null && secondsLeft <= 86400,
+      expiryText: fmt.expiryText,
+      fullExpiryText: fmt.fullExpiryText,
+    }];
+  }
+
+  const count = rawCredits ? items.length : Math.round(countNum);
+  const first = items[0];
+  return {
+    count,
+    nextExpiresAt: first?.expiresAt ?? bucket.reset_at ?? null,
+    secondsLeft: first?.secondsLeft ?? null,
+    urgent: items.some((it) => it.urgent),
+    shortText: `${count} ${count === 1 ? "reset" : "resets"}`,
+    expiryText: first?.expiryText ?? null,
+    items,
+  };
+}
+
+// Compact badge for live dial-attached balance pools (Codex 52,820 credits,
+// Claude $88.87 harbor_lantern extra allowance).
+export function dialCreditChipModel(bucket, nowMs = Date.now()) {
+  if (!bucket || bucket.remaining == null) return null;
+  const n = Number(bucket.remaining);
+  if (!isFinite(n)) return null;
+  const amountText = bucket.unit === "usd"
+    ? `$${n.toFixed(2).replace(/\.00$/, "")}`
+    : `${Math.round(n).toLocaleString("en-US")} cr`;
+  const expMs = bucket.reset_at ? Date.parse(bucket.reset_at) : NaN;
+  const secondsLeft = Number.isFinite(expMs) ? Math.max(0, Math.round((expMs - nowMs) / 1000)) : null;
+  return {
+    label: bucket.label || "credits",
+    amountText,
+    secondsLeft,
+    urgent: secondsLeft != null && secondsLeft > 0 && secondsLeft <= 86400,
+  };
 }
 
 // ---- 4. printing a balance ----
@@ -229,9 +327,18 @@ export function balanceUnitLabel(unit) {
 // exist so the renderer's own input can be asserted directly.
 export function gaugeBandModels(g, ringModel = windowRingModel) {
   if (!g) return [];
+  // When a tool's weekly window has a fresh live `measured` reading (e.g.
+  // Claude Ultra via claude get_usage, where no 5-hour cap is reported), drop
+  // a dead expired `reconstructed` 5-hour ghost ring so Ultra does not wrap
+  // live rings in a stale days-old estimate.
+  const dropFive = hidesStaleFive(g, ringModel);
   return gaugeBuckets(g)
     .map((bucket) => ({ bucket, model: ringModel(bucket) }))
-    .filter((b) => b.model)
+    .filter((b) => {
+      if (!b.model) return false;
+      if (dropFive && b.bucket === g.five) return false;
+      return true;
+    })
     .map((b) => ({ ...b,
       name: b.bucket === g.five ? "5-hour" : b.bucket === g.week ? "week"
           : b.bucket === g.weekFable ? "fable" : (b.bucket.label || ""),
@@ -263,11 +370,13 @@ export const BAND_LABEL_R = [53, 40, 16];
 export const bandLabelRadius = (k, n, r) =>
   (n <= 3 ? BAND_LABEL_R[k] : (k === n - 1 ? r - 5.5 : r + 6.5));
 
-// cardVerdict's own precedence (derive.js:386-395), applied to whatever bands a
-// dial actually has rather than to five/week alone. cardVerdict returns null for
+// cardVerdict's own precedence (derive.js, cardVerdict), applied to whatever
+// bands a dial actually has rather than to five/week alone. Over pace ranks
+// ahead of use-it-or-lose-it, as it does there: a dial about to hit a wall
+// should not tell you to burn more. ultra-view.test.mjs pins the two together. cardVerdict returns null for
 // a tool whose only bucket is credits or usd, and the old code fell through to
 // STATE_META.ready — a green ON PACE on a dial whose own pace said the opposite.
-export const BAND_ORDER = ["depleted", "wasting", "danger", "behind", "healthy"];
+export const BAND_ORDER = ["depleted", "danger", "wasting", "behind", "healthy"];
 export function worstBandVerdict(bands) {
   let best = null;
   for (const b of bands || []) {
@@ -284,3 +393,64 @@ export function worstBandVerdict(bands) {
 // through to ultraStatusGlyph's own circle.
 export const bandBadgeLabel = (verdict) =>
   (verdict && STATE_META[verdict.state]) ? STATE_META[verdict.state].label : null;
+
+// ---- 7. in-place Ultra layout editing (pure state transitions) ----
+// Direct-manipulation replacement for the old Settings Stage/Rail table:
+// drag-reorder within Stage or Rail, flip dual-capable pools between Stage and
+// Rail, hide any active tool, or show a hidden active tool back onto Ultra.
+export function ultraEditReorder(draft, surface, fromTool, toTool) {
+  if (!draft || (surface !== "stage" && surface !== "rail")) return draft;
+  const list = [...(draft[surface] || [])];
+  const fromIdx = list.indexOf(fromTool);
+  const toIdx = list.indexOf(toTool);
+  if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return draft;
+  const [moved] = list.splice(fromIdx, 1);
+  list.splice(toIdx, 0, moved);
+  return { ...draft, [surface]: list };
+}
+
+export function ultraEditHide(draft, tool) {
+  if (!draft || !tool) return draft;
+  return {
+    stage: (draft.stage || []).filter((t) => t !== tool),
+    rail: (draft.rail || []).filter((t) => t !== tool),
+  };
+}
+
+export function ultraEditShow(draft, tool, opt = {}) {
+  if (!draft || !tool) return draft;
+  const target = opt.canStage ? "stage" : opt.canRail ? "rail" : null;
+  if (!target) return draft;
+  const next = ultraEditHide(draft, tool);
+  next[target] = [...next[target], tool];
+  return next;
+}
+
+export function ultraEditFlip(draft, tool, opt = {}) {
+  if (!draft || !tool) return draft;
+  const onStage = (draft.stage || []).includes(tool);
+  const onRail = (draft.rail || []).includes(tool);
+  if (onStage && opt.canRail) {
+    const next = ultraEditHide(draft, tool);
+    next.rail = [...next.rail, tool];
+    return next;
+  }
+  if (onRail && opt.canStage) {
+    const next = ultraEditHide(draft, tool);
+    next.stage = [...next.stage, tool];
+    return next;
+  }
+  return draft;
+}
+
+export function ultraEditToEntries(draft, tools = [], displayName = displayToolName) {
+  const entries = [];
+  for (const surface of ["stage", "rail"]) {
+    (draft?.[surface] || []).forEach((name, position) => {
+      for (const t of tools || []) {
+        if (displayName(t.name) === name) entries.push({ tool_id: t.id, surface, position });
+      }
+    });
+  }
+  return entries;
+}

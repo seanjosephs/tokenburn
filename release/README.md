@@ -19,6 +19,10 @@ check they are looking at the same thing.
 Cut twice into different directories and compare, as a matter of course. It
 costs seconds and it is the only check that the build is actually reproducible.
 
+It runs on macOS and on Linux (GNU tar is handled), so a cut made in CI or a
+cloud session can be compared with one made on the Mac: the same revision gives
+the same digest on both.
+
 ## 2. Publish
 
 ```sh
@@ -80,6 +84,37 @@ steps in `docs/QUICKSTART.md`, and so does every update people download. It is
 not byte-reproducible (the image and the signature carry build times), so the
 `.sha256` attached beside it is what identifies the one in a release.
 
+## 4. The Mac run
+
+```sh
+release/verify/mac-evidence.sh               # the full run
+release/verify/mac-evidence.sh --no-dmg      # without the disk image
+release/verify/mac-evidence.sh --extension   # the extension check, Tokenburn quit first
+```
+
+One report of facts about the Mac and the revision the checkout is on: tool
+versions, the five suites and `cargo test`, the field names every live source
+returns (`verify/payload-keys.mjs`), one real helper run into a throwaway store
+(`verify/real-run.mjs`), the dials of your own store read only, Find my tools,
+a cut and its digest, and the DMG from that cut with its signature check. It
+runs from a detached worktree in a temporary folder and never writes to your
+store. The report carries no balance, percentage, reset time, account name,
+key or home path; every line goes through `verify/lib.mjs --scrub`. It is
+printed and copied to the clipboard.
+
+`--extension` stands a scratch store on 6601 while the app is quit, prints a
+tick list (the four built-in pages, then Capture this page on one real usage
+page), waits for Enter, and reports which extension-fed dials lit and what was
+captured (`verify/extension-check.mjs`). Press Connect on the extension's
+options page after reopening the app.
+
+The digest in the report must equal the digest of the cut being published.
+
+## 5. Make it public
+
+The public repository's visibility is changed by its owner in its settings,
+once the release and its DMG are up. Nothing here changes it.
+
 ## What is verified, and when
 
 `EVIDENCE.md` records what was actually run before a release was offered to
@@ -93,7 +128,9 @@ that — a developer's Mac cannot show a stranger's first run.
 node --test release/test/*.test.mjs
 ```
 
-Covers `publish-payload.sh`, including a regression for the stale-file trap
+Covers the evidence scripts (`evidence-lib`, `evidence-runs`,
+`extension-check`), which run whole against the stand-in command-line tools
+and check that a report carries no value, and `publish-payload.sh`, including a regression for the stale-file trap
 above: same name, same length, same mtime, different content. Also covers
 `build-dmg.sh`'s refusals, which happen before anything is installed or
 compiled; the build itself is checked by running it.

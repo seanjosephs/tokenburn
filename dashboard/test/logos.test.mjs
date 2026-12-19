@@ -60,9 +60,11 @@ test('white strip variants are clean SVGs with baked #FFFFFF fills (no currentCo
 test('colored + mono manifests untouched by the strip work (popover keeps colored marks)', () => {
   assert.deepEqual(LOGOS, {
     "Claude Code": "claude-color.svg",
+    "Claude Enterprise": "claude-color.svg",
     "Codex": "openai-color.svg",
     "ChatGPT": "openai-color.svg",
     "Gemini": "gemini-color.svg",
+    "Antigravity": "antigravity-color.svg",
     "Google Flow": "flow-new-color.png",
     "Codex CLI": "openai-color.svg",
     "Gemini App": "gemini-color.svg",
@@ -91,9 +93,11 @@ test('colored + mono manifests untouched by the strip work (popover keeps colore
   });
   assert.deepEqual(MONO_LOGOS, {
     "Claude Code": "claude.svg",
+    "Claude Enterprise": "claude.svg",
     "Codex": "openai.svg",
     "ChatGPT": "openai.svg",
     "Gemini": "gemini.svg",
+    "Antigravity": "antigravity.svg",
     "Google Flow": "flow-new.png",
     "Codex CLI": "openai.svg",
     "Gemini App": "gemini.svg",

@@ -13,7 +13,10 @@ const app = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
 const compact = readFileSync(new URL("../src/compact.js", import.meta.url), "utf8");
 
 test("each tool opens its usage page when one is known, otherwise its main page", () => {
-  assert.equal(openUrlFor("Claude Code"), "https://claude.ai/new#settings/usage");
+  // Both Claude tools are CLI-fed and refresh-only on icon click so they don't
+  // jump into the wrong Chrome profile.
+  assert.equal(openUrlFor("Claude Code"), null);
+  assert.equal(openUrlFor("Claude Enterprise"), null);
   assert.equal(openUrlFor("Gemini"), "https://gemini.google.com/usage");
   assert.equal(openUrlFor("HeyGen"), "https://app.heygen.com/home?from=settings_sidebar&nav=Usage%20%26%20History");
   assert.equal(openUrlFor("Agent Opus"), "https://clip.opus.pro/dashboard");
@@ -38,7 +41,7 @@ test("Ultra's dial and balance icons open the tool, and still refresh", () => {
   assert.match(app, /aria-label=\$\{`Open \$\{tool\}`\}/);
   assert.doesNotMatch(app, /aria-label=\$\{`Refresh \$\{(g\.)?tool\}`\}/);
   // the credit rail's icons too, whenever the tool has a page to open
-  assert.match(app, /\$\{openUrlFor\(tool\) \|\| autoRefreshed \? html`<button type="button" onClick=\$\{\(\)=>onRefresh\?\.\(rollup\)\}/);
+  assert.match(app, /\$\{!editLayout && \(openUrlFor\(tool\) \|\| autoRefreshed\) \? html`<button type="button" onClick=\$\{\(\)=>onRefresh\?\.\(rollup\)\}/);
 });
 
 test("the popover's row icons open the tool, and still refresh", () => {

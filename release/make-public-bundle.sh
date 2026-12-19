@@ -29,6 +29,15 @@ PUBLIC_OWNER="seanjosephs"
 
 cd "$REPO_ROOT"
 
+# shasum is a Perl script: macOS has it, a minimal Linux may not. sha256sum is
+# coreutils: Linux has it, macOS does not. Both print "<hex>  <path>", so the
+# manifest, and with it the digest, is the same whichever one made it.
+if command -v shasum >/dev/null 2>&1; then
+  SHA256=(shasum -a 256)
+else
+  SHA256=(sha256sum)
+fi
+
 # --- 1. one fixed, committed revision ---------------------------------------
 if ! git diff-index --quiet HEAD -- 2>/dev/null; then
   echo "error: working tree is dirty. Commit or stash first — a release is cut" >&2
@@ -98,17 +107,41 @@ printf 'Tokenburn public source payload\nsource revision: %s\n' "$FULL_SHA" > "$
 # --- 4. manifest + tarball ---------------------------------------------------
 AFTER=$(cd "$STAGE" && find . -type f | wc -l | tr -d ' ')
 (cd "$STAGE" && find . -type f ! -name MANIFEST.sha256 | LC_ALL=C sort \
-   | xargs shasum -a 256 > MANIFEST.sha256)
-PAYLOAD_DIGEST=$(shasum -a 256 "$STAGE/MANIFEST.sha256" | cut -d' ' -f1)
+   | xargs "${SHA256[@]}" > MANIFEST.sha256)
+PAYLOAD_DIGEST=$("${SHA256[@]}" "$STAGE/MANIFEST.sha256" | cut -d' ' -f1)
 
 TARBALL="$OUT_DIR/$PUBLIC_SLUG-$SHORT_SHA.tar.gz"
 # Fixed mtime, owner and member order, and a gzip header with no timestamp, so
 # the bytes depend only on the revision. macOS tar has no --mtime, hence touch;
 # COPYFILE_DISABLE keeps AppleDouble ._ members out.
 find "$STAGE" -exec touch -t 202601010000.00 {} +
-(cd "$STAGE" && find . ! -name . -print0 | LC_ALL=C sort -z \
-   | COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --numeric-owner --null -T - -cf -) \
-   | gzip -9n > "$TARBALL"
+# The flags that pin the owner are spelled differently by the two tars, and GNU
+# tar rejects the BSD ones outright. That used to stop the script here on Linux,
+# before the scan below had run. The version is read into a variable first
+# because a pipe into grep -q can end early and fail under pipefail.
+TAR_VERSION=$(tar --version 2>/dev/null || true)
+case "$TAR_VERSION" in
+  *"GNU tar"*)
+    # GNU tar can pin what touch and the file system cannot: --mtime in UTC, so
+    # the time zone of whoever cuts does not matter, and --mode, so their umask
+    # (or being root, which keeps the archive's own modes on extract) does not
+    # either. --no-recursion because the list already names every member:
+    # without it each directory would bring its files in a second time, in
+    # whatever order the file system returns them.
+    (cd "$STAGE" && find . ! -name . -print0 | LC_ALL=C sort -z \
+       | tar --format=gnu --owner=0 --group=0 --numeric-owner \
+             --mtime='2026-01-01 00:00:00 UTC' --mode='a+rX,u+w,go-w' \
+             --no-recursion --null -T - -cf -) \
+       | gzip -9n > "$TARBALL"
+    ;;
+  *)
+    # macOS. Left exactly as it has always run, so the tarball of a revision
+    # that is already published still comes out the same.
+    (cd "$STAGE" && find . ! -name . -print0 | LC_ALL=C sort -z \
+       | COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --numeric-owner --null -T - -cf -) \
+       | gzip -9n > "$TARBALL"
+    ;;
+esac
 
 # --- 5. check our own work ---------------------------------------------------
 echo "scanning the payload for private references…"
@@ -127,6 +160,10 @@ scan() { # pattern, human description
   fi
 }
 scan "/Users/$(id -un)/" "no absolute home-directory paths"
+# That only knows the home directory of whoever runs the cut. Run by anyone but
+# the owner (root in a container, say) it cannot see the path that would
+# actually leak, which is the owner's own checkout.
+scan "/Users/$PUBLIC_OWNER/" "no path under the owner's home directory"
 scan "@~/.agents/" "no private constitution import"
 scan "Projects/Tokenburn" "no private vault pointer"
 # The rewrite above only knows a few spellings of the private slug. A clone path

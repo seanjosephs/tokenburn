@@ -101,3 +101,29 @@ test('SIGTERM clears the lock; the store does not leave a claim on a directory i
     child.kill('SIGKILL')
   }
 })
+
+test('SIGTERM in the gap between writing the lock and listening still clears it', async () => {
+  // The store writes its lock, then awaits the schema, and only then reaches the
+  // graceful-shutdown handlers at the bottom of server.mjs. A SIGTERM landing in
+  // that gap used to take Node's default action: die at once, no 'exit' event,
+  // lock left behind. The test above polls every 250ms and so usually missed
+  // the gap; on a loaded machine it hit it and failed after waiting a minute.
+  // This one polls fast enough to land inside it on purpose.
+  for (let i = 0; i < 3; i++) {
+    const d = dir()
+    const port = scratchPort()
+    const child = spawn(process.execPath, [SERVER], {
+      env: { ...process.env, TOKENBURN_PORT: String(port), TOKENBURN_DATA_DIR: d, TOKENBURN_SUPPORT_DIR: d },
+      stdio: 'ignore',
+    })
+    const exited = new Promise(r => child.once('exit', r))
+    try {
+      assert.ok(await waitFor(() => exists(lockPath(d)), 60000, 2), 'the store writes its lock on start')
+      child.kill('SIGTERM')
+      await exited
+      assert.equal(exists(lockPath(d)), false, `run ${i + 1}: a store stopped during startup leaves no lock`)
+    } finally {
+      child.kill('SIGKILL')
+    }
+  }
+})

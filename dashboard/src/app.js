@@ -4,7 +4,7 @@ import htm from "htm";
 import { createStore, localStoreUrl, RETIRED_CONFIG_KEY } from "./store-client.mjs";
 import { COLORS, brandOf, headroom, groupByTool, walletRunway, fmtDur, staleAction,
          rollupIsStale, wasteStats, dollarPerActiveDay, subscriptionsOf,
-         creditsAtRisk, ledgerCreditsAtRisk, gaugeGroups, activityBySubscription, toolForSlug, engagementByTool,
+         creditsAtRisk, creditStaleLabel, ledgerCreditsAtRisk, gaugeGroups, activityBySubscription, toolForSlug, engagementByTool,
          tokenUsageBySubscription, paceState, windowRingModel, cardVerdict, headroomVerdict, STATE_META, fmtDurSec, visitUrlFor, openUrlFor, rowCashCost, sparkCap,
          subscriptionVerdict,
          ledgerWalletRunway, subscriptionMetaForRollup, ultraLayoutModel, ultraFocusDetailModel, ultraStatusGlyph,
@@ -17,7 +17,11 @@ import { cliUnfedNote } from "./derive.js";
 import { logoFor } from "../vendor/logos/manifest.mjs";
 import { shouldKickHelper, HELPER_KICK_KEY } from "./compact-lib.mjs";
 import { monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
-         gaugeBandModels, bandGeometry, bandLabelRadius, worstBandVerdict } from "./ultra-lib.mjs";
+         gaugeBandModels, bandGeometry, bandLabelRadius, worstBandVerdict,
+         resetCreditsBadgeModel, dialCreditChipModel,
+         ultraEditReorder, ultraEditHide, ultraEditShow, ultraEditFlip, ultraEditToEntries } from "./ultra-lib.mjs";
+import { observedForTools, observedModel } from "./observed-lib.mjs";
+import { findMyToolsRows, findMyToolsEmpty } from "./discover-lib.mjs";
 import { planOptions, resolvePlan, catalogAsOf, planMeta, defaultPlanName, purchasablePlans, planDisplayName } from "./catalog.js";
 import { indexSubscriptions, resolveSubscription, normalizeConf, onboardDraftMissing,
          confFromSubscription, subscriptionPatchFromConf,
@@ -33,7 +37,10 @@ import { indexSubscriptions, resolveSubscription, normalizeConf, onboardDraftMis
          periodRibbon, periodChainFaults, creditCycleModel, formatPoolAmount,
          CUSTOM_UNITS, emptyCustomDraft, deriveCustomShape, describeCustomShape,
          validateCustomDraft, customOnboardArgs, presetDraft,
-         numOrNull, dateOrNull, needsRestatement, planActionState, restateDraft, restatePlanArgs, restateOutcome } from "./subs.js";
+         numOrNull, dateOrNull, needsRestatement, planActionState, restateDraft, restatePlanArgs, restateOutcome,
+         partitionSubscriptions, archivedSubscriptionRows, catalogFeedInfo,
+         monthlyCommitmentForSub, heatmapDays30 ,
+         poolForPurchase } from "./subs.js";
 
 const html = htm.bind(React.createElement);
 // Stale-dial click-through: system browser in the app, new tab in a browser.
@@ -290,7 +297,7 @@ function Gauge({ g, sel, now, onSel, onRefreshTool, flashNonce }){
           e.stopPropagation();
           e.preventDefault();
           onRefreshTool?.(g);
-        }} title=${openUrl ? `open ${g.tool} — ${openUrl.replace(/^https:\/\//, "")}` : wake?.url ? `wake — ${wake.text}` : "refresh data"}>
+        }} title=${openUrl ? `open ${g.tool}: ${openUrl.replace(/^https:\/\//, "")}` : wake?.url ? `wake: ${wake.text}` : "refresh data"}>
           ${icon}
         </span>
         ${flashNonce ? html`<span key=${flashNonce} class="flash-ping"></span>` : null}
@@ -508,7 +515,7 @@ function Cockpit({ rollups, now, burn, activity, onRefresh }){
   const sel = sorted.find(g=>g.tool===selTool) ?? sorted[0];
   // `--instantiate` was the pre-picker path and no longer the answer; the guide
   // above this view says what to do, in the order that works (TT-093).
-  if (!sorted.length) return html`<div class="text-dim p-8 text-center">No dials yet — pick the tools you pay for in <b class="text-ink">Settings</b>, and they appear here.</div>`;
+  if (!sorted.length) return html`<div class="text-dim p-8 text-center">No dials yet. Pick the tools you pay for in <b class="text-ink">Settings</b>, and they appear here.</div>`;
   return html`<div class="flex flex-col gap-4">
     <div class="grid gap-4 pt-1" style=${{gridTemplateColumns:"repeat(auto-fit, minmax(260px, 1fr))"}}>
       ${sorted.map((g) => html`
@@ -633,12 +640,14 @@ function Spark30({ bars, color, large=false, height }){
   </div>`;
 }
 
-function ActivityRing30({ bars, endDay, color }) {
-  const model = settingsActivityRingModel(bars || [], endDay);
-  return html`<div class="settings-activity-ring" role="img" aria-label=${`${model.activeDays} of the last 30 days used`}>
-    ${model.segments.map((segment, index) => html`<i key=${segment.day} title=${`${segment.day} · ${segment.minutes} min`}
-      style=${{transform:`rotate(${index * 12}deg)`, background:segment.active ? color : "#34343a"}}></i>`)}
-    <div><strong>${model.activeDays}</strong><span>OF 30</span></div>
+function Heatmap30({ bars, endDay, color }) {
+  const days = heatmapDays30(bars || [], endDay);
+  const alphas = [0, 0.3, 0.52, 0.76, 1];
+  return html`<div class="settings-heatmap-grid" role="img" aria-label="30-day activity heatmap">
+    ${days.map((d) => html`<span key=${d.day}
+      class=${`settings-heatmap-cell ${d.level > 0 ? "is-on" : ""}`}
+      title=${`${d.day} · ${(d.minutes / 60).toFixed(1)}h · ${d.sessions} session${d.sessions === 1 ? "" : "s"}`}
+      style=${d.level > 0 ? { background: color, opacity: alphas[d.level] } : undefined}></span>`)}
   </div>`;
 }
 
@@ -654,16 +663,16 @@ function fmtTokenCount(n) {
 // Auto-synthesis: an honest one-liner READ of the usage shape — pattern, not
 // judgment. Never manufactures "drop it" from headroom or missing data.
 export function synthesize(s, a, engagementReliable){
-  if (!engagementReliable) return "activity feed not live yet — collecting; no verdict earned";
-  if (s.cost == null && s.verdict === "free") return "free — nothing to decide";
+  if (!engagementReliable) return "activity feed not live yet; collecting, no verdict earned";
+  if (s.cost == null && s.verdict === "free") return "free, nothing to decide";
   if (!a || s.days30 === 0) return "no hands-on use in the last 30 days";
   const total = a.days.reduce((n,d)=>n+d.minutes,0);
   const last7 = a.days.slice(-7).reduce((n,d)=>n+d.minutes,0);
   const daysTouched = s.days30;
-  if (total > 0 && last7 === 0) return `gone quiet — ${daysTouched} active day${daysTouched===1?"":"s"} this month, none in the last week`;
-  if (total > 0 && last7/total >= 0.6 && daysTouched > 2) return "usage concentrating into the last week — trending up, not fading";
-  if (daysTouched >= 20) return `a daily driver — ${daysTouched} of the last 30 days`;
-  return `steady — ${daysTouched} day${daysTouched===1?"":"s"} of the last 30, ${s.hours!=null?`${s.hours}h hands-on`:"hours collecting"}`;
+  if (total > 0 && last7 === 0) return `gone quiet: ${daysTouched} active day${daysTouched===1?"":"s"} this month, none in the last week`;
+  if (total > 0 && last7/total >= 0.6 && daysTouched > 2) return "usage concentrating into the last week, trending up, not fading";
+  if (daysTouched >= 20) return `a daily driver: ${daysTouched} of the last 30 days`;
+  return `steady: ${daysTouched} day${daysTouched===1?"":"s"} of the last 30, ${s.hours!=null?`${s.hours}h hands-on`:"hours collecting"}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -730,7 +739,7 @@ function RestatePlanStep({ review, server, plans, primaryTool, sb, today, onAppl
     try {
       const conf = { planId: preset?.id ?? null, label: label || nameFor(preset), cadence: draft.cadence,
                      price: annual ? null : price, priceYr: annual ? price : null };
-      const args = restatePlanArgs(review.review_id, conf, draft.effectiveOn, catalogAsOf(review.provider));
+      const args = restatePlanArgs(review.review_id, conf, draft.effectiveOn, catalogAsOf(review.provider, conf.planId));
       const { error } = await sb.rpc("restate_subscription_plan", args);
       if (error) throw error;
       const newText = `${settingsMoney(price)}/${unit(draft.cadence)}`;
@@ -780,10 +789,10 @@ function RestatePlanStep({ review, server, plans, primaryTool, sb, today, onAppl
       </label>
       <div class="settings-band-spacer"></div>
       <div class="settings-band-cell settings-band-actions">
-        <span class="settings-band-label">restate</span>
+        <span class="settings-band-label">update</span>
         <div class="settings-plan-actions">
           <button class="settings-plan-action" disabled=${busy} title="Writes the plan change into Tokenburn's ledger from the effective date. It never contacts the provider." onClick=${apply}>${busy ? "applying" : "Apply"}</button>
-          <button class="settings-plan-action" disabled=${busy} title="Keep the decision recorded and restate the plan from this row's Plan tab later." onClick=${later}>Later</button>
+          <button class="settings-plan-action" disabled=${busy} title="Keep the decision recorded and update the plan from this row's Plan tab later." onClick=${later}>Later</button>
         </div>
       </div>
     </div>
@@ -837,7 +846,7 @@ function RenewalDecision({ review, siblings, row, grants, peers, sb, onChanged, 
   const site = r.primary_tool ? visitUrlFor(r.primary_tool) : null;
   const provider = r.provider ?? "the provider";
   const when = r.is_overdue
-    ? `renewal was ${fmtDateOnly(r.renewal_on)} and this was never answered`
+    ? `renewal passed ${fmtDateOnly(r.renewal_on)} (decision still open)`
     : `renews ${fmtDateOnly(r.renewal_on)} · ${r.days_until_renewal} day${r.days_until_renewal === 1 ? "" : "s"}`;
   const decide = async (decision) => {
     setBusy(decision); setErr(""); setDone("");
@@ -861,7 +870,7 @@ function RenewalDecision({ review, siblings, row, grants, peers, sb, onChanged, 
         ? `Recorded "cancel" and ended ${r.label} in Tokenburn from today. Nothing was sent to ${provider}: you still cancel it there.`
         : decision === "downgrade" || decision === "upgrade"
         ? `Recorded "${decision}" for ${r.label}. Nothing was sent to ${provider}: you still make the change there. Once you have, restate the plan below so True Cost stays right.`
-        : `Recorded "${decision}" for ${r.label}. Nothing was sent to ${provider} — you still have to action it.`);
+        : `Recorded "${decision}" for ${r.label}. Tokenburn never contacts ${provider}; make any billing change there directly.`);
       onChanged?.();
     } catch (e) { setErr(`couldn't record that decision: ${e.message || "unknown error"}`); }
     setBusy("");
@@ -879,7 +888,7 @@ function RenewalDecision({ review, siblings, row, grants, peers, sb, onChanged, 
       <span class="text-[12px] tracking-[.24em] uppercase text-dim">Renewal to decide</span>
       ${badge}
       <span class="mono text-dim" style=${{fontSize:15}}><b class="text-ink font-semibold">${settingsMoney(cost)}</b>/${r.cadence === "annual" ? "yr" : "mo"} · ${when}</span>
-      ${r.is_overdue ? html`<span class="mono" style=${{fontSize:13, color:COLORS.conserve}}>unanswered</span>` : null}
+      ${r.is_overdue ? html`<span class="mono" style=${{fontSize:13, color:COLORS.conserve}}>to decide</span>` : null}
     </div>
     ${signals.length ? html`<div style=${{display:"flex", flexDirection:"column", gap:5}}>
       ${signals.map(sg => html`<div key=${sg.key} style=${{display:"flex", gap:10, alignItems:"flex-start"}}>
@@ -887,7 +896,7 @@ function RenewalDecision({ review, siblings, row, grants, peers, sb, onChanged, 
               color: sg.tone === "pro" ? COLORS.ready : COLORS.conserve}}>${sg.tone === "pro" ? "+" : "−"}</span>
         <span style=${{fontSize:14, lineHeight:1.45, color:"#c9c9cf"}}>${sg.text}</span>
       </div>`)}
-    </div>` : html`<div class="text-faint" style=${{fontSize:14}}>No signals yet — not enough measured use behind this plan to argue either way.</div>`}
+    </div>` : html`<div class="text-faint" style=${{fontSize:14}}>No signals yet. Not enough measured use behind this plan to argue either way.</div>`}
     <div style=${{display:"flex", alignItems:"center", gap:9, flexWrap:"wrap"}}>
       ${DECISIONS.map(d => html`<button key=${d.id} title=${d.hint} disabled=${!!busy}
         onClick=${()=>{ if (d.id === "cancel") { setEndArmed(true); return; } setEndArmed(false); decide(d.id); }}
@@ -904,11 +913,11 @@ function RenewalDecision({ review, siblings, row, grants, peers, sb, onChanged, 
       <span class="text-dim" style=${{fontSize:13}}>Ends ${r.label} from today and closes its period. Nothing is deleted, and Reactivate undoes it.</span>
       <button class="settings-plan-action is-end" disabled=${!!busy}
         onClick=${async ()=>{ await decide("cancel"); setEndArmed(false); }}>${busy==="cancel"?"ending…":"End it"}</button>
-      <button class="settings-plan-action" disabled=${!!busy} onClick=${()=>setEndArmed(false)}>Keep</button>
+      <button class="settings-plan-action" disabled=${!!busy} onClick=${()=>setEndArmed(false)}>Go back</button>
     </div></div>` : null}
     <div class="text-faint" style=${{fontSize:13}}>
       ${apple
-        ? html`Billed through Apple — cancel or change it in <b class="text-dim">iOS Settings → Subscriptions</b>, not on ${provider}'s site.`
+        ? html`Billed through Apple. Cancel or change it in <b class="text-dim">iOS Settings → Subscriptions</b>, not on ${provider}'s site.`
         : site
           ? html`Manage it at <a href=${site} class="hover:underline text-dim"
               onClick=${(e)=>{e.preventDefault(); openSite(site);}}>${site.replace(/^https:\/\//, "")}</a>.`
@@ -919,7 +928,7 @@ function RenewalDecision({ review, siblings, row, grants, peers, sb, onChanged, 
   </div>`;
 }
 
-function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionPeriods, subscriptionWindowCost, renewals, creditGrants, ultraPlacement, now, sb, onChanged, focusSubscription, onFocusConsumed }){
+function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionPeriods, subscriptionWindowCost, renewals, creditGrants, ultraPlacement, ingestionSources, observations, slugByToolId, now, sb, onChanged, focusSubscription, onFocusConsumed, routeState, onRouteStateChange }){
   const settingsByName = keyByName(settings, tools);
   const waste = cycleWaste != null ? wasteStats(cycleWaste) : null;
   const wasteByTool = waste ? Object.fromEntries(waste.tools.map(t=>[t.tool, t])) : {};
@@ -1064,7 +1073,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         const args = subscriptionPlanChangeArgs(server.id, {
           ...complete,
           label: complete.label || server.label || s.plan || s.provider,
-        }, intent || "change", catalogAsOf(s.provider));
+        }, intent || "change", catalogAsOf(s.provider, complete.planId));
         const { error } = await sb.rpc("update_subscription_plan", args);
         if (error) throw error;
       } else if (status === "unmatched") {
@@ -1076,13 +1085,14 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         if (toolIds.length !== (s.tools || []).length) return; // a tool name didn't resolve (stale prop): stay local-only, no partial attach
         const label = String(conf?.label || "").trim();
         if (!label) return; // Clear, or a cadence/price tweak before any plan was ever picked: nothing to create, stay silent exactly as today
-        const args = attachSubscriptionArgs(toolIds, { ...conf, label }, catalogAsOf(s.provider));
+        const args = attachSubscriptionArgs(toolIds, { ...conf, label }, catalogAsOf(s.provider, conf?.planId));
         const { error } = await sb.rpc("attach_subscription_to_tools", args);
         if (error) throw error;
       } else {
         return; // 'split' or 'unwritable': local-only, unchanged — out of scope
       }
       setSaveErr("");
+      setDrawerStatus({ kind: "ok", text: "Plan saved." });
       setStagedKeys((keys) => { const next = new Set(keys); next.delete(localKeyFor(s)); return next; });
       onChanged?.();
     } catch (e) { setSaveErr(`Plan not saved to the server: ${e.message||"unknown error"}. Your draft is still here.`); }
@@ -1095,7 +1105,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const server = serverSubFor(s);
     if (!server) return false;                       // local-only row: nothing to fork
     const complete = completeSubscriptionDraft(server, conf);
-    const patch = subscriptionPatchFromConf(complete, { catalogAsOf: complete.catalogAsOf ?? catalogAsOf(s.provider) });
+    const patch = subscriptionPatchFromConf(complete, { catalogAsOf: complete.catalogAsOf ?? catalogAsOf(s.provider, complete.planId) });
     const num = (v) => (v == null || v === "") ? null : Number(v);
     return num(patch.price) !== num(server.price)
         || (patch.cadence || null) !== (server.cadence || null)
@@ -1108,8 +1118,14 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
   const [pendingIntent, setPendingIntent] = useState(null);
   const pushOrAsk = (s, conf) => {
     if (!s) return;
+    const server = serverSubFor(s);
+    // Editing an already-canceled subscription amends historical details without
+    // prompting to fork a new active period.
+    if (server?.status === "canceled") {
+      pushToServer(s, conf, "correction");
+      return;
+    }
     if (materialDiff(s, conf)) {
-      const server = serverSubFor(s);
       setPendingIntent({ key: localKeyFor(s), conf, fromPrice: server?.price ?? null });
       return;
     }
@@ -1119,7 +1135,6 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     // stamped 'price_change' at a price that never moved. It changes the name,
     // not the charge, so it amends the open period instead. No prompt: there
     // is no change-or-correction question to ask about a name.
-    const server = serverSubFor(s);
     const intent = server ? planEditIntent(server, completeSubscriptionDraft(server, conf)) : null;
     pushToServer(s, conf, intent);
   };
@@ -1157,27 +1172,19 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const stored = storedFor(subCosts, s);
     pushOrAsk(s, typeof stored === "object" ? stored : (stored != null ? { price: stored } : {}));
   };
-  const [openKey, setOpenKey] = useState(null); // which Value row owns the full-screen workspace
-  // TT-060 drawer v4: the lower drawer is one tab at a time at full width, so a
-  // module gets the whole row instead of a third of it and its details lay out
-  // horizontally. Resets to Plan whenever a different row is opened — a tab is a
-  // view of THIS subscription, not a sticky preference.
-  const [drawerTab, setDrawerTab] = useState("plan");
+  const [openKey, setOpenKey] = useState(() => routeState?.openKey ?? null);
+  const [drawerTab, setDrawerTab] = useState(() => routeState?.drawerTab || "plan");
+  const [drawerStatus, setDrawerStatus] = useState(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogFeed, setCatalogFeed] = useState("all");
   const settingsListRef = useRef(null);
   const settingsScrollRef = useRef(0);
-  const closeWorkspace = () => closeSettingsWorkspace({
-    listRef: settingsListRef,
-    scrollRef: settingsScrollRef,
-    setPlanEditKey,
-    setOpenKey,
-    requestFrame: requestAnimationFrame,
-  });
-  // The one way a row's drawer opens: the hero Edit button and, since TT-083,
-  // a renewal mark's click from Ultra or the hero. Always lands on the Plan tab.
-  const openRow = (localKey) => {
-    setDrawerTab("plan");
-    openSettingsWorkspace({
-      localKey,
+  const closeWorkspace = () => {
+    setDrawerStatus(null);
+    setEntryDraft({ rollover: true, date: localDateISO() });
+    setEntryErrors({});
+    setPendingIntent(null);
+    closeSettingsWorkspace({
       listRef: settingsListRef,
       scrollRef: settingsScrollRef,
       setPlanEditKey,
@@ -1185,6 +1192,35 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       requestFrame: requestAnimationFrame,
     });
   };
+  const openRow = (localKey, tabName = "plan") => {
+    setDrawerTab(tabName);
+    setDrawerStatus(null);
+    setEntryDraft({ rollover: true, date: localDateISO() });
+    setEntryErrors({});
+    setPendingIntent(null);
+    if (openKey === localKey) {
+      closeWorkspace();
+      return;
+    }
+    openSettingsWorkspace({
+      localKey,
+      listRef: settingsListRef,
+      scrollRef: settingsScrollRef,
+      setPlanEditKey,
+      setOpenKey,
+      requestFrame: (cb) => requestAnimationFrame(() => {
+        const el = settingsListRef.current?.querySelector?.(`[data-value-key="${CSS?.escape ? CSS.escape(localKey) : localKey}"]`);
+        if (el?.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        else cb?.();
+      }),
+    });
+  };
+  useEffect(() => {
+    if (!openKey) return;
+    const onKey = (e) => { if (e.key === "Escape") closeWorkspace(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openKey]);
   const [planEditKey, setPlanEditKey] = useState(null); // which drawer's plan controls are unfolded (drawer Edit button)
   // activity roll-ups per subscription: 30 daily bars + 30-day totals, keyed
   // the same way subs is (subIndex), or the bars would never find their row.
@@ -1195,7 +1231,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
   // tool names.
   const ultraPlacementMap = useMemo(() => ultraPlacementByName(ultraPlacement, tools), [ultraPlacement, tools]);
 
-  const rows = subs.map(s=>{
+  const activeBuiltRows = subs.map(s=>{
     const a = actBySub?.[s.key] ?? null;
     const tv = tokBySub?.[s.key]?.totals ?? null;
     const days30 = a ? a.totals.activeDays : s.activeDays;
@@ -1206,14 +1242,46 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const perHr = s.cost!=null && hours>0 ? +(s.cost/hours).toFixed(2) : null;
     return { ...s, days30, hours, convos, projects, perDay, perHr, bars:a?.days??null, act:a, tokenUsage:tv };
   });
+  const existingSubIds = new Set(activeBuiltRows.map((r) => serverSubFor(r)?.id).filter(Boolean));
+  const syntheticArchived = subsLive ? archivedSubscriptionRows({
+    subscriptions,
+    subscriptionTools,
+    tools,
+    existingSubIds,
+  }) : [];
+  const rows = [...activeBuiltRows, ...syntheticArchived];
   const [valueOrder, setValueOrder] = useState(() => readOrder(VALUE_ORDER_KEY));
   const orderedRows = applyOrder(rows, valueOrder, localKeyFor);
-  // Nothing tracked yet? Then two of the blocks above "Add a tool" are talking
-  // about rows that do not exist: the headroom note annotates an empty ledger,
-  // and Ultra placement offers to save a list of nothing. Sending someone here
-  // from the setup guide's "Open Settings" put both of them between that person
-  // and the only thing they came to do. They appear with the first tool.
-  const hasLedger = orderedRows.length > 0;
+  const { active: activeRows, archived: archivedRows } = partitionSubscriptions(
+    orderedRows,
+    (row) => serverSubFor(row)?.status === "canceled",
+  );
+  const [settingsTab, setSettingsTab] = useState(() => {
+    if (routeState?.settingsTab) return routeState.settingsTab;
+    return activeRows.length === 0 && archivedRows.length === 0 ? "add" : "active";
+  });
+  const [tabTouched, setTabTouched] = useState(() => !!routeState?.settingsTab);
+  useEffect(() => {
+    if (!tabTouched && activeRows.length === 0 && archivedRows.length === 0) setSettingsTab("add");
+  }, [activeRows.length, archivedRows.length, tabTouched]);
+  useEffect(() => {
+    onRouteStateChange?.({ settingsTab, openKey, drawerTab });
+  }, [settingsTab, openKey, drawerTab]);
+  const selectSettingsTab = (next) => {
+    setTabTouched(true);
+    setSettingsTab(next);
+    if (next === "add") closeWorkspace();
+  };
+  const moveRowBy = (localKey, delta) => {
+    const idx = activeRows.findIndex((r) => localKeyFor(r) === localKey);
+    const toIdx = idx + delta;
+    if (idx < 0 || toIdx < 0 || toIdx >= activeRows.length) return;
+    moveValueRow(localKey, localKeyFor(activeRows[toIdx]));
+  };
+  // Nothing tracked yet? Then the headroom note talks about rows that do not
+  // exist. Sending someone here from the setup guide's "Open Settings" should
+  // land straight on "Add a tool" until the first tool is added.
+  const hasLedger = activeRows.length > 0 || archivedRows.length > 0;
 
   // ---- renewal card inputs (TT-049) ----
   // The queue keys on subscriptions.id; the Value rows key on provider·plan.
@@ -1278,24 +1346,28 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const d = valueDragRef.current;
     if (!d) return;
     const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
-    if (!d.dragging && dist < 8) return;
+    if (!d.dragging && dist < 6) return;
     d.dragging = true;
     setValueDragKey(d.key);
     e.preventDefault();
-    const targetEl = valueRowAtPoint(e.clientX, e.clientY);
+    const cards = [...(settingsListRef.current?.querySelectorAll?.("[data-value-key]") || [])];
+    const targetEl = cards.find((el) => {
+      const r = el.getBoundingClientRect();
+      return e.clientY >= r.top && e.clientY <= r.bottom;
+    }) || valueRowAtPoint(e.clientX, e.clientY);
     const overKey = targetEl?.dataset?.valueKey;
-    setValueDragOverKey(overKey && overKey !== d.key ? overKey : null);
-  };
-  const endValueDrag = (e) => {
-    const d = valueDragRef.current;
-    if (!d) return;
-    if (d.dragging) {
-      const targetEl = valueRowAtPoint(e.clientX, e.clientY);
-      const toKey = targetEl?.dataset?.valueKey;
-      if (toKey && toKey !== d.key) {
-        moveValueRow(d.key, toKey);
+    if (overKey && overKey !== d.key) {
+      const r = targetEl.getBoundingClientRect();
+      const fromIdx = cards.findIndex((el) => el.dataset?.valueKey === d.key);
+      const toIdx = cards.indexOf(targetEl);
+      const midY = r.top + r.height / 2;
+      if ((fromIdx < toIdx && e.clientY >= midY) || (fromIdx > toIdx && e.clientY <= midY) || fromIdx < 0) {
+        moveValueRow(d.key, overKey);
       }
     }
+  };
+  const endValueDrag = () => {
+    if (!valueDragRef.current) return;
     valueDragRef.current = null;
     setValueDragKey(null);
     setValueDragOverKey(null);
@@ -1463,6 +1535,18 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       setSaveErr(`Plan not reactivated: ${e.message || "unknown error"}. Nothing was changed.`);
     } finally { setBusy(""); }
   };
+  const toggleToolActive = async (tool) => {
+    if (!sb || !tool?.id) return;
+    const retiring = tool.is_active !== false;
+    setBusy(`tool:${tool.id}`); setSaveErr("");
+    try {
+      const { error } = await sb.rpc(retiring ? "retire_tool" : "reactivate_tool", { p_tool_id: tool.id });
+      if (error) throw error;
+      onChanged?.();
+    } catch (e) {
+      setSaveErr(`Tool not ${retiring ? "deactivated" : "restored"}: ${e.message || "unknown error"}.`);
+    } finally { setBusy(""); }
+  };
   const saveManagedVia = async (s, value) => {
     const server = serverSubFor(s);
     if (!sb || !server || value === server.managed_via) return;
@@ -1475,16 +1559,30 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       setSaveErr(`Billing channel not saved: ${e.message || "unknown error"}.`);
     } finally { setBusy(""); }
   };
+  const manualBucketIds = useMemo(() => new Set(
+    (ingestionSources || []).filter(src => src.method === "manual").map(src => src.bucket_id),
+  ), [ingestionSources]);
+  const sourceMethodByBucketId = useMemo(() => {
+    const m = new Map();
+    for (const src of ingestionSources || []) {
+      if (src.is_enabled === false) continue;
+      if (!m.has(src.bucket_id) || src.method === "browser_extension") m.set(src.bucket_id, src.method);
+    }
+    return m;
+  }, [ingestionSources]);
   const balanceBuckets = useMemo(()=> (rollups||[]).flatMap(r => (r.buckets||[])
-    // credits/usd for a catalog tool, but ANY unit on a custom one. The
-    // Add-anything card offers seven units and tells the owner "the balance you
-    // type is the measurement" — which was false for five of them, because a
-    // minutes or messages bucket had no manual-entry row here and no connector
-    // can reach it either (bucket_slugs inner-joins tool_catalog, so custom
-    // buckets are invisible to the helper and the extension). Additive: it opens
-    // rows only for tools that by construction have no other way to be fed.
-    .filter(b => b.bucket_id && (b.unit === "credits" || b.unit === "usd" || isCustomTool(r.tool)))
-    .map(b => ({ ...b, tool: r.tool, provider: r.provider, plan: r.plan }))), [rollups]);
+    // Include credits/usd buckets, custom tools, any bucket whose ingestion
+    // source is manual (so minutes/percent catalog tools like Midjourney,
+    // Descript, OpusClip, Windsurf are editable), and Antigravity buckets so
+    // they can also be updated by hand when the agy CLI is absent.
+    .filter(b => b.bucket_id && (
+      b.unit === "credits"
+      || b.unit === "usd"
+      || isCustomTool(r.tool)
+      || manualBucketIds.has(b.bucket_id)
+      || r.tool === "Antigravity"
+    ))
+    .map(b => ({ ...b, tool: r.tool, provider: r.provider, plan: r.plan }))), [rollups, manualBucketIds]);
   const balanceBucketsByTool = useMemo(()=> {
     const m = {};
     for (const b of balanceBuckets) (m[b.tool] ?? (m[b.tool] = [])).push(b);
@@ -1493,7 +1591,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
   const balanceSeedKey = balanceBuckets.map(b=>`${b.bucket_id}:${b.remaining??""}:${b.allotment??""}`).join("|");
   const [balanceDrafts, setBalanceDrafts] = useState({});
   useEffect(()=>{ (async ()=>{
-    try { const r = await sb.from("tool_catalog").select("slug,name,provider").order("name"); setCatalog(r.error?[]:r.data); }
+    try { const r = await sb.from("tool_catalog").select("slug,name,provider,default_method,default_feasibility").order("name"); setCatalog(r.error?[]:r.data); }
     catch { setCatalog([]); }
   })(); },[]);
   useEffect(()=>{
@@ -1536,12 +1634,18 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
   // RPC blind; nothing is written until Add is pressed.
   const [onboardSlug, setOnboardSlug] = useState(null);
   const [onboardDraft, setOnboardDraft] = useState({});
+  const activeProviderSub = (provider) => (subscriptions || []).find(
+    (sub) => sub.status !== "canceled" && String(sub.provider || "").toLowerCase() === String(provider || "").toLowerCase(),
+  ) || null;
   const openOnboard = (c) => {
     if (onboardSlug === c.slug) { setOnboardSlug(null); return; }
-    const plans = planOptions(c.provider);
+    const plans = purchasablePlans(c.provider);
     const preset = plans.find(p => (p.price ?? 0) > 0) ?? plans[0] ?? null;
+    const existingSub = activeProviderSub(c.provider);
     setOnboardSlug(c.slug);
     setOnboardDraft({
+      attachMode: !!existingSub,
+      attachSubId: existingSub?.id ?? "",
       planId: preset?.id ?? "",
       planLabel: preset ? defaultPlanName(c.provider, preset, c.name) : c.name,
       cadence: "monthly",
@@ -1557,21 +1661,29 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const d = onboardDraft;
     setBusy(c.slug); setMsg("");
     try {
-      const price = d.cadence === "none" ? null
-        : (d.cadence === "annual" ? d.priceYr : d.price) === "" ? null
-        : Number(d.cadence === "annual" ? d.priceYr : d.price);
-      const { error } = await sb.rpc("onboard_subscription", {
-        p_slug: c.slug,
-        p_plan_label: (d.planLabel || c.name).trim(),
-        p_cadence: d.cadence,
-        p_price: price,
-        p_plan_catalog_id: d.planId || null,
-        p_catalog_as_of: d.planId ? catalogAsOf(c.provider) : null,
-        p_billing_anchor: d.dontKnow ? null : (d.lastBilled || null),
-        p_managed_via: d.managedVia || "provider_direct",
-      });
-      if (error) throw error;
-      setMsg(`added ${c.name} — its dial appears once a reading lands (helper tick / extension visit)`);
+      if (d.attachMode && d.attachSubId) {
+        const { error } = await sb.rpc("onboard_tool_on_subscription", {
+          p_slug: c.slug,
+          p_subscription_id: d.attachSubId,
+        });
+        if (error) throw error;
+      } else {
+        const price = d.cadence === "none" ? null
+          : (d.cadence === "annual" ? d.priceYr : d.price) === "" ? null
+          : Number(d.cadence === "annual" ? d.priceYr : d.price);
+        const { error } = await sb.rpc("onboard_subscription", {
+          p_slug: c.slug,
+          p_plan_label: (d.planLabel || c.name).trim(),
+          p_cadence: d.cadence,
+          p_price: price,
+          p_plan_catalog_id: d.planId || null,
+          p_catalog_as_of: d.planId ? catalogAsOf(c.provider, d.planId) : null,
+          p_billing_anchor: d.dontKnow ? null : (d.lastBilled || null),
+          p_managed_via: d.managedVia || "provider_direct",
+        });
+        if (error) throw error;
+      }
+      setMsg(catalogFeedInfo(c).addMessage);
       setOnboardSlug(null); setOnboardDraft({});
       onChanged?.();
     } catch (e) { setMsg(`${c.name}: ${e.message||"failed"}`); }
@@ -1613,10 +1725,10 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       // Deliberately NOT submitOnboard's line ("its dial appears once a reading
       // lands"): no helper tick and no extension visit can ever reach a platform
       // no connector knows, so promising one would be a lie with a delay on it.
-      setCustomMsg(`added ${checked.value.name} — nothing can feed it automatically, so type its balance in here whenever it changes`);
+      setCustomMsg(`added ${checked.value.name}: nothing can feed it automatically, so type its balance in here whenever it changes`);
       closeCustom();
       onChanged?.();
-    } catch (e) { setCustomMsg(`could not add ${checked.value.name} — ${e.message||"failed"}`); }
+    } catch (e) { setCustomMsg(`could not add ${checked.value.name}: ${e.message||"failed"}`); }
     setBusy("");
   };
   // A rise waits on its reason. plan_grant = the pool refilled and no money
@@ -1639,14 +1751,17 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         cost:       null,
         notes:      origin === "plan_grant"
           ? "cycle refill, recorded from a typed balance"
-          : "top-up recorded from a typed balance — cost not set",
+          : "top-up recorded from a typed balance; cost not set",
       });
       if (error) throw error;
-      setMsg(origin === "plan_grant"
-        ? `recorded ${pend.amount} ${pend.unit} as a plan refill`
-        : `recorded ${pend.amount} ${pend.unit} as a top-up — add its cost to count it in $/credit`);
+      setDrawerStatus({
+        kind: "ok",
+        text: origin === "plan_grant"
+          ? `Recorded ${pend.amount} ${pend.unit} as a plan refill.`
+          : `Recorded ${pend.amount} ${pend.unit} as a top-up (add its cost in Add credits to count it in $/credit).`,
+      });
       onChanged?.();
-    } catch (e) { setMsg(`grant failed: ${e.message||"unknown error"}`); }
+    } catch (e) { setDrawerStatus({ kind: "err", text: `Grant failed: ${e.message||"unknown error"}` }); }
     setBusy("");
   };
 
@@ -1708,7 +1823,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       }
       const { error } = await sb.from("readings").insert(row);
       if (error) throw error;
-      setMsg(`saved ${bucket.tool} balance`);
+      setDrawerStatus({ kind: "ok", text: `Saved ${bucket.tool} balance.` });
       onChanged?.();
 
       // TT-052: a balance that went UP is not usage. reading_deltas clamps
@@ -1723,7 +1838,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       const prior = bucket.remaining == null ? null : Number(bucket.remaining);
       const rise = prior == null ? 0 : +(remaining - prior).toFixed(4);
       if (rise > 0) setPendingRise({ bucket, amount: rise, unit: bucket.unit });
-    } catch (e) { setMsg(`balance failed: ${e.message||"unknown error"}`); }
+    } catch (e) { setDrawerStatus({ kind: "err", text: `Balance failed: ${e.message||"unknown error"}` }); }
     setBusy("");
   };
   const have = new Set(tools.map(t=>t.name));
@@ -1827,8 +1942,9 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     // on a page visit. A tool the owner named (TT-071) has no such page and no
     // connector, so the only thing that can ever move this number is Sean typing
     // it — say that instead of naming a refresh that will never arrive.
-    const crStaleText = cr && isCustomTool(cr.tool) ? "stale — enter its balance in Credits" : "stale — visit to refresh";
-    const crWhen = cr ? (cr.stale ? crStaleText : cr.neverExpires ? "no expiry — safe" : cr.resetAt ? `refreshes ${fmtMonthDay(cr.resetAt)}` : cr.remaining == null ? "no reading yet" : "") : null;
+    const creditStaleMethod = cr?.method || (subBalanceBuckets[0] ? sourceMethodByBucketId.get(subBalanceBuckets[0].bucket_id) : null) || null;
+    const crStaleText = creditStaleLabel(cr, { isCustom: cr && isCustomTool(cr.tool), method: creditStaleMethod });
+    const crWhen = cr ? (cr.stale ? crStaleText : cr.neverExpires ? "no expiry, safe" : cr.resetAt ? `refreshes ${fmtMonthDay(cr.resetAt)}` : cr.remaining == null ? "no reading yet" : "") : null;
     const crTone = cr ? (cr.stale || cr.remaining == null ? COLORS.stale : COLORS.ready) : null;
     // Manual burn/runway derive (TT-036): daily_burn has no rows for these
     // credit-only tools (not helper-fed), so fall back to a runway implied by
@@ -1888,8 +2004,21 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       : null;
     // Stored name first; a catalog label is price-list text like "Pro — $200/mo · 20× Plus" (TT-092).
     const planName = s.label ?? s.plan ?? conf.label ?? selPlan?.label ?? s.provider ?? "—";
-    const billingLabel = ({ apple_app_store:"Apple App Store", provider_direct:"Provider direct" })[server?.managed_via]
+    const billingLabel = ({
+      apple_app_store: "Apple App Store",
+      google_play: "Google Play",
+      provider_direct: "Provider direct",
+      other: "Other",
+    })[server?.managed_via]
       ?? (server?.managed_via ? String(server.managed_via).replace(/_/g," ") : "Provider direct");
+    const isCanceled = server?.status === "canceled";
+    const linkedTools = server
+      ? (subscriptionTools || [])
+        .filter((link) => link.subscription_id === server.id)
+        .map((link) => (tools || []).find((t) => t.id === link.tool_id))
+        .filter(Boolean)
+      : [];
+    const canceledDateText = server?.canceled_at ? String(server.canceled_at).slice(0, 10) : "";
     const purchased = conf.startDate ?? server?.billing_anchor ?? null;
     const renewISO = renewal ? new Date(renewal).toISOString().slice(0,10) : null;
     // Plan history (mockup 7d): this subscription's periods, newest first.
@@ -1928,94 +2057,159 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     ];
     const noteRows = normalizeSettingsNotes(storedFor(notes, s), localDateISO(now));
     const b0Unit = subBalanceBuckets[0]?.unit === "usd" ? "$ value" : "credits";
-    return html`<div class=${`bg-panel border border-line ${isOpen?"settings-workspace":"settings-summary-row"}`} key=${localKey} title=${`${s.provider??""} · ${s.plan??""}`}
+    const rowIdx = activeRows.findIndex((r) => localKeyFor(r) === localKey);
+    const billedCadence = server?.cadence ?? editConf.cadence ?? "monthly";
+    const billedPriceVal = server?.price ?? (billedCadence === "annual" ? editConf.priceYr : editConf.price);
+    const billedPer = billedCadence === "annual" ? "/yr" : billedCadence === "monthly" ? "/mo" : "";
+    const billedSummary = billedCadence === "none"
+      ? "Prepaid"
+      : billedPriceVal != null && billedPriceVal !== ""
+        ? `${settingsMoneyWhole(billedPriceVal)}${billedPer}`
+        : "Price not set";
+    const displayTool = s.tools?.[0] || planName;
+    const activeDays30 = s.days30 ?? 0;
+    const succinctStats = creditOnly
+      ? (crAmt != null ? `${crAmt} ${cr?.unit || "credits"}` : "Credits")
+      : s.hours != null
+        ? `${activeDays30}/30d · ${s.hours}h · ${s.convos} convos${s.projects ? ` · ${s.projects} proj` : ""}${tokenText ? ` · ${tokenText}` : ""}`
+        : (tokenText || (activeDays30 > 0 ? `${activeDays30}/30d active` : "Collecting"));
+    const drawerPanelId = `settings-drawer-panel-${slugId(localKey)}`;
+    // "Also reported" is a tab only when this row's sources sent something
+    // beyond what its dials show.
+    const rowObserved = observedForTools(observations, s.tools, tools, slugByToolId);
+    const rowObservedModel = observedModel(rowObserved, now.getTime());
+    if (rowObservedModel.any) {
+      drawerTabs.push({ id:"reported", label: rowObservedModel.count ? `Also reported ${rowObservedModel.count}` : "Also reported" });
+    }
+    const activeDrawerTabs = isCanceled
+      ? drawerTabs.filter((t) => t.id !== "credits")
+      : drawerTabs;
+    const onTabKeyDown = (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const idx = activeDrawerTabs.findIndex((t) => t.id === drawerTab);
+      if (idx < 0) return;
+      const next = activeDrawerTabs[(idx + (e.key === "ArrowRight" ? 1 : -1) + activeDrawerTabs.length) % activeDrawerTabs.length];
+      setDrawerTab(next.id);
+    };
+    const creditBucket = (creditOnly
+      ? subBalanceBuckets[0]
+      : subBalanceBuckets.find((b) => b.remaining != null || b.reset_at)) ?? null;
+    const creditCycle = creditBucket ? creditCycleModel(creditBucket, serverGrantsForRow, now) : null;
+    const creditDisplayTool = creditBucket?.tool_name || cr?.tool || (s.tools?.length > 1 ? s.tools[1] : displayTool);
+    const creditUnit = creditCycle?.unit || cr?.unit || "credits";
+    const creditRemaining = creditCycle?.remaining ?? crAmt;
+    const creditAllotment = creditCycle?.allotment ?? null;
+    const creditPct = creditCycle?.pct ?? (creditRemaining != null ? 100 : 0);
+    const creditBarColor = cr?.stale ? COLORS.stale : (creditPct != null && creditPct <= 20 ? COLORS.conserve : "#00E5FF");
+    const creditMeterNode = (creditBucket || cr) ? html`<div class="settings-credit-meter">
+      <div class="settings-credit-meter-head">
+        <span class="text-dim">${creditDisplayTool !== displayTool ? `${creditDisplayTool} credits` : "Credits"}</span>
+        <span class="mono font-bold" style=${{color:crTone ?? "#e4e4e7"}}>
+          ${creditRemaining != null ? formatPoolAmount(creditRemaining, creditUnit) : "—"}
+          ${creditAllotment != null ? html`<small class="text-dim font-normal"> / ${formatPoolAmount(creditAllotment, creditUnit)}</small>` : html`<small class="text-dim font-normal"> ${creditUnit}</small>`}
+        </span>
+      </div>
+      <div class="settings-credit-meter-track" title=${creditCycle?.pct != null ? `${Math.round(creditCycle.pct)}% remaining` : "Current balance"}>
+        <div class="settings-credit-meter-fill" style=${{width:`${Math.max(creditRemaining > 0 ? 4 : 0, Math.min(100, creditPct ?? 100))}%`, background:creditBarColor}}></div>
+      </div>
+      <div class="settings-credit-meter-sub">${crRunwayLines.length ? crRunwayLines.join(" ") : (crWhen || "Manual balance")}</div>
+    </div>` : null;
+
+    return html`<div class=${`settings-ledger-card ${isOpen?"is-open":""} ${valueDragKey===localKey?"is-dragging":""}`}
+      key=${localKey}
       data-value-key=${localKey}
-      onPointerDown=${(e) => startValueDrag(localKey, e)}
-      onPointerMove=${moveValueDrag}
-      onPointerUp=${endValueDrag}
-      onPointerCancel=${endValueDrag}
-      style=${{flex:isOpen?"1 1 auto":undefined, borderLeft:`4px solid ${brandColor}`, opacity:valueDragKey===localKey?0.5:1, transition:"opacity 0.15s, outline-color 0.15s, box-shadow 0.15s", outline: valueDragOverKey===localKey ? "2px solid #00E5FF" : "2px solid transparent", outlineOffset: "2px", boxShadow: valueDragOverKey===localKey ? "0 0 12px rgba(0,229,255,0.3)" : "none"}}>
-      <div class=${`settings-hero-grid ${isOpen?"settings-workspace-hero":""}`}>
-      <span class="value-drag-handle text-faint hover:text-ink cursor-grab select-none" title="Drag to reorder"
-        style=${{position:"absolute", left:10, top:"50%", transform:"translateY(-50%)", zIndex:3, fontSize:22}}>⠿</span>
-
-      <div class="settings-hero-zone settings-identity-zone" title=${planName}>
-        <div class="settings-identity-mark">
-          <${ToolIcon} tool=${s.tools[0]} size=${128}/>
-          ${s.tools.length>1?html`<div class="settings-identity-extra">${s.tools.slice(1).map(t=>html`<${ToolIcon} key=${t} tool=${t} size=${40}/>`)}</div>`:null}
-          ${showOverflowRing?html`<span class="overflow-ring" title="Over budget and not on your Ultra dashboard"></span>`:null}
-          ${vImage?html`<img class="settings-verdict-mark is-image" src=${vImage.src} alt=${vImage.label} title=${vImage.label} width=${44} height=${44}/>`:null}
-          ${vGlyph?html`<svg class="settings-verdict-mark" viewBox=${vGlyph.box} width=${44} height=${52} aria-hidden="true" style=${{color:vGlyph.color}}>
-            <path d=${vGlyph.path} fill="currentColor"/>
-          </svg>`:null}
-          <${UltraRenewalBadge} mark=${server ? marks.bySubscription[server.id] : null} tool=${s.tools?.[0]} className="settings-renewal-badge"
-            onOpen=${()=>{ if (!isOpen) openRow(localKey); }}/>
-        </div>
-      </div>
-
-      <div class="settings-hero-zone settings-renewal-zone">
-        <div class="mono settings-renewal-date">
-          <span>${renewalLines[0]}</span>
-          <span>${renewalLines[1]}</span>
-        </div>
-        <button onClick=${()=>{
-          if (isOpen) {
-            closeWorkspace();
-            return;
-          }
+      onPointerDown=${isCanceled ? undefined : (e) => startValueDrag(localKey, e)}
+      onPointerMove=${isCanceled ? undefined : moveValueDrag}
+      onPointerUp=${isCanceled ? undefined : endValueDrag}
+      onPointerCancel=${isCanceled ? undefined : endValueDrag}>
+      <div class="settings-ledger-row"
+        onClick=${(e)=>{
+          if (e.target.closest?.("button,a,input,select,textarea,.value-drag-handle")) return;
           openRow(localKey);
-        }} aria-expanded=${isOpen} aria-controls=${drawerId}
-          class=${`settings-hero-edit ${isOpen ? "is-active" : ""}`}>${isOpen?"Close":"Edit"}</button>
-      </div>
+        }}>
+        ${!isCanceled ? html`<div class="settings-ledger-order">
+          <span class="value-drag-handle" tabIndex=${0} role="slider"
+            aria-label=${`Reorder ${displayTool} (drag or use Up/Down arrow keys)`}
+            aria-valuemin=${1} aria-valuemax=${activeRows.length} aria-valuenow=${rowIdx + 1}
+            title="Drag to reorder (or press ↑ / ↓)"
+            onKeyDown=${(e)=>{
+              if (e.key === "ArrowUp") { e.preventDefault(); moveRowBy(localKey, -1); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); moveRowBy(localKey, 1); }
+            }}>⠿</span>
+        </div>` : html`<div></div>`}
 
-      <div class="settings-hero-zone settings-output-zone">
-        <div class="settings-output-frame">
-          <span class="mono font-bold settings-output-title">30-day output</span>
-          <div class="settings-output-box">
-            ${creditOnly ? html`
-              <div class="mono text-faint text-center settings-output-empty" style=${{paddingTop:24}}>NO HANDS-ON HOURS COLLECTED — COST AND CREDIT BALANCE ONLY</div>
-            ` : html`
-              <${Spark30} bars=${s.bars} color=${vColor} large=${true} height=${104}/>
-              ${s.hours!=null||tokenText?html`<div class="mono text-dim text-center settings-output-summary">${s.hours!=null?`${s.hours}H · ${s.convos} CONVOS · ${s.projects??0} PROJ${tokenText?` · ${tokenText}`:""}`:tokenText}</div>`:null}
-            `}
+        <div class="settings-ledger-id">
+          <div class="settings-ledger-icons">
+            <${ToolIcon} tool=${s.tools[0]} size=${44}/>
+            ${s.tools.length>1?html`<div class="settings-ledger-extra">${s.tools.slice(1).map(t=>html`<${ToolIcon} key=${t} tool=${t} size=${20}/>`)}</div>`:null}
+            ${!isCanceled && showOverflowRing?html`<span class="overflow-ring" title="Over budget and not on your Ultra dashboard"></span>`:null}
+          </div>
+          <div class="settings-ledger-titles">
+            <div class="settings-ledger-name-row">
+              <span class="settings-ledger-tool">${displayTool}</span>
+            </div>
+            <span class="settings-ledger-plan">${planName}${s.tools.length>1 ? ` · +${s.tools.length - 1}` : ""}</span>
           </div>
         </div>
-      </div>
 
-      <div class="settings-hero-zone settings-activity-zone">
-        <div class="settings-zone-title">${usesCreditsMetric?"Credits":"Days Used"}</div>
-        ${usesCreditsMetric?html`
-          <div class="mono settings-credit-value" style=${{color:crTone ?? "#e4e4e7"}}>${crAmt??"—"}</div>
-          ${crRunwayLines.length?html`<div class="settings-runway text-faint"><span>${crRunwayLines[0]}</span><span>${crRunwayLines[1]}</span></div>`:null}
-          ${crWhen?html`<div class=${`settings-credit-meta ${cr?.stale?"":"text-faint"}`} style=${{color:cr?.stale?COLORS.stale:undefined}}>${crWhen}</div>`:null}
-        `:html`<${ActivityRing30} bars=${s.bars} endDay=${localDateISO(now)} color=${vColor}/>`}
-      </div>
-
-      <div class="settings-hero-zone settings-cost-zone">
-        <div class="settings-zone-title">${usesCreditsMetric?"Plan Cost":"True Cost"}</div>
-        <div class="mono settings-cost-primary" style=${{color:usesCreditsMetric?COLORS.wallet:vColor}}>
-          <span>${usesCreditsMetric
-            ? (planMonthly!=null ? settingsMoneyWhole(planMonthly) : "—")
-            : trueCostLead!=null ? settingsMoneyWhole(trueCostLead) : s.verdict==="free" ? settingsMoneyWhole(0) : "—"}</span>
-          <small>${usesCreditsMetric?"/ mo":trueCostUnit}</small>
+        <div class="settings-ledger-billing">
+          <span class="settings-ledger-price mono">${isCanceled ? `Ended ${canceledDateText || "—"}` : billedSummary}</span>
+          <span class="settings-ledger-renewal">${isCanceled ? "Canceled" : (renewText ?? "Renewal not set")}</span>
         </div>
-        ${!usesCreditsMetric && perHrEff!=null && perDayEff!=null?html`<div class="text-faint settings-cost-secondary">${settingsMoneyWhole(perDayEff)} / active day</div>`:null}
+
+        <div class="settings-ledger-output">
+          ${isCanceled ? html`<span class="settings-ledger-metrics">History in Timeline &amp; Notes</span>`
+          : creditOnly ? creditMeterNode
+          : html`
+            <${Heatmap30} bars=${s.bars} endDay=${localDateISO(now)} color=${vColor}/>
+            <span class="settings-ledger-metrics mono">${succinctStats}</span>
+            ${creditMeterNode}
+          `}
+        </div>
+
+        <div class="settings-ledger-value">
+          ${isCanceled ? html`<span class="settings-ledger-sub">Archived</span>`
+          : usesCreditsMetric ? html`
+            <span class="mono settings-ledger-cost" style=${{color:COLORS.wallet}}>${planMonthly!=null ? settingsMoneyWhole(planMonthly) : "—"}<small>/mo</small></span>
+            <span class="settings-ledger-sub mono">${billedCadence === "none" ? "Prepaid wallet" : "Plan cost"}</span>
+          ` : html`
+            <span class="mono settings-ledger-cost" style=${{color:vColor}}>${trueCostLead!=null ? settingsMoneyWhole(trueCostLead) : s.verdict==="free" ? settingsMoneyWhole(0) : "—"}<small>${trueCostUnit}</small></span>
+            ${perHrEff!=null && perDayEff!=null ? html`<span class="settings-ledger-sub mono">${settingsMoneyWhole(perDayEff)}/active day</span>` : null}
+            ${planMonthly!=null ? html`<span class="settings-ledger-sub mono">${settingsMoneyWhole(planMonthly)}/mo plan</span>` : null}
+          `}
+        </div>
+
+        <div class="settings-ledger-actions">
+          ${!isCanceled ? html`<${UltraRenewalBadge} mark=${server ? marks.bySubscription[server.id] : null} tool=${s.tools?.[0]} className="settings-renewal-badge"
+            onOpen=${()=>{ if (!isOpen) openRow(localKey); }}/>` : null}
+          <button type="button" onClick=${(e)=>{
+            e.stopPropagation();
+            if (isOpen) { closeWorkspace(); return; }
+            openRow(localKey);
+          }} aria-expanded=${isOpen} aria-controls=${drawerId}
+            class=${`settings-hero-edit ${isOpen ? "is-active" : ""}`}>${isOpen?"Close":"Edit"}</button>
+        </div>
       </div>
-      </div>
-      ${isOpen?html`<div id=${drawerId} class="settings-workspace-lower px-5 py-4 flex flex-col gap-3" style=${{borderTop:"4px solid #27272a"}}>
-        <div class="settings-drawer-tabs" role="tablist" aria-label="subscription detail">
-          ${drawerTabs.map(t=>html`<button key=${t.id} role="tab" type="button"
+      ${isOpen?html`<div id=${drawerId} class="settings-accordion-drawer">
+        ${drawerStatus ? html`<div class=${`settings-drawer-banner ${drawerStatus.kind === "err" ? "is-err" : "is-ok"}`} role=${drawerStatus.kind === "err" ? "alert" : "status"}>
+          <span>${drawerStatus.text}</span>
+          <button type="button" class="text-[11px] uppercase tracking-[.08em] underline" onClick=${()=>setDrawerStatus(null)}>Dismiss</button>
+        </div>` : null}
+        <div class="settings-drawer-tabs" role="tablist" aria-label="subscription detail" onKeyDown=${onTabKeyDown}>
+          ${activeDrawerTabs.map(t=>html`<button key=${t.id} id=${`${drawerId}-tab-${t.id}`} role="tab" type="button"
             aria-selected=${drawerTab===t.id}
+            aria-controls=${drawerPanelId}
             class=${`settings-drawer-tab ${drawerTab===t.id?"is-active":""}`}
             onClick=${()=>setDrawerTab(t.id)}>${t.label}</button>`)}
         </div>
-        <div class="settings-drawer-panel" role="tabpanel">
+        <div id=${drawerPanelId} class="settings-drawer-panel" role="tabpanel" aria-labelledby=${`${drawerId}-tab-${drawerTab}`}>
         ${drawerTab==="plan"?html`<div class="settings-plan-module">
           ${openReview ? html`
           <${RenewalDecision} review=${openReview} siblings=${(renewals||[]).filter(r => r.subscription_id === server.id)} row=${s} grants=${grantsBySubId[server.id] ?? []} peers=${renewalPeers}
             sb=${sb} onChanged=${onChanged} onEndPlan=${()=>endPlan(s)}/>` : null}
           <div class="settings-band">
-            <label class="settings-band-cell" style=${{flex:"0 0 236px"}}>
+            <label class="settings-band-cell">
               <span class="settings-band-label">plan</span>
               <select value=${editPlan?.id ?? ""} onChange=${e=>{
                 const id = e.target.value;
@@ -2028,34 +2222,38 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
                 ${plans.map(p=>html`<option value=${p.id} key=${p.id}>${planDisplayName(p)}</option>`)}
               </select>
             </label>
-            ${nameMode==="shown"?html`<label class="settings-band-cell" style=${{flex:"0 0 186px"}}>
+            ${nameMode==="shown"?html`<label class="settings-band-cell">
               <span class="settings-band-label">name</span>
               <input class="settings-adjust-label" value=${editConf.label ?? ""}
-                title="What you call this plan here. Renaming amends the open period — it does not record a price change."
+                title="What you call this plan here. Renaming amends the open period; it does not record a price change."
                 onChange=${e=>stageCost(s.key,{label:e.target.value})}
                 onBlur=${()=>commitCost(s.key)}/>
             </label>`:null}
-            <label class="settings-band-cell" style=${{flex:"0 0 176px"}}>
+            <label class="settings-band-cell">
               <span class="settings-band-label">price</span>
+              ${cadence === "none" ? html`<span class="mono text-dim" style=${{fontSize:12, padding:"6px 0"}}>prepaid wallet</span>` : html`
               <span class="mono settings-adjust-money"><span>$</span><input
                 value=${(cadence==="annual"?editConf.priceYr:editConf.price) ?? ""}
                 onChange=${e=>stageCost(s.key,cadence==="annual"?{priceYr:e.target.value}:{price:e.target.value})}
                 onBlur=${()=>commitCost(s.key)}/><span>/${cadence==="annual"?"yr":"mo"}</span></span>
-              ${provenance?html`<span class=${`settings-plan-provenance is-${provenance.source}`}>${provenanceText}</span>`:null}
+              ${provenance?html`<span class=${`settings-plan-provenance is-${provenance.source}`}>${provenanceText}</span>`:null}`}
             </label>
-            <div class="settings-band-cell" style=${{flex:"0 0 108px"}}>
+            <div class="settings-band-cell">
               <span class="settings-band-label">cycle</span>
               <div class="settings-adjust-cadence" role="group" aria-label="cadence">
-                <button class=${cadence==="monthly" ? "is-active" : ""}
+                <button type="button" class=${cadence==="monthly" ? "is-active" : ""}
                   aria-pressed=${cadence === "monthly"}
-                  onClick=${()=>updateCost(s.key,{cadence:"monthly",price:editPlan?editPlan.price:editConf.price,priceYr:null})}>MO</button>
-                <button class=${cadence==="annual" ? "is-active" : ""}
+                  onClick=${()=>updateCost(s.key,{cadence:"monthly",price:editPlan?.price ?? editConf.price ?? "",priceYr:null})}>MO</button>
+                <button type="button" class=${cadence==="annual" ? "is-active" : ""}
                   aria-pressed=${cadence === "annual"}
-                  disabled=${!(editPlan&&editPlan.priceYr!=null)}
-                  onClick=${()=>editPlan&&editPlan.priceYr!=null&&updateCost(s.key,{cadence:"annual",priceYr:editPlan.priceYr,price:null})}>YR</button>
+                  onClick=${()=>updateCost(s.key,{cadence:"annual",priceYr:editPlan?.priceYr ?? editConf.priceYr ?? (editConf.price ? String(Number(editConf.price) * 12) : ""),price:null})}>YR</button>
+                <button type="button" class=${cadence==="none" ? "is-active" : ""}
+                  aria-pressed=${cadence === "none"}
+                  title="Prepaid wallet funded by credit purchases, no recurring bill"
+                  onClick=${()=>updateCost(s.key,{cadence:"none",price:null,priceYr:null,startDate:""})}>Prepaid</button>
               </div>
             </div>
-            <label class="settings-band-cell" style=${{flex:"0 0 150px"}}>
+            <label class="settings-band-cell">
               <span class="settings-band-label">via</span>
               <select class="settings-adjust-managed" value=${server?.managed_via ?? "provider_direct"}
                 disabled=${!server||busy===`managed:${s.key}`}
@@ -2063,56 +2261,91 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
                 onChange=${e=>saveManagedVia(s, e.target.value)}>
                 <option value="provider_direct">Provider</option>
                 <option value="apple_app_store">App Store</option>
+                <option value="google_play">Google Play</option>
+                <option value="other">Other</option>
               </select>
             </label>
-            <label class="settings-band-cell" style=${{flex:"0 0 150px"}}>
+            ${cadence !== "none" ? html`<label class="settings-band-cell">
               <span class="settings-band-label">start</span>
               <input type="date" value=${editConf.startDate ?? ""} class=${editConf.startDate ? "" : "is-empty"}
                 onChange=${e=>updateCost(s.key,{startDate:e.target.value})}/>
-            </label>
-            <div class="settings-band-spacer"></div>
+            </label>` : null}
             ${server ? html`<div class="settings-band-cell settings-band-actions">
-              <span class="settings-band-label">plan</span>
-              ${server?.pending_effective_on ? html`<span class="mono text-faint" style=${{fontSize:11}}>scheduled: ${server.pending_label ?? server.label} ${settingsMoney(server.pending_price)}/${(server.pending_cadence ?? server.cadence)==="annual"?"yr":"mo"} from ${server.pending_effective_on} (ledger rolls that day)</span>` : null}
+              <span class="settings-band-label">actions</span>
+              ${server?.pending_effective_on ? html`<span class="mono text-dim" style=${{fontSize:11}}>scheduled: ${server.pending_label ?? server.label} ${settingsMoney(server.pending_price)}/${(server.pending_cadence ?? server.cadence)==="annual"?"yr":"mo"} from ${server.pending_effective_on}</span>` : null}
               ${server.status === "canceled"
                 ? html`<div class="settings-plan-actions">
                     <span class="settings-plan-ended mono">ended ${server.canceled_at ? String(server.canceled_at).slice(0,10) : ""}</span>
-                    <button class="settings-plan-action" disabled=${!!busy}
-                      title="Reopens the charge from today. The cancelled stretch stays a lawful gap — it cost nothing and nothing before it is re-billed."
+                    <button type="button" class="settings-plan-action" disabled=${!!busy}
+                      title="Reopens the charge from today. The canceled stretch stays a gap in history."
                       onClick=${()=>reactivatePlan(s)}>${busy===`reactivate:${s.key}`?"reactivating…":"Reactivate"}</button>
                   </div>`
+                : openReview ? html`<span class="mono text-dim" style=${{fontSize:11}}>Use the renewal decision bar above.</span>`
                 : endingPlan === localKey
                   ? html`<div class="settings-plan-actions">
-                      <button class="settings-plan-action is-end" disabled=${!!busy}
+                      <button type="button" class="settings-plan-action is-end" disabled=${!!busy}
                         onClick=${()=>endPlan(s)}>${busy===`end:${s.key}`?"ending…":"End it"}</button>
-                      <button class="settings-plan-action" onClick=${()=>setEndingPlan(null)}>Keep</button>
+                      <button type="button" class="settings-plan-action" onClick=${()=>setEndingPlan(null)}>Go back</button>
                     </div>`
                   : html`<div class="settings-plan-actions">
-                      <button class=${`settings-plan-action ${planAction.decision==="keep"?"is-recorded":""}`}
+                      <button type="button" class=${`settings-plan-action ${planAction.decision==="keep"?"is-recorded":""}`}
                         disabled=${!!busy || !planAction.reviews.length}
                         title=${planAction.reviews.length
-                          ? `Records that you are keeping this plan through the ${fmtDateOnly(planAction.renewalOn)} renewal, so it never raises a renewal mark. It records your decision only.`
-                          : "No renewal date is set for this charge, so there is no renewal to decide."}
+                          ? `Records that you are keeping this plan through the ${fmtDateOnly(planAction.renewalOn)} renewal.`
+                          : "Set a start date to enable renewal tracking."}
                         onClick=${()=>decidePlan(s, planAction.reviews, "keep")}>${busy===`decide:keep:${s.key}`?"recording…":"Renew"}</button>
-                      <button class=${`settings-plan-action ${planAction.decision==="downgrade"?"is-recorded":""}`}
+                      <button type="button" class=${`settings-plan-action ${planAction.decision==="downgrade"?"is-recorded":""}`}
                         disabled=${!!busy || !planAction.reviews.length}
                         title=${planAction.reviews.length
-                          ? "Records a downgrade, then asks for the new plan, price and the date it takes effect. It writes this ledger only."
-                          : "No renewal date is set for this charge, so there is no renewal to decide."}
+                          ? "Records a downgrade, then lets you update the plan, price, and effective date."
+                          : "Set a start date to enable renewal tracking."}
                         onClick=${()=>decidePlan(s, planAction.reviews, "downgrade")}>${busy===`decide:downgrade:${s.key}`?"recording…":"Downgrade"}</button>
-                      <button class="settings-plan-action is-end" disabled=${!!busy}
-                        title="Stops the charge from today and closes its period. Nothing is deleted — everything it has already cost stays in True Cost."
+                      <button type="button" class="settings-plan-action is-end" disabled=${!!busy}
+                        title="Stops the charge from today and moves it to Archive. History stays intact."
                         onClick=${()=>setEndingPlan(localKey)}>Cancel</button>
                     </div>`}
-              ${server.status !== "canceled" && planAction.decision ? html`<span class="mono text-faint settings-plan-recorded">${fmtDateOnly(planAction.renewalOn)} renewal: ${planAction.decision==="keep"?"renew":planAction.decision} recorded</span>` : null}
+              ${server.status !== "canceled" && !openReview && !planAction.reviews.length ? html`<span class="mono text-dim" style=${{fontSize:11}}>Set a start date to track renewals.</span>` : null}
+              ${server.status !== "canceled" && planAction.decision ? html`<span class="mono settings-plan-recorded">${fmtDateOnly(planAction.renewalOn)} renewal: ${planAction.decision==="keep"?"renew":planAction.decision} recorded</span>` : null}
             </div>` : null}
           </div>
+          ${pendingIntent && pendingIntent.key === localKey ? html`
+          <div class="settings-plan-intent flex flex-col gap-1.5 border-l-2 border-[#00E5FF] pl-2.5 py-2 mt-3" style=${{background:"rgba(0,229,255,.045)"}}>
+            <div class="text-[12px] text-ink">
+              The charge changed${pendingIntent.fromPrice != null ? html` from <span class="mono">${settingsMoney(pendingIntent.fromPrice)}</span>` : ""}. Is this a plan change, or a wrong number?
+            </div>
+            <div class="flex gap-1.5 items-center flex-wrap">
+              <button type="button" class="text-[12px] uppercase tracking-[.08em] border border-[#00E5FF] text-[#00E5FF] px-2.5 py-1 rounded"
+                onClick=${()=>commitIntent("change")}>A plan change</button>
+              <button type="button" class="text-[12px] uppercase tracking-[.08em] border border-[#C084FC] text-[#C084FC] px-2.5 py-1 rounded"
+                onClick=${()=>commitIntent("correction")}>Fixing a wrong number</button>
+              <button type="button" class="text-[12px] uppercase tracking-[.08em] border border-lineb text-dim px-2.5 py-1 rounded"
+                onClick=${()=>{ setPendingIntent(null); dropLocalDraft(s); }}>Discard change</button>
+            </div>
+          </div>` : null}
+          ${server && !isCanceled && (linkedTools.length > 1 || linkedTools.some(t => t.is_active === false)) ? html`
+          <div class="settings-band mt-3" style=${{alignItems:"center", flexWrap:"wrap", gap:12}}>
+            <span class="settings-band-label" style=${{marginRight:4}}>tools in this plan</span>
+            ${linkedTools.map((tool) => {
+              const active = tool.is_active !== false;
+              const isBusy = busy === `tool:${tool.id}`;
+              return html`<div key=${tool.id} class="flex items-center gap-2 border border-lineb rounded px-2.5 py-1.5" style=${{opacity: active ? 1 : 0.55}}>
+                <${ToolIcon} tool=${displayToolName(tool.name)} size=${18}/>
+                <span class="text-[12px] text-ink">${displayToolName(tool.name)}</span>
+                <button type="button" class="settings-plan-action" style=${{padding:"3px 8px"}}
+                  disabled=${!!busy}
+                  title=${active ? `Hide ${displayToolName(tool.name)} from Ultra and active pools without canceling ${planName}` : `Restore ${displayToolName(tool.name)} to active tracking`}
+                  onClick=${()=>toggleToolActive(tool)}>
+                  ${isBusy ? "…" : active ? "Deactivate" : "Restore"}
+                </button>
+              </div>`;
+            })}
+          </div>` : null}
           ${restateNote && server && restateNote.subId === server.id ? html`
           <div class="text-[12px]" style=${{color:COLORS.ready}}>${restateNote.text}</div>` : null}
           ${restateDue ? html`
-          <div class="settings-plan-intent settings-restate-due flex flex-col gap-1.5 border-l-2 border-[#00E5FF] pl-2.5 py-1.5" style=${{background:"rgba(0,229,255,.045)"}}>
+          <div class="settings-plan-intent settings-restate-due flex flex-col gap-1.5 border-l-2 border-[#00E5FF] pl-2.5 py-1.5 mt-3" style=${{background:"rgba(0,229,255,.045)"}}>
             <div class="text-[12px] text-ink">
-              ${restateDue.decision === "upgrade" ? "Upgrade" : "Downgrade"} recorded ${String(restateDue.decided_at ?? "").slice(0,10)}, plan not restated yet: the ledger still says ${server.label} ${settingsMoney(server.price)}/${server.cadence==="annual"?"yr":"mo"}. If it already shows the new plan, Apply just confirms it.
+              ${restateDue.decision === "upgrade" ? "Upgrade" : "Downgrade"} recorded ${String(restateDue.decided_at ?? "").slice(0,10)}, new plan details not saved yet: ledger still shows ${server.label} ${settingsMoney(server.price)}/${server.cadence==="annual"?"yr":"mo"}.
             </div>
             <${RestatePlanStep} review=${restateDue} server=${server} plans=${purchasablePlans(s.provider)} primaryTool=${primaryTool}
               sb=${sb} today=${localDateISO(now)}
@@ -2120,7 +2353,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
               onLater=${(subId) => setRestateCollapsed(prev => new Set(prev).add(subId))}/>
           </div>` : null}
           ${ribbonInformative?html`<div class="settings-ribbon">
-            <div class="settings-band-label">Plan history — the period chain True Cost integrates over</div>
+            <div class="settings-band-label">Billing history</div>
             <div class="settings-ribbon-track">
               ${ribbon.map(seg=>html`<div key=${seg.key} class=${`settings-ribbon-seg ${seg.open?"is-open":""}`} style=${{flex:`0 0 ${seg.weight}%`}}
                 title=${`${seg.reason} · ${seg.unbounded?"since before Tokenburn":seg.startedOn} → ${seg.endedOn ?? "open"}`}>
@@ -2133,26 +2366,9 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
               </div>`)}
             </div>
             <div class=${`settings-ribbon-note mono ${chainFaults.length?"is-broken":""}`}>${chainFaults.length
-              ? `chain broken — ${chainFaults.join(" · ")}`
-              : "one open period · no gaps · no overlaps — every day keeps the price it was billed at"}</div>
+              ? `history issue: ${chainFaults.join(" · ")}`
+              : "billing history complete. Past days keep the rate paid then"}</div>
           </div>`:null}
-          ${pendingIntent && pendingIntent.key === localKey ? html`
-          <div class="settings-plan-intent flex flex-col gap-1.5 border-l-2 border-[#00E5FF] pl-2.5 py-1.5" style=${{background:"rgba(0,229,255,.045)"}}>
-            <div class="text-[12px] text-ink">
-              The charge changed${pendingIntent.fromPrice != null ? html` from <span class="mono">${settingsMoney(pendingIntent.fromPrice)}</span>` : ""} — is this a plan change, or a wrong number?
-            </div>
-            <div class="flex gap-1.5 items-center flex-wrap">
-              <button class="text-[12px] uppercase tracking-[.08em] border border-[#00E5FF] text-[#00E5FF] px-2 py-1"
-                onClick=${()=>commitIntent("change")}>A plan change</button>
-              <button class="text-[12px] uppercase tracking-[.08em] border border-[#C084FC] text-[#C084FC] px-2 py-1"
-                onClick=${()=>commitIntent("correction")}>Fixing a wrong number</button>
-            </div>
-            <div class="text-[12px] text-faint">
-              A plan change writes a new period from today, so every day before today keeps the price it was actually
-              billed at. A correction amends the current period instead, and every figure derived from the old number
-              is recalculated. Typed and kept locally either way — this is the server write, and it is waiting on you.
-            </div>
-          </div>` : ""}
         </div>`:null}
         ${drawerTab==="credits"?html`<div class="settings-credits-tab">
           <div class="settings-credits-module">
@@ -2164,30 +2380,34 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
             const draft = balanceDrafts[b.bucket_id] || {};
             const cycle = creditCycleModel(b);
             const money = b.unit === "usd";
+            const unitSuffix = money ? "" : b.unit === "credits" ? "cr" : b.unit === "percent" ? "%" : (b.unit || "");
+            const availLabel = money ? "available balance" : b.unit === "percent" ? "available (%)" : `available ${b.unit || "credits"}`;
+            const rolloverOn = draft.rollover != null ? !!draft.rollover : !!b.rollover;
             return html`<div class="settings-credit-pool" key=${b.bucket_id}>
               <div class="settings-band">
                 <div class="settings-band-cell" style=${{flex:"0 0 150px"}}>
                   <span class="settings-band-label">pool</span>
                   <span class="settings-credit-pool-name mono">${b.label ?? "credits"}</span>
+                  ${b.measured_at ? html`<span class="mono text-faint" style=${{fontSize:11}}>updated ${String(b.measured_at).slice(0,10)}</span>` : null}
                 </div>
                 <label class="settings-band-cell settings-band-primary" style=${{flex:"0 0 168px"}}>
-                  <span class="settings-band-label">available credits</span>
+                  <span class="settings-band-label">${availLabel}</span>
                   <span class="mono settings-adjust-money">${money?html`<span>$</span>`:html`<span></span>`}<input
                     class="settings-credit-balance-input" inputMode="decimal"
                     value=${draft.remaining ?? ""} placeholder=${formatPoolAmount(b.remaining, b.unit) || "—"}
                     onChange=${e=>setBalanceDraft(b.bucket_id, "remaining", e.target.value)}
-                    onBlur=${()=>{ const d=parseAmount(draft.remaining); if(d!=null && !Number.isNaN(d) && d!==Number(b.remaining??NaN)) saveManualBalance(b); }}/><span>${money?"":"cr"}</span></span>
+                    onBlur=${()=>{ const d=parseAmount(draft.remaining); if(d!=null && !Number.isNaN(d) && d!==Number(b.remaining??NaN)) saveManualBalance(b); }}/><span>${unitSuffix}</span></span>
                 </label>
                 <label class="settings-band-cell" style=${{flex:"0 0 104px"}}>
                   <span class="settings-band-label">grant <i>opt</i></span>
                   <input class="settings-credit-field-input" inputMode="decimal"
-                    title="What the plan grants each cycle. Terms change — edit it here."
+                    title="What the plan grants each cycle. Terms change; edit it here."
                     value=${draft.allotment ?? ""} placeholder=${formatPoolAmount(b.allotment, b.unit) || "none"}
                     onChange=${e=>setBalanceDraft(b.bucket_id, "allotment", e.target.value)}
                     onBlur=${()=>{ const v=parseAmount(draft.allotment); if(v!=null && !Number.isNaN(v) && v!==Number(b.allotment??NaN)) saveManualBalance(b); }}/>
                 </label>
                 <label class="settings-band-cell" style=${{flex:"0 0 140px"}}>
-                  <span class="settings-band-label">${b.rollover?"rolls to":"resets"} <i>opt</i></span>
+                  <span class="settings-band-label">${rolloverOn?"rolls to":"resets"} <i>opt</i></span>
                   <input type="date" class="settings-credit-field-input"
                     title="Next reset. Changing this moves the anchor; the cycle length is left as-is."
                     value=${draft.resetAt ?? ""}
@@ -2195,15 +2415,35 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
                     onChange=${e=>setBalanceDraft(b.bucket_id, "resetAt", e.target.value)}
                     onBlur=${()=>{ if((draft.resetAt ?? "") !== (draft._seed?.resetAt ?? "")) saveManualBalance(b); }}/>
                 </label>
+                <div class="settings-band-cell" style=${{flex:"0 0 108px"}}>
+                  <span class="settings-band-label">rollover</span>
+                  <button type="button" class=${`settings-plan-action ${rolloverOn ? "is-recorded" : ""}`}
+                    style=${{minHeight:34, width:"100%"}}
+                    disabled=${busy===`balance:${b.bucket_id}`}
+                    title="Toggle whether unused balance carries over into the next cycle (useful for grandfathered plans)."
+                    onClick=${async ()=>{
+                      const nextRollover = !rolloverOn;
+                      setBalanceDraft(b.bucket_id, "rollover", nextRollover);
+                      if (sb) {
+                        setBusy(`balance:${b.bucket_id}`);
+                        try {
+                          const { error } = await sb.from("limit_buckets").update({ rollover: nextRollover }).eq("id", b.bucket_id);
+                          if (error) throw error;
+                          onChanged?.();
+                        } catch (e) { setDrawerStatus({ kind:"err", text:`Rollover update failed: ${e.message || "unknown error"}` }); }
+                        setBusy("");
+                      }
+                    }}>${rolloverOn ? "Carries over" : "Expires"}</button>
+                </div>
                 ${cycle?html`<div class="settings-band-cell settings-band-bar">
                   <span class="settings-band-label">${cycle.pct!=null?"this cycle":"balance"}${cycle.over?html` <i>over grant</i>`:cycle.pct==null?html` <i>no grant set</i>`:null}</span>
                   <div class="settings-credit-track" title=${cycle.pct==null
                       ? "No grant is recorded for this pool, so no ceiling is drawn for it."
-                      : cycle.over ? "Above the cycle grant — rollover stacks on top of the refill."
+                      : cycle.over ? "Above the cycle grant. Rollover stacks on top of the refill."
                       : cycle.rollover ? "Unspent credits roll forward into the next cycle."
-                      : "Unspent credits expire at the reset — this is the use-it-or-lose-it pool."}>
+                      : "Unspent credits expire at the reset. This is the use-it-or-lose-it pool."}>
                     <div class=${`settings-credit-fill ${cycle.pct==null?"is-unbounded":""}`} style=${{width:`${cycle.pct ?? 100}%`}}></div>
-                    <span class="settings-credit-readout mono">${formatPoolAmount(cycle.remaining, cycle.unit) || "—"}<small>${cycle.pct!=null?` of ${formatPoolAmount(cycle.allotment, cycle.unit)}`:money?" balance":" credits"}</small></span>
+                    <span class="settings-credit-readout mono">${formatPoolAmount(cycle.remaining, cycle.unit) || "—"}<small>${cycle.pct!=null?` of ${formatPoolAmount(cycle.allotment, cycle.unit)}`:money?" balance":` ${b.unit || "credits"}`}</small></span>
                   </div>
                 </div>`:null}
                 ${busy===`balance:${b.bucket_id}`?html`<div class="settings-band-cell settings-credit-balance-status"><span class="settings-band-label">&nbsp;</span><span>saving…</span></div>`:null}
@@ -2250,7 +2490,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
                     // drawn-down balance with no cycle reset, and its unit is
                     // credits when a quantity was given and dollars when the
                     // entry is cost alone.
-                    let bucket = subBalanceBuckets[0];
+                    let bucket = poolForPurchase(subBalanceBuckets);
                     if (!bucket) {
                       const toolIds = toolIdsForClientSub(s, subIndex);
                       if (!toolIds.length) throw new Error("this row has no tool to attach a credit pool to");
@@ -2290,12 +2530,12 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
                     const { error } = await sb.from("credit_grants").insert(payload);
                     if (error) throw error;
                     onChanged?.();
-                    setMsg(checked.value.creditValue == null
-                      ? `recorded ${settingsMoney(checked.value.cost)} paid`
-                      : `recorded ${settingsMoney(checked.value.cost)} paid for ${checked.value.creditValue} ${bucket.unit}`);
+                    setDrawerStatus({ kind:"ok", text: checked.value.creditValue == null
+                      ? `Recorded ${settingsMoney(checked.value.cost)} paid`
+                      : `Recorded ${settingsMoney(checked.value.cost)} paid for ${checked.value.creditValue} ${bucket.unit}` });
                     setEntryDraft({ rollover:true, date:localDateISO() });
                     setEntryErrors({});
-                  } catch (e) { setMsg(`grant failed: ${e.message||"unknown error"}`); }
+                  } catch (e) { setDrawerStatus({ kind:"err", text:`Grant failed: ${e.message||"unknown error"}` }); }
                   setBusy("");
                 }}>${busy===`grant:${s.key}`?"adding…":"Add"}</button>
               </div>
@@ -2306,7 +2546,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
           ${pendingRise && subBalanceBuckets.some(b => b.bucket_id === pendingRise.bucket.bucket_id) ? html`
         <div class="settings-balance-intent flex flex-col gap-1.5 border-l-2 border-[#00E5FF] pl-2.5 py-1.5" style=${{background:"rgba(0,229,255,.045)"}}>
           <div class="settings-balance-intent-text text-[12px] text-ink">
-            That balance went <span class="mono">+${pendingRise.amount} ${pendingRise.unit}</span> — did the plan refill, or did you top up?
+            That balance went <span class="mono">+${pendingRise.amount} ${pendingRise.unit}</span>. Did the plan refill, or did you top up?
           </div>
           <div class="flex gap-1.5 items-center flex-wrap">
             <button class="text-[12px] uppercase tracking-[.08em] border border-[#00E5FF] text-[#00E5FF] px-2 py-1"
@@ -2315,7 +2555,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
               onClick=${()=>commitRise("purchase")}>I topped up</button>
           </div>
           <div class="settings-balance-intent-text text-[12px] text-faint">
-            A refill costs nothing — the plan price already paid for it. A top-up is money, and its cost is not on
+            A refill costs nothing; the plan price already paid for it. A top-up is money, and its cost is not on
             this screen, so it records without one and shows as "cost not set" until you add it.
           </div>
         </div>` : ""}
@@ -2323,23 +2563,27 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         ${drawerTab==="timeline"?html`<div class="settings-timeline-tab">
           <div class="settings-timeline-module">
             <span id=${timelineHeadingId} class="settings-module-title">Timeline</span>
+            ${timelineRows.length === 0 ? html`<div class="settings-empty-state">No plan changes or credit purchases yet.</div>` : html`
             <div class="settings-timeline-list"
-              tabIndex=${timelineRows.length ? 0 : -1} role="region" aria-labelledby=${timelineHeadingId}>
+              tabIndex=${0} role="region" aria-labelledby=${timelineHeadingId}>
               ${timelineRows.map((row)=>{
                 const per = row.cadence==="annual" ? "/yr" : row.cadence==="monthly" ? "/mo" : "";
                 const planAmount = row.tag==="PLAN" ? settingsMoneyWhole(row.amount) : null;
-                return html`<div class="settings-timeline-entry flex flex-col gap-1" key=${row.key} style=${{opacity:row.current === false ? .74 : 1}}>
-                  ${row.current?html`<span class="settings-timeline-status text-[#00E5FF]">current</span>`:row.endedOn?html`<span class="settings-timeline-status text-faint">until ${row.endedOn}</span>`:null}
+                return html`<div class="settings-timeline-entry flex flex-col gap-1" key=${row.key} style=${{opacity:row.current === false ? .78 : 1}}>
+                  ${row.current?html`<span class="settings-timeline-status text-[#00E5FF]">current</span>`:row.endedOn?html`<span class="settings-timeline-status text-dim">until ${row.endedOn}</span>`:null}
                   <div class="settings-timeline-row flex items-center gap-2.5 text-[13px] bg-obsidian border border-line rounded px-3 py-2">
-                    <span class="settings-timeline-tag text-[11px] uppercase tracking-[.1em] text-faint border border-lineb px-1.5 py-0.5">${row.tag}</span>
-                    ${row.label?html`<span class="settings-timeline-value mono text-dim">${row.label}</span>`:null}
-                    ${row.amount!=null?html`<span class="settings-timeline-value mono text-dim">${row.tag==="PLAN"?`${planAmount}${per}`:`${row.amount} ${row.unit||""}`}</span>`:null}
-                    ${row.cost!=null?html`<span class="settings-timeline-value mono text-dim">${settingsMoney(row.cost)} paid</span>`:null}
-                    <span class="settings-timeline-date text-faint mono ml-auto">${row.date||"—"}</span>
+                    <span class="settings-timeline-tag text-[11px] uppercase tracking-[.1em] text-dim border border-lineb px-1.5 py-0.5">${row.tag}</span>
+                    ${row.label?html`<span class="settings-timeline-value mono text-ink">${row.label}</span>`:null}
+                    ${row.amount!=null?html`<span class="settings-timeline-value mono text-ink">${row.tag==="PLAN"?`${planAmount}${per}`:`${row.amount} ${row.unit||""}`}</span>`:null}
+                    ${row.cost!=null?html`<span class="settings-timeline-value mono text-ink">${settingsMoney(row.cost)} paid</span>`:null}
+                    <span class="settings-timeline-date text-dim mono ml-auto">${row.date||"—"}</span>
                   </div>
                 </div>`;})}
-            </div>
+            </div>`}
           </div>
+        </div>`:null}
+        ${drawerTab==="reported"?html`<div class="settings-reported-tab">
+          <${AlsoReported} observations=${rowObserved} sb=${sb} onChanged=${onChanged} onOpenPlan=${()=>setDrawerTab("plan")}/>
         </div>`:null}
         ${drawerTab==="notes"?html`<div class="settings-notes-tab">
           <div class="settings-notes-module">
@@ -2351,21 +2595,23 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
               onChange=${e=>setNoteDrafts((current)=>({ ...current, [localKey]:e.target.value }))}
               onInput=${autoSizeSettingsNote}
               aria-labelledby=${notesHeadingId}
-              placeholder="your note — the subjective half of keep/drop"></textarea>
-            <button class="settings-notes-save"
+              placeholder="Add a note about this subscription"></textarea>
+            <button type="button" class="settings-notes-save"
               disabled=${!noteDrafts[localKey]?.trim()}
               onClick=${e=>{
                 if (!saveNote(s)) return;
+                setDrawerStatus({ kind:"ok", text:"Note saved" });
                 const input = e.currentTarget.parentElement?.querySelector(".settings-notes-input");
                 if (input) input.style.height = "auto";
               }}>Save</button>
+            ${noteRows.length === 0 ? html`<div class="settings-empty-state">No notes yet.</div>` : html`
             <div class="settings-note-history"
-              tabIndex=${noteRows.length ? 0 : -1} role="region" aria-label="Saved notes">
+              tabIndex=${0} role="region" aria-label="Saved notes">
               ${noteRows.map((note,index)=>html`<div class="settings-note-row" key=${`${note.date}:${index}`}>
-                <span class="settings-note-date mono text-faint">${note.date}</span>
-                <span class="settings-note-text text-dim">${note.text}</span>
+                <span class="settings-note-date mono text-dim">${note.date}</span>
+                <span class="settings-note-text text-ink">${note.text}</span>
               </div>`)}
-            </div>
+            </div>`}
           </div>
         </div>`:null}
         </div>
@@ -2377,79 +2623,273 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     ? html`<div class="text-[12px] mb-2 px-3 py-2 border" style=${{color:COLORS.critical,borderColor:COLORS.critical+"55",background:COLORS.critical+"11"}}>${saveErr}</div>`
     : null;
 
-  return html`<div ref=${settingsListRef}
-    class=${openKey ? "settings-workspace-shell" : "settings-resting-scroll"}>
-    <div>
-      ${openKey ? saveErrorBanner : null}
-      <div class=${openKey ? "settings-active-list" : "settings-resting-list"}>
-        ${(openKey ? orderedRows.filter((row) => localKeyFor(row) === openKey) : orderedRows).map(ledgerRow)}
+  const activeCommitment = activeRows.reduce((sum, row) => {
+    const sc = storedFor(subCosts, row);
+    const rowConf = typeof sc === "object" ? sc : (sc != null ? { price: sc } : {});
+    return sum + monthlyCommitmentForSub(serverSubFor(row), rowConf);
+  }, 0);
+  const dueRenewalsCount = activeRows.filter((row) => {
+    const srv = serverSubFor(row);
+    return !!(srv && marks.bySubscription[srv.id]);
+  }).length;
+  const visibleSettingsTab = settingsTab === "archive" && archivedRows.length === 0 ? "active" : settingsTab;
+  const usableCatalog = catalog ? catalog.filter(c => c.slug !== "codex" && c.slug !== "chatgpt-plus") : null;
+  const isTrackedCatalog = (c) => have.has(c.name) || (c.slug === "chatgpt" && hasOpenAiChatGpt);
+  const addableCatalog = usableCatalog ? usableCatalog.filter(c => !isTrackedCatalog(c)) : null;
+
+  return html`<div ref=${settingsListRef} class="settings-shell">
+    <div class="settings-summary-bar">
+      <div class="settings-subtabs" role="tablist" aria-label="Settings views">
+        <button type="button" role="tab" aria-selected=${visibleSettingsTab==="active"}
+          class=${"settings-subtab "+(visibleSettingsTab==="active"?"is-active":"")}
+          onClick=${()=>{ setSettingsTab("active"); onRouteStateChange?.({ settingsTab:"active", openKey:null }); }}>
+          Active <span class="settings-subtab-count mono">${activeRows.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected=${visibleSettingsTab==="add"}
+          class=${"settings-subtab "+(visibleSettingsTab==="add"?"is-active":"")}
+          onClick=${()=>{ setSettingsTab("add"); onRouteStateChange?.({ settingsTab:"add", openKey:null }); }}>
+          Add a tool ${addableCatalog?html`<span class="settings-subtab-count mono">${addableCatalog.length}</span>`:null}
+        </button>
+        <button type="button" role="tab" aria-selected=${visibleSettingsTab==="archive"}
+          class=${"settings-subtab "+(visibleSettingsTab==="archive"?"is-active":"")}
+          onClick=${()=>{ setSettingsTab("archive"); onRouteStateChange?.({ settingsTab:"archive", openKey:null }); }}>
+          Archive <span class="settings-subtab-count mono">${archivedRows.length}</span>
+        </button>
       </div>
-      ${!openKey ? saveErrorBanner : null}
-      ${!openKey && hasLedger?html`<div class="text-[12px] text-faint mt-1.5">Headroom is never waste — "review" needs barely-used AND never-near-the-ceiling on trustworthy data. Hours/conversations come from your local session logs${activity&&activity.length?"":" (collecting — activity table not live yet)"}.</div>`:null}
+      <div class="settings-summary-metrics">
+        <span class="mono">${activeRows.length} active</span>
+        <span class="mono text-ink">${settingsMoneyWhole(activeCommitment)}/mo</span>
+        ${dueRenewalsCount > 0 ? html`<span class="settings-due-pill mono">${dueRenewalsCount} ${dueRenewalsCount === 1 ? "renewal" : "renewals"} due</span>` : null}
+      </div>
     </div>
-    ${!openKey && hasLedger ? html`<${UltraPlacementSettings} tools=${tools} rollups=${rollups} ultraPlacement=${ultraPlacement}
-        valueRows=${buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now })}
-        sb=${sb} onChanged=${onChanged}/>` : null}
-    ${!openKey?html`<div>
-      ${(()=>{ // TT-064 — the picker, not bulk instantiation. Turning all 26 presets
-      // on at once empties this grid (`addable` is filtered by name), puts 20
-      // priceless tools in the ledger and trades every live NN% off the menu bar
-      // for rings that can never carry data. So the list stays a list: turn on
-      // the ones you actually pay for.
-      const usable = catalog ? catalog.filter(c => c.slug !== "codex" && c.slug !== "chatgpt-plus") : null;
-      const isTracked = (c) => have.has(c.name) || (c.slug === "chatgpt" && hasOpenAiChatGpt);
-      const addable = usable ? usable.filter(c => !isTracked(c)) : null;
-      // Counted, not hidden. The header used to name only what was left, so a
-      // fresh install (zero tools, both tabs empty — TT-068) read as a catalog
-      // with nothing done to it, and a fully-tracked one read as "0" with an
-      // empty grid under it. Both ends of the curve now say where you are.
-      const tracked = usable ? usable.filter(isTracked) : null;
-      return html`
-      <div class="flex items-baseline gap-3.5 border-b border-line pb-2 mb-4">
-        <div class="text-[12px] tracking-[.24em] uppercase text-ink font-bold">Add a tool</div>
-        ${addable?html`<span class="text-[12px] text-faint">${addable.length} of ${usable.length} presets not tracked yet · ${tracked.length} already on the board</span>`:null}
+
+    ${saveErrorBanner}
+
+    ${visibleSettingsTab === "active" ? html`<div class="settings-tab-panel" role="tabpanel">
+      ${activeRows.length === 0 ? html`<div class="settings-empty-state">
+        <div>No active subscriptions yet.</div>
+        <button type="button" class="settings-plan-action mt-2" onClick=${()=>setSettingsTab("add")}>Browse tools to add</button>
+      </div>` : html`
+      <div class="settings-active-list">
+        ${activeRows.map(ledgerRow)}
       </div>
-      ${tracked && tracked.length === 0 ? html`<div class="text-[12px] text-dim mb-3">Nothing is tracked yet. Pick the ones you actually pay for — a preset arrives knowing where its numbers come from, so its dial fills itself. Paying for something that isn't here? <b class="text-ink">Add anything</b>, below.</div>` : null}
-      ${catalog==null ? html`<div class="text-faint text-[12px]">loading catalog…</div>`
-      : !catalog.length ? html`<div class="text-faint text-[12px]">catalog unreachable — apply db/seed.sql, or use <span class="mono">node helper/src/index.mjs --instantiate <slug></span></div>`
-      : html`<div class="grid gap-3" style=${{gridTemplateColumns:"repeat(6,1fr)"}}>
+      <div class="text-[12px] text-dim mt-2">30-day heatmaps show daily usage intensity. Hours and conversations come from local session logs${activity&&activity.length?"":" (collecting)"}.</div>`}
+    </div>` : null}
+
+    ${visibleSettingsTab === "add" ? html`<div class="settings-tab-panel" role="tabpanel">
+      ${(()=>{
+      const q = catalogQuery.trim().toLowerCase();
+      const archivedRowByTool = new Map();
+      for (const row of archivedRows) {
+        for (const t of row.tools || []) archivedRowByTool.set(t, row);
+      }
+      const activeRowByTool = new Map();
+      for (const row of activeRows) {
+        for (const t of row.tools || []) activeRowByTool.set(t, row);
+      }
+      const matchesQuery = (c) => !q || c.name.toLowerCase().includes(q) || (c.provider || "").toLowerCase().includes(q);
+      const matchesFeed = (c) => {
+        if (catalogFeed === "all") return true;
+        const kind = catalogFeedInfo(c).kind;
+        return catalogFeed === "manual" ? kind === "manual" : kind !== "manual";
+      };
+      const addable = addableCatalog ? addableCatalog.filter(c => matchesQuery(c) && matchesFeed(c)) : null;
+      const trackedMatches = usableCatalog && q ? usableCatalog.filter(c => isTrackedCatalog(c) && matchesQuery(c)) : [];
+      const addFound = (slug) => {
+        const c = (addableCatalog || []).find(x => x.slug === slug);
+        if (!c) return;
+        setCatalogQuery(""); setCatalogFeed("all");
+        if (onboardSlug !== slug) openOnboard(c);
+      };
+      return html`
+      <${FindMyTools} catalog=${usableCatalog} onAdd=${addFound}/>
+      <div class="settings-catalog-toolbar">
+        <input type="search" class="settings-catalog-search" placeholder="Search tools..."
+          aria-label="Search catalog tools"
+          value=${catalogQuery} onInput=${e=>setCatalogQuery(e.target.value)} />
+        <div class="settings-feed-filters" role="group" aria-label="Filter by feed type">
+          ${[["all","All"],["auto","Auto-fed"],["manual","Manual"]].map(([id, label])=>html`
+            <button key=${id} type="button" aria-pressed=${catalogFeed===id}
+              class=${"settings-filter-pill "+(catalogFeed===id?"is-active":"")}
+              onClick=${()=>setCatalogFeed(id)}>${label}</button>`)}
+        </div>
+        <button type="button" class=${"settings-custom-trigger "+(customOpen?"is-active":"")}
+          onClick=${()=>{ setCustomOpen(!customOpen); setCustomMsg(""); }}>
+          ${customOpen ? "Close custom tool" : "+ Custom tool"}
+        </button>
+      </div>
+
+      ${customOpen ? (()=>{
+        const d = customDraft;
+        const shape = deriveCustomShape(d);
+        const checked = validateCustomDraft(d, customNames());
+        const bad = (field) => customShown && !!checked.errors[field];
+        const errorList = customShown ? ["name","provider","amount","price","chargeCadence","resetDate"]
+          .map(field => checked.errors[field]).filter(Boolean) : [];
+        const adding = busy === "custom:add";
+        return html`<div class="bg-panel border border-[#00E5FF] rounded-lg p-4 flex flex-col gap-3 mb-4">
+          <div class="text-[13px] font-bold text-ink">Add a custom tool</div>
+          <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+            <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">What is it
+              <input class="w-44 mono text-[13px]" placeholder="Freepik" aria-invalid=${bad("name")}
+                style=${bad("name")?{borderColor:COLORS.conserve}:null}
+                value=${d.name} onChange=${e=>setCustom({name:e.target.value})}/>
+            </label>
+            <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">Who bills you
+              <input class="w-36 mono text-[13px]" placeholder="required" aria-invalid=${bad("provider")}
+                style=${bad("provider")?{borderColor:COLORS.conserve}:null}
+                value=${d.provider} onChange=${e=>setCustom({provider:e.target.value})}/>
+            </label>
+            <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">${shape.reset_kind==="none"?"How many you have":"How many you get"}
+              <input class="w-24 mono text-[13px]" placeholder="5000" aria-invalid=${bad("amount")}
+                style=${bad("amount")?{borderColor:COLORS.conserve}:null}
+                value=${d.amount} onChange=${e=>setCustom({amount:e.target.value})}/>
+            </label>
+            <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-dim">Of what
+              <select class="w-32" value=${d.unit} onChange=${e=>setCustom({unit:e.target.value})}>
+                ${CUSTOM_UNITS.map(([value,label])=>html`<option value=${value} key=${value}>${label}</option>`)}
+              </select>
+            </label>
+            <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-dim">Refills on
+              <input type="date" class="w-36 mono text-[12px]" aria-invalid=${bad("resetDate")}
+                style=${bad("resetDate")?{borderColor:COLORS.conserve}:null}
+                value=${d.resetDate} onChange=${e=>setCustom({resetDate:e.target.value, ...(e.target.value?{}:{rollover:false})})}/>
+            </label>
+            <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-dim">Price
+              <span class="mono text-[13px]"><span class="text-dim">$</span><input class="w-20" placeholder="—"
+                aria-invalid=${bad("price")} style=${bad("price")?{borderColor:COLORS.conserve}:null}
+                value=${d.price} onChange=${e=>setCustom({price:e.target.value})}/><span class="text-dim text-[12px]">${d.chargeCadence==="annual"?"/yr":d.chargeCadence==="monthly"?"/mo":d.chargeCadence==="none"?" once":""}</span></span>
+            </label>
+            <div class="flex flex-col gap-1">
+              <span class="text-[11px] uppercase tracking-[.12em]" style=${bad("chargeCadence")?{color:COLORS.conserve}:{color:"var(--dim)"}}>How often it charges</span>
+              <div class="flex gap-1" role="group" aria-label="charge cadence" aria-invalid=${bad("chargeCadence")}>
+                ${[["none","Once"],["monthly","Monthly"],["annual","Yearly"]].map(([value,label])=>html`
+                  <button key=${value} type="button" aria-pressed=${d.chargeCadence===value}
+                    class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(d.chargeCadence===value?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-dim")}
+                    style=${bad("chargeCadence")&&d.chargeCadence!==value?{borderColor:COLORS.conserve}:null}
+                    onClick=${()=>setCustom({chargeCadence:value})}>${label}</button>`)}
+              </div>
+            </div>
+          </div>
+
+          ${d.resetDate ? html`<div class="flex flex-col gap-1">
+            <span class="text-[11px] uppercase tracking-[.12em] text-dim">On the refill date</span>
+            <div class="flex gap-1">
+              ${[[false,"What's left is gone"],[true,"What's left carries over"]].map(([value,label])=>html`
+                <button key=${String(value)} type="button" class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(!!d.rollover===value?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-dim")}
+                  onClick=${()=>setCustom({rollover:value})}>${label}</button>`)}
+            </div>
+          </div>` : null}
+
+          <div class="border-t border-line pt-3 flex flex-col gap-1.5">
+            <div class="text-[12px] text-dim">${describeCustomShape(d)}</div>
+            <details class="text-[11px] text-dim">
+              <summary class="cursor-pointer select-none hover:text-ink">Technical details</summary>
+              <div class="mono text-[11px] text-dim flex flex-wrap gap-x-4 gap-y-1 mt-1.5">
+                <span>kind <b class="text-ink">${shape.kind}</b></span>
+                <span>reset <b class="text-ink">${shape.reset_kind}${shape.reset_interval?` · every ${shape.reset_interval}`:""}</b></span>
+                <span>charge <b class="text-ink">${["none","monthly","annual"].includes(d.chargeCadence)?(d.chargeCadence==="none"?"one-time":d.chargeCadence):"—"}</b></span>
+                <span>intent <b class="text-ink">${shape.intent}</b></span>
+                <span>feed <b class="text-ink">${shape.feed_style}</b></span>
+                <span>dial <b class="text-ink">${shape.label}</b></span>
+              </div>
+            </details>
+            <div class="text-[12px] text-dim">${shape.opening_reading
+              ? "Opening balance is recorded right away."
+              : "No reading recorded yet. Type the balance in Credits when ready."}</div>
+          </div>
+
+          ${errorList.length ? html`<div class="flex flex-col gap-1">
+            ${errorList.map((line,i)=>html`<div key=${i} class="text-[12px]" style=${{color:COLORS.conserve}}>${line}</div>`)}
+          </div>` : null}
+
+          <div class="flex items-center gap-3">
+            <button type="button" class="text-[12px] font-bold uppercase tracking-[.12em] border border-[#00E5FF] text-[#00E5FF] rounded px-4 py-1.5 disabled:opacity-40"
+              disabled=${adding} onClick=${submitCustom}>${adding?"adding…":`Add ${(d.name||"").trim()||"it"}`}</button>
+            <button type="button" class="text-[12px] uppercase tracking-[.08em] text-dim hover:text-ink" onClick=${closeCustom}>Cancel</button>
+          </div>
+          ${customMsg?html`<div class="text-[12px]" style=${{color:customMsg.startsWith("added")?COLORS.ready:COLORS.conserve}}>${customMsg}</div>`:null}
+        </div>`;
+      })() : null}
+
+      ${catalog==null ? html`<div class="text-dim text-[12px]">Loading catalog…</div>`
+      : !catalog.length ? html`<div class="text-dim text-[12px]">Catalog unreachable. Apply <span class="mono">db/seed.sql</span> or run <span class="mono">node helper/src/index.mjs --instantiate &lt;slug&gt;</span></div>`
+      : addable.length === 0 ? html`<div class="settings-empty-state">
+          <div>No untracked tools match${q ? ` "${catalogQuery.trim()}"` : ""}.</div>
+          ${trackedMatches.length ? html`<div class="flex flex-wrap gap-2 mt-2">
+            ${trackedMatches.map(c => {
+              const targetRow = activeRowByTool.get(c.name) || archivedRowByTool.get(c.name);
+              const isArch = archivedRowByTool.has(c.name);
+              return targetRow ? html`<button key=${c.slug} type="button" class="settings-plan-action"
+                onClick=${()=>{ setSettingsTab(isArch ? "archive" : "active"); openRow(localKeyFor(targetRow)); }}>
+                ${c.name} is ${isArch ? "archived" : "active"} · Open
+              </button>` : null;
+            })}
+          </div>` : !customOpen ? html`<button type="button" class="settings-plan-action mt-2" onClick=${()=>{ setCustomOpen(true); setCustomMsg(""); }}>Add custom tool</button>` : null}
+        </div>`
+      : html`<div class="settings-catalog-grid">
         ${addable.map(c=>{
           const icon = logoFor(c.name);
           const brand = brandOf(c.name);
           const mono = c.name.split(" ")[0].slice(0,2).toUpperCase();
           const isOpen = onboardSlug === c.slug;
-          const card = html`<div class=${"flex items-center gap-3 bg-panel border rounded-lg px-3.5 py-3 cursor-pointer "+(isOpen?"border-[#00E5FF]":"border-line hover:border-[#00E5FF]")} key=${c.slug}
+          const feed = catalogFeedInfo(c);
+          const card = html`<button type="button" aria-expanded=${isOpen}
+            class=${"settings-catalog-card "+(isOpen?"is-open":"")} key=${c.slug}
             onClick=${()=>openOnboard(c)}>
-            <div style=${{flex:"0 0 42px", height:42, display:"flex", alignItems:"center", justifyContent:"center"}}>
-              ${icon ? html`<img src="./vendor/logos/${icon}" class="w-10 h-10 object-contain" alt=""/>` : html`<span class="text-[12px] font-bold" style=${{color:brand}}>${mono}</span>`}
+            <div style=${{flex:"0 0 38px", height:38, display:"flex", alignItems:"center", justifyContent:"center"}}>
+              ${icon ? html`<img src="./vendor/logos/${icon}" class="w-9 h-9 object-contain" alt=""/>` : html`<span class="text-[12px] font-bold" style=${{color:brand}}>${mono}</span>`}
             </div>
-            <div class="text-[13px] font-semibold truncate flex-1 min-w-0">${c.name}</div>
-            <div class="text-faint hover:text-[#00E5FF]" style=${{fontSize:20, lineHeight:1}}>${isOpen?"−":"+"}</div>
-          </div>`;
+            <div class="flex flex-col min-w-0 flex-1 gap-0.5 text-left">
+              <div class="text-[13px] font-semibold truncate text-ink">${c.name}</div>
+              <span class=${`catalog-feed-badge is-${feed.kind} mono`}>${feed.badge}</span>
+            </div>
+            <span class="text-dim" style=${{fontSize:18, lineHeight:1}}>${isOpen?"−":"+"}</span>
+          </button>`;
           if (!isOpen) return card;
 
           const d = onboardDraft;
-          const plans = planOptions(c.provider);
+          const plans = purchasablePlans(c.provider);
+          const existingSub = activeProviderSub(c.provider);
+          const attaching = !!(existingSub && d.attachMode && d.attachSubId);
           const apple = d.managedVia === "apple_app_store";
-          const missing = onboardDraftMissing(d);
+          const missing = attaching ? [] : onboardDraftMissing(d);
           const submitDisabled = missing.length > 0 || busy===c.slug;
           const form = html`<div key=${c.slug+":form"} class="bg-panel border border-[#00E5FF] rounded-lg p-4 flex flex-col gap-3" style=${{gridColumn:"1 / -1"}}>
-            <div class="text-[13px] font-bold text-ink">Add ${c.name}</div>
-            <!-- One horizontal band. A plan has a NAME; what it costs is a separate
-                 fact about it, shown once (TT-093). The name field appears only
-                 when no catalog plan is selected, the same rule the row uses. -->
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <div class="text-[13px] font-bold text-ink">Add ${c.name}</div>
+              <span class=${`catalog-feed-badge is-${feed.kind} mono`}>${feed.badge} feed</span>
+            </div>
+            ${existingSub ? html`
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button"
+                class=${"text-[12px] uppercase tracking-[.08em] border px-2.5 py-1 "+(attaching?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-dim")}
+                onClick=${()=>setOnboardDraft(prev=>({...prev, attachMode:true, attachSubId:existingSub.id}))}>
+                Include in existing ${existingSub.label}
+              </button>
+              <button type="button"
+                class=${"text-[12px] uppercase tracking-[.08em] border px-2.5 py-1 "+(!attaching?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-dim")}
+                onClick=${()=>setOnboardDraft(prev=>({...prev, attachMode:false}))}>
+                Separate subscription
+              </button>
+            </div>` : null}
+            ${attaching ? html`
+            <div class="text-[12px] text-dim">
+              Attaches <b class="text-ink">${c.name}</b> to your existing <b class="text-ink">${existingSub.label}</b> subscription without double-billing. Usage pools track independently.
+            </div>
+            ` : html`
             <div class="flex flex-wrap items-end gap-x-5 gap-y-3">
               <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">Plan
                 <select class="w-48" value=${d.planId ?? ""} onChange=${e=>{
                   const p = plans.find(x=>x.id===e.target.value) || null;
                   setOnboardDraft(prev=>({ ...prev, planId: e.target.value,
-                    planLabel: p ? planDisplayName(p) : "",
+                    planLabel: p ? defaultPlanName(c.provider, p, c.name) : "",
                     cadence: "monthly",
                     priceEdit: false,
                     price: p?.price!=null ? String(p.price) : "",
                     priceYr: p?.priceYr!=null ? String(p.priceYr) : "" }));
                 }}>
-                  <option value="">Custom — no catalog plan</option>
+                  <option value="">Custom (no catalog plan)</option>
                   ${plans.map(p=>html`<option value=${p.id} key=${p.id}>${planDisplayName(p)}</option>`)}
                 </select>
               </label>
@@ -2459,40 +2899,42 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
                   onChange=${e=>setOnboardDraft(prev=>({...prev, planLabel:e.target.value}))}/>
               </label>` : null}
 
-              ${d.cadence==="none" ? html`<div class="text-[12px] text-faint pb-1.5">a prepaid wallet — fund it from Add Credits after onboarding</div>`
+              ${d.cadence==="none" ? html`<div class="text-[12px] text-dim pb-1.5">Prepaid wallet: fund it from Credits after adding</div>`
               : (() => {
                 const per = d.cadence==="annual" ? "yr" : "mo";
                 const shown = (d.cadence==="annual" ? d.priceYr : d.price) ?? "";
-                // Catalog price reads as a fact, not a form field. It only
-                // becomes editable if what you actually pay is different.
                 if (!d.priceEdit && shown !== "") return html`<div class="flex flex-col gap-1">
-                  <span class="text-[11px] uppercase tracking-[.12em] text-faint">Price</span>
+                  <span class="text-[11px] uppercase tracking-[.12em] text-dim">Price</span>
                   <div class="flex items-baseline gap-2 pb-1">
-                    <span class="mono text-[13px] text-ink">$${shown}<span class="text-faint text-[12px]">/${per}</span></span>
-                    <button class="text-[11px] uppercase tracking-[.08em] text-faint hover:text-[#00E5FF] underline"
-                      onClick=${()=>setOnboardDraft(prev=>({...prev, priceEdit:true}))}>I pay a different price</button>
+                    <span class="mono text-[13px] text-ink">$${shown}<span class="text-dim text-[12px]">/${per}</span></span>
+                    <button type="button" class="text-[11px] uppercase tracking-[.08em] text-dim hover:text-[#00E5FF] underline"
+                      onClick=${()=>setOnboardDraft(prev=>({...prev, priceEdit:true}))}>Edit price</button>
                   </div>
                 </div>`;
                 return html`<label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">Price
-                  <span class="mono text-[13px]"><span class="text-faint">$</span><input class="w-20" placeholder="—"
+                  <span class="mono text-[13px]"><span class="text-dim">$</span><input class="w-20" placeholder="—"
                     value=${shown}
-                    onChange=${e=>setOnboardDraft(prev=>({...prev, [d.cadence==="annual"?"priceYr":"price"]: e.target.value}))}/><span class="text-faint text-[12px]">/${per}</span></span>
+                    onChange=${e=>setOnboardDraft(prev=>({...prev, [d.cadence==="annual"?"priceYr":"price"]: e.target.value}))}/><span class="text-dim text-[12px]">/${per}</span></span>
                 </label>`;
               })()}
 
               <div class="flex flex-col gap-1">
-                <span class="text-[11px] uppercase tracking-[.12em] text-faint">Billed</span>
+                <span class="text-[11px] uppercase tracking-[.12em] text-dim">Billed</span>
                 <div class="flex gap-1">
-                  ${[["monthly","Monthly"],["annual","Yearly"],["none","Prepaid"]].map(([v,label])=>html`
-                    <button key=${v} class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(d.cadence===v?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-faint")}
-                      onClick=${()=>setOnboardDraft(prev=>({...prev, cadence:v, ...(v==="none"?{lastBilled:"", dontKnow:false}:{})}))}>${label}</button>`)}
+                  ${[["monthly","Monthly"],["annual","Yearly"],["none","Prepaid"]].map(([v,label])=>{
+                    const noAnnual = v === "annual" && !!d.planId && !d.priceYr && !d.priceEdit;
+                    return html`<button key=${v} type="button" disabled=${noAnnual}
+                      title=${noAnnual ? "This catalog plan has no published yearly price" : undefined}
+                      class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(d.cadence===v?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-dim")+(noAnnual?" opacity-40 cursor-not-allowed":"")}
+                      onClick=${()=>setOnboardDraft(prev=>({...prev, cadence:v, ...(v==="none"?{lastBilled:"", dontKnow:false}:{})}))}>${label}</button>`;
+                  })}
                 </div>
               </div>
 
               ${d.cadence!=="none" ? html`<label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">Last billed
                 <div class="flex items-center gap-2">
                   <input type="date" class=${"w-36 mono text-[12px]"+(d.lastBilled?"":" is-empty")} disabled=${d.dontKnow} value=${d.lastBilled ?? ""} onChange=${e=>setOnboardDraft(prev=>({...prev, lastBilled:e.target.value}))}/>
-                  <label class="flex items-center gap-1.5 text-[12px] text-faint normal-case tracking-normal font-normal">
+                  <label class="flex items-center gap-1.5 text-[12px] text-dim normal-case tracking-normal font-normal">
                     <input type="checkbox" style=${{width:14, height:14, padding:0, accentColor:"#00E5FF"}} checked=${!!d.dontKnow}
                       onChange=${e=>setOnboardDraft(prev=>({...prev, dontKnow:e.target.checked, lastBilled: e.target.checked?"":prev.lastBilled}))}/> don't know
                   </label>
@@ -2500,168 +2942,62 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
               </label>` : null}
 
               <div class="flex flex-col gap-1">
-                <span class="text-[11px] uppercase tracking-[.12em] text-faint">Billed through</span>
+                <span class="text-[11px] uppercase tracking-[.12em] text-dim">Billed through</span>
                 <div class="flex gap-1 flex-wrap">
                   ${[["provider_direct","Provider"],["apple_app_store","App Store"],["google_play","Google Play"],["other","Other"]].map(([v,label])=>html`
-                    <button key=${v} class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(d.managedVia===v?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-faint")}
+                    <button key=${v} type="button" class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(d.managedVia===v?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-dim")}
                       onClick=${()=>setOnboardDraft(prev=>({...prev, managedVia:v}))}>${label}</button>`)}
                 </div>
               </div>
             </div>
 
-            ${d.dontKnow ? html`<div class="text-[12px]" style=${{color:COLORS.conserve}}>No renewal review will be raised for this subscription. Add the date when you have it and reviews start on the next load.${apple?html` Because this is billed through Apple, the date is in <b class="text-dim">iOS Settings → Subscriptions</b>.`:""}</div>`
-            : apple ? html`<div class="text-[12px]" style=${{color:COLORS.conserve}}>Renewal reviews will send you to <b class="text-dim">iOS Settings → Subscriptions</b>, not to ${c.name}'s site.</div>`
-            : null}
+            ${d.dontKnow ? html`<div class="text-[12px]" style=${{color:COLORS.conserve}}>No renewal review until a date is added.${apple?html` Check <b class="text-ink">iOS Settings → Subscriptions</b>.`:""}</div>`
+            : apple ? html`<div class="text-[12px]" style=${{color:COLORS.conserve}}>Renewal reviews link to <b class="text-ink">iOS Settings → Subscriptions</b>.</div>`
+            : null}`}
 
             <div class="flex items-center gap-3">
-              <button class="text-[12px] font-bold uppercase tracking-[.12em] border border-[#00E5FF] text-[#00E5FF] rounded px-4 py-1.5 disabled:opacity-40"
-                disabled=${submitDisabled} onClick=${()=>submitOnboard(c)}>${busy===c.slug?"adding…":`Add ${c.name}`}</button>
-              <button class="text-[12px] uppercase tracking-[.08em] text-faint hover:text-ink" onClick=${()=>{setOnboardSlug(null); setOnboardDraft({});}}>Cancel</button>
-              ${missing.length && busy!==c.slug ? html`<span class="text-[12px] text-faint">Still needed: ${missing.join(" · ")}</span>` : null}
+              <button type="button" class="text-[12px] font-bold uppercase tracking-[.12em] border border-[#00E5FF] text-[#00E5FF] rounded px-4 py-1.5 disabled:opacity-40"
+                disabled=${submitDisabled} onClick=${()=>submitOnboard(c)}>${busy===c.slug?"adding…":(attaching ? `Attach ${c.name}` : `Add ${c.name}`)}</button>
+              <button type="button" class="text-[12px] uppercase tracking-[.08em] text-dim hover:text-ink" onClick=${()=>{setOnboardSlug(null); setOnboardDraft({});}}>Cancel</button>
+              ${missing.length && busy!==c.slug ? html`<span class="text-[12px] text-dim">Needed: ${missing.join(" · ")}</span>` : null}
             </div>
           </div>`;
           return [card, form];
         }).flat()}
       </div>`}
-      ${tracked&&tracked.length?html`<div class="mt-4">
-        <div class="text-[11px] uppercase tracking-[.12em] text-faint mb-2">Already tracked</div>
-        <div class="grid gap-3" style=${{gridTemplateColumns:"repeat(6,1fr)"}}>
-          ${tracked.map(c=>{
-            const icon = logoFor(c.name);
-            const brand = brandOf(c.name);
-            const mono = c.name.split(" ")[0].slice(0,2).toUpperCase();
-            // Dimmed and inert. No stop-tracking control lives here: removal
-            // with an undo is still an open design question (TT-069), and the
-            // row above already owns the one soft removal that exists (End plan).
-            return html`<div key=${c.slug+":have"} class="flex items-center gap-3 bg-panel border border-line rounded-lg px-3.5 py-3 opacity-50 cursor-default"
-              title=${`${c.name} is already tracked — its plan, price and pool live in the row above.`}>
-              <div style=${{flex:"0 0 42px", height:42, display:"flex", alignItems:"center", justifyContent:"center"}}>
-                ${icon ? html`<img src="./vendor/logos/${icon}" class="w-10 h-10 object-contain" alt=""/>` : html`<span class="text-[12px] font-bold" style=${{color:brand}}>${mono}</span>`}
-              </div>
-              <div class="text-[13px] font-semibold truncate flex-1 min-w-0">${c.name}</div>
-              <div class="text-faint" style=${{fontSize:15, lineHeight:1}}>✓</div>
-            </div>`;
-          })}
-        </div>
-      </div>`:null}
       ${msg?html`<div class="text-[12px] mt-2" style=${{color:msg.includes("failed")||msg.includes(":")&&!msg.includes("added")?COLORS.conserve:COLORS.ready}}>${msg}</div>`:null}
-      <div class="text-[12px] text-faint mt-1.5">Adds the tool and its charge to the store on this Mac. Feeds: ChatGPT and Claude Code through the helper; Gemini and Flow through the browser extension.</div>
       `; })()}
-    </div>
-    <div class="mt-7">
-      ${(()=>{ // TT-071 — Add anything. The sibling of the picker above, and the other
-      // half of the same question: that one turns on a preset Tokenburn already
-      // knows how to feed; this one takes a platform it has never heard of, which
-      // is most of what a person actually pays for.
-      const d = customDraft;
-      const shape = deriveCustomShape(d);
-      const checked = validateCustomDraft(d, customNames());
-      const bad = (field) => customShown && !!checked.errors[field];
-      const errorList = customShown ? ["name","provider","amount","price","chargeCadence","resetDate"]
-        .map(field => checked.errors[field]).filter(Boolean) : [];
-      const adding = busy === "custom:add";
-      return html`
-      <div class="flex items-baseline gap-3.5 border-b border-line pb-2 mb-4">
-        <div class="text-[12px] tracking-[.24em] uppercase text-ink font-bold">Add anything</div>
-        <span class="text-[12px] text-faint">not in the catalog — seven answers, and every reading typed in by hand</span>
-      </div>
-      ${!customOpen ? html`<div class="grid gap-3" style=${{gridTemplateColumns:"repeat(6,1fr)"}}>
-        <div key="custom:resting" class="flex items-center gap-3 bg-panel border border-line hover:border-[#00E5FF] rounded-lg px-3.5 py-3 cursor-pointer"
-          onClick=${()=>{ setCustomOpen(true); setCustomMsg(""); }}>
-          <div style=${{flex:"0 0 42px", height:42, display:"flex", alignItems:"center", justifyContent:"center"}}>
-            <span class="text-[12px] font-bold text-faint">＋</span>
-          </div>
-          <div class="text-[13px] font-semibold truncate flex-1 min-w-0">Add anything</div>
-          <div class="text-faint hover:text-[#00E5FF]" style=${{fontSize:20, lineHeight:1}}>+</div>
-        </div>
-      </div>`
-      : html`<div class="bg-panel border border-[#00E5FF] rounded-lg p-4 flex flex-col gap-3">
-        <div class="text-[13px] font-bold text-ink">Add a tool Tokenburn has never heard of</div>
-        <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">What is it
-            <input class="w-44 mono text-[13px]" placeholder="Freepik" aria-invalid=${bad("name")}
-              style=${bad("name")?{borderColor:COLORS.conserve}:null}
-              value=${d.name} onChange=${e=>setCustom({name:e.target.value})}/>
-          </label>
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">Who bills you
-            <input class="w-36 mono text-[13px]" placeholder="required" aria-invalid=${bad("provider")}
-              style=${bad("provider")?{borderColor:COLORS.conserve}:null}
-              value=${d.provider} onChange=${e=>setCustom({provider:e.target.value})}/>
-          </label>
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-white font-bold">${shape.reset_kind==="none"?"How many you have":"How many you get"}
-            <input class="w-24 mono text-[13px]" placeholder="5000" aria-invalid=${bad("amount")}
-              style=${bad("amount")?{borderColor:COLORS.conserve}:null}
-              value=${d.amount} onChange=${e=>setCustom({amount:e.target.value})}/>
-          </label>
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-faint">Of what
-            <select class="w-32" value=${d.unit} onChange=${e=>setCustom({unit:e.target.value})}>
-              ${CUSTOM_UNITS.map(([value,label])=>html`<option value=${value} key=${value}>${label}</option>`)}
-            </select>
-          </label>
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-faint">Refills on
-            <input type="date" class="w-36 mono text-[12px]" aria-invalid=${bad("resetDate")}
-              style=${bad("resetDate")?{borderColor:COLORS.conserve}:null}
-              value=${d.resetDate} onChange=${e=>setCustom({resetDate:e.target.value, ...(e.target.value?{}:{rollover:false})})}/>
-          </label>
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em] text-faint">Price
-            <span class="mono text-[13px]"><span class="text-faint">$</span><input class="w-20" placeholder="—"
-              aria-invalid=${bad("price")} style=${bad("price")?{borderColor:COLORS.conserve}:null}
-              value=${d.price} onChange=${e=>setCustom({price:e.target.value})}/><span class="text-faint text-[12px]">${d.chargeCadence==="annual"?"/yr":d.chargeCadence==="monthly"?"/mo":d.chargeCadence==="none"?" once":""}</span></span>
-          </label>
-          <label class="flex flex-col gap-1 text-[11px] uppercase tracking-[.12em]" style=${bad("chargeCadence")?{color:COLORS.conserve}:null}>How often it charges
-            <div class="flex gap-1" role="group" aria-label="charge cadence" aria-invalid=${bad("chargeCadence")}>
-              ${[["none","Once"],["monthly","Monthly"],["annual","Yearly"]].map(([value,label])=>html`
-                <button key=${value} type="button" aria-pressed=${d.chargeCadence===value}
-                  class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(d.chargeCadence===value?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-faint")}
-                  style=${bad("chargeCadence")&&d.chargeCadence!==value?{borderColor:COLORS.conserve}:null}
-                  onClick=${()=>setCustom({chargeCadence:value})}>${label}</button>`)}
+    </div>` : null}
+
+    ${visibleSettingsTab === "archive" ? html`<div class="settings-tab-panel" role="tabpanel">
+      ${archivedRows.length === 0 ? html`<div class="settings-empty-state">No archived subscriptions yet. Canceled tools move here with their full Timeline and Notes intact.</div>`
+      : html`<div class="settings-archive-grid">
+        ${archivedRows.map(row => {
+          const localKey = localKeyFor(row);
+          if (openKey === localKey) {
+            return html`<div key=${localKey} style=${{gridColumn:"1 / -1"}}>${ledgerRow(row)}</div>`;
+          }
+          const primaryTool = row.tools?.[0] || row.label;
+          const icon = logoFor(primaryTool);
+          const brand = brandOf(primaryTool);
+          const mono = primaryTool.split(" ")[0].slice(0,2).toUpperCase();
+          const ended = row.server?.ended_on || row.conf?.canceledAt || "";
+          return html`<div key=${localKey} data-value-key=${localKey} class="settings-archive-card">
+            <div style=${{flex:"0 0 32px", height:32, display:"flex", alignItems:"center", justifyContent:"center"}}>
+              ${icon ? html`<img src="./vendor/logos/${icon}" class="w-8 h-8 object-contain" style=${{opacity:.7}} alt=""/>` : html`<span class="text-[11px] font-bold" style=${{color:brand}}>${mono}</span>`}
             </div>
-          </label>
-        </div>
-        <div class="text-[12px] text-faint">Two separate questions: leave the refill date empty if the balance never refills, and say how often it charges — a pool can be billed every month yet never reset. The rest is worked out for you.</div>
-
-        ${d.resetDate ? html`<div class="flex flex-col gap-1">
-          <span class="text-[11px] uppercase tracking-[.12em] text-faint">On the refill date</span>
-          <div class="flex gap-1">
-            ${[[false,"What's left is gone"],[true,"What's left carries over"]].map(([value,label])=>html`
-              <button key=${String(value)} class=${"text-[12px] uppercase tracking-[.08em] border px-2 py-1 "+(!!d.rollover===value?"border-[#00E5FF] text-[#00E5FF]":"border-lineb text-faint")}
-                onClick=${()=>setCustom({rollover:value})}>${label}</button>`)}
-          </div>
-          <div class="text-[12px] text-faint">${d.rollover
-            ? "Unspent balance stacks on top of the next refill, so nothing is lost by going slowly — Tokenburn will not push you to spend it."
-            : "Whatever is unspent when it refills is forfeited, so Tokenburn will tell you when you are behind the clock."}</div>
-        </div>` : null}
-
-        <div class="border-t border-line pt-3 flex flex-col gap-1.5">
-          <div class="text-[11px] uppercase tracking-[.12em] text-faint">What gets created</div>
-          <div class="text-[12px] text-dim">${describeCustomShape(d)}</div>
-          <div class="mono text-[11px] text-faint flex flex-wrap gap-x-4 gap-y-1">
-            <span>kind <b class="text-dim">${shape.kind}</b></span>
-            <span>reset <b class="text-dim">${shape.reset_kind}${shape.reset_interval?` · every ${shape.reset_interval}`:""}</b></span>
-            <span>charge <b class="text-dim">${["none","monthly","annual"].includes(d.chargeCadence)?(d.chargeCadence==="none"?"one-time":d.chargeCadence):"—"}</b></span>
-            <span>intent <b class="text-dim">${shape.intent}</b></span>
-            <span>feed <b class="text-dim">${shape.feed_style}</b></span>
-            <span>dial <b class="text-dim">${shape.label}</b></span>
-          </div>
-          <div class="text-[12px] text-faint">${shape.opening_reading
-            ? "The number you typed is recorded as the balance right now, so the dial reads immediately."
-            : "No reading is recorded yet — a made-up 0% against a cycle already half gone would badge it USE IT OR LOSE IT on day one. Type the balance in when you know it."}</div>
-        </div>
-
-        ${errorList.length ? html`<div class="flex flex-col gap-1">
-          ${errorList.map((line,i)=>html`<div key=${i} class="text-[12px]" style=${{color:COLORS.conserve}}>${line}</div>`)}
-        </div>` : null}
-
-        <div class="flex items-center gap-3">
-          <button class="text-[12px] font-bold uppercase tracking-[.12em] border border-[#00E5FF] text-[#00E5FF] rounded px-4 py-1.5 disabled:opacity-40"
-            disabled=${adding} onClick=${submitCustom}>${adding?"adding…":`Add ${(d.name||"").trim()||"it"}`}</button>
-          <button class="text-[12px] uppercase tracking-[.08em] text-faint hover:text-ink" onClick=${closeCustom}>Cancel</button>
-        </div>
+            <div class="flex flex-col min-w-0 flex-1 gap-0.5">
+              <div class="text-[13px] font-semibold truncate text-ink">${row.label}</div>
+              <div class="text-[11px] mono text-dim truncate">${ended ? `Ended ${ended}` : "Canceled"}</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" class="settings-plan-action" onClick=${()=>openRow(localKey, "timeline")}>History</button>
+              <button type="button" class="settings-plan-action" onClick=${()=>openRow(localKey, "plan")}>Reactivate</button>
+            </div>
+          </div>`;
+        })}
       </div>`}
-      ${customMsg?html`<div class="text-[12px] mt-2" style=${{color:customMsg.startsWith("added")?COLORS.ready:COLORS.conserve}}>${customMsg}</div>`:null}
-      <div class="text-[12px] text-faint mt-1.5">No connector knows this platform, so nothing reads it for you: the balance you type is the measurement. Already in the list above? Add it there instead — a preset can be fed automatically.</div>
-      `; })()}
-    </div>`:null}
+    </div>` : null}
 
   </div>`;
 }
@@ -2701,13 +3037,25 @@ function writeUltraLayout(layout) {
 }
 
 // Which tools are active and which are paid, keyed by display name — the two
-// filters the automatic Ultra layout applies. Settings uses the same pair to
-// start its placement list from exactly what Ultra shows.
-function ultraToolFlags(tools, valueRows) {
+// filters the automatic Ultra layout applies. Also excludes any tool whose
+// linked server subscription is canceled so legacy stores never leak canceled
+// tools onto Ultra.
+function ultraToolFlags(tools, valueRows, subscriptions = null, subscriptionTools = null) {
   const activeTools = {};
+  const subById = new Map((subscriptions || []).map((s) => [s.id, s]));
+  const subsByToolId = new Map();
+  for (const link of subscriptionTools || []) {
+    const sub = subById.get(link.subscription_id);
+    if (!sub) continue;
+    const list = subsByToolId.get(link.tool_id) || [];
+    list.push(sub);
+    subsByToolId.set(link.tool_id, list);
+  }
   for (const tool of tools || []) {
     const name = /^codex(?: cli)?$/i.test(tool.name || "") ? "ChatGPT" : tool.name;
-    activeTools[name] = tool.is_active !== false;
+    const linked = subsByToolId.get(tool.id) || [];
+    const onlyCanceled = linked.length > 0 && linked.every((s) => s.status === "canceled");
+    activeTools[name] = tool.is_active !== false && !onlyCanceled;
   }
   const paidTools = {};
   for (const row of valueRows) {
@@ -2715,116 +3063,6 @@ function ultraToolFlags(tools, valueRows) {
     for (const tool of row.tools || []) paidTools[tool] = paid;
   }
   return { activeTools, paidTools };
-}
-
-// TT-079 — Ultra placement in Settings. One row per active tool: Stage, Rail or
-// Off, and an order within each surface. Until a list is saved Ultra runs its
-// automatic layout and this list starts from what that layout shows; once
-// saved it is an allowlist, so a tool left off (or added later) stays off Ultra.
-// Stage is offered only to a tool that can draw a ring, and Rail only to one
-// with a number that is not a window.
-function UltraPlacementSettings({ tools, rollups, ultraPlacement, valueRows, sb, onChanged }) {
-  const saved = useMemo(() => ultraPlacementByName(ultraPlacement, tools), [ultraPlacement, tools]);
-  const { activeTools, paidTools } = ultraToolFlags(tools, valueRows);
-  const candidates = (rollups || []).filter((r) => activeTools[r.tool] !== false);
-  const options = Object.fromEntries(candidates.map((r) => [r.tool, ultraPlacementOptions(r)]));
-  const start = () => {
-    if (saved) {
-      const listed = (surface) => [...saved.entries()]
-        .filter(([tool, p]) => p.surface === surface && options[tool])
-        .sort((a, b) => a[1].position - b[1].position).map(([tool]) => tool);
-      return { stage: listed("stage"), rail: listed("rail") };
-    }
-    const auto = ultraPlacementFromLayout(ultraLayoutModel(rollups, { ...readUltraLayout(), activeTools, paidTools }));
-    return { stage: auto.stage.filter((t) => options[t]?.canStage), rail: auto.rail.filter((t) => options[t]?.canRail) };
-  };
-  const baseline = JSON.stringify(start());
-  const [draft, setDraft] = useState(start);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  // A refresh that changes the starting list follows it only while nothing is
-  // being edited; the 30s poll must never undo a half-made arrangement.
-  const lastBaseline = useRef(baseline);
-  useEffect(() => {
-    const prior = lastBaseline.current;
-    lastBaseline.current = baseline;
-    setDraft((d) => JSON.stringify(d) === prior ? JSON.parse(baseline) : d);
-  }, [baseline]);
-  const dirty = JSON.stringify(draft) !== baseline;
-  const off = candidates.map((r) => r.tool).filter((t) => !draft.stage.includes(t) && !draft.rail.includes(t)).sort((a, b) => a.localeCompare(b));
-
-  const setSurface = (tool, surface) => setDraft((d) => {
-    const next = { stage: d.stage.filter((t) => t !== tool), rail: d.rail.filter((t) => t !== tool) };
-    if (surface !== "off") next[surface] = [...next[surface], tool];
-    return next;
-  });
-  const move = (surface, index, delta) => setDraft((d) => {
-    const list = [...d[surface]];
-    const to = index + delta;
-    if (to < 0 || to >= list.length) return d;
-    [list[index], list[to]] = [list[to], list[index]];
-    return { ...d, [surface]: list };
-  });
-  const write = async (entries) => {
-    setBusy(true); setErr("");
-    try {
-      const { error } = await sb.rpc("set_ultra_placement", { p_entries: entries });
-      if (error) throw error;
-      onChanged?.();
-    } catch (e) { setErr(e.message || "save failed"); }
-    finally { setBusy(false); }
-  };
-  const save = () => {
-    const entries = [];
-    for (const surface of ["stage", "rail"]) {
-      draft[surface].forEach((name, position) => {
-        for (const t of tools || []) if (displayToolName(t.name) === name) entries.push({ tool_id: t.id, surface, position });
-      });
-    }
-    write(entries);
-  };
-
-  const row = (tool, surface, index, count) => {
-    const opt = options[tool] || { canStage: false, canRail: false };
-    const choice = (value, label, enabled) => html`<button type="button" role="radio" aria-checked=${surface===value}
-      disabled=${!enabled || busy} onClick=${()=>setSurface(tool, value)}
-      title=${!enabled ? (value==="stage" ? "draws no ring, so it has no stage form" : "only has windows, which have no rail form") : undefined}
-      class=${`ultra-placement-choice ${surface===value?"is-on":""}`}>${label}</button>`;
-    return html`<div class="ultra-placement-row" key=${tool}>
-      <${ToolIcon} tool=${tool} size=${20}/>
-      <span class="ultra-placement-name">${tool}</span>
-      ${surface !== "off" ? html`<span class="ultra-placement-order">
-        <button type="button" aria-label=${`move ${tool} up`} disabled=${busy || index === 0} onClick=${()=>move(surface, index, -1)}>↑</button>
-        <button type="button" aria-label=${`move ${tool} down`} disabled=${busy || index === count - 1} onClick=${()=>move(surface, index, 1)}>↓</button>
-      </span>` : html`<span class="ultra-placement-order"></span>`}
-      <span class="ultra-placement-choices" role="radiogroup" aria-label=${`${tool} on Ultra`}>
-        ${choice("stage", "Stage", opt.canStage)}${choice("rail", "Rail", opt.canRail)}${choice("off", "Off", true)}
-      </span>
-    </div>`;
-  };
-  const group = (label, list, surface) => html`<div class="ultra-placement-group">
-    <div class="ultra-placement-group-label">${label}</div>
-    ${list.length ? list.map((tool, i) => row(tool, surface, i, list.length))
-      : html`<div class="text-[12px] text-faint">Nothing here.</div>`}
-  </div>`;
-
-  return html`<div class="ultra-placement mt-6 mb-6">
-    <div class="flex items-baseline gap-3.5 border-b border-line pb-2 mb-3">
-      <div class="text-[12px] tracking-[.24em] uppercase text-ink font-bold">Ultra</div>
-      <span class="text-[12px] text-faint">${saved
-        ? "Ultra shows only the tools placed here, in this order."
-        : "Automatic for now. This list is what Ultra shows today; saving it makes it the whole list, so anything off, or added later, stays off Ultra."}</span>
-    </div>
-    ${group("Stage", draft.stage, "stage")}
-    ${group("Rail", draft.rail, "rail")}
-    ${off.length ? group("Off", off, "off") : null}
-    <div class="flex items-center gap-3 mt-3">
-      <button type="button" class="ultra-placement-save" disabled=${busy || (saved && !dirty)} onClick=${save}>${saved ? "Save order" : "Save this list"}</button>
-      ${dirty ? html`<button type="button" class="ultra-placement-link" disabled=${busy} onClick=${()=>setDraft(JSON.parse(baseline))}>Undo changes</button>` : null}
-      ${saved ? html`<button type="button" class="ultra-placement-link" disabled=${busy} onClick=${()=>write([])}>Back to automatic</button>` : null}
-      ${err ? html`<span class="text-[12px]" style=${{color:COLORS.critical}}>${err}</span>` : null}
-    </div>
-  </div>`;
 }
 
 function buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now }) {
@@ -2915,7 +3153,65 @@ function UltraRenewalBadge({ mark, tool, onOpen, className = "" }) {
 // Ultra's checked-in production gauge, kept as the normal-state foundation:
 // bare 440px rings on the canvas, a large status glyph, and the provider mark
 // as the refresh action. The glyph is now the separate detail trigger.
-function UltraGauge({ g, onRefreshTool, onStatus, flashNonce, mark, onRenewal }) {
+function UltraResetBadge({ bucket, tool, now, onOpen }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const m = resetCreditsBadgeModel(bucket, now?.getTime?.() ?? Date.now());
+  const multiple = !!m && (m.count > 1 || (m.items && m.items.length > 1));
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  if (!m) return null;
+  const title = multiple
+    ? `${m.shortText} available. Click to see expirations`
+    : (m.expiryText ? `${m.shortText} available · ${m.expiryText}` : `${m.shortText} available`);
+  const onClick = (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (multiple) setOpen((v) => !v);
+    else onOpen?.();
+  };
+  return html`<div ref=${wrapRef} class=${`ultra-reset-under-icon ${tool === "Claude Enterprise" ? "is-enterprise" : ""}`}>
+    <button type="button" class=${`ultra-reset-badge ${m.urgent ? "is-urgent" : ""}`}
+      aria-label=${title} title=${title} aria-expanded=${multiple ? open : undefined}
+      onClick=${onClick}>
+      <span>↻ ${m.shortText}${multiple ? " ▾" : ""}</span>
+      ${!multiple && m.expiryText ? html`<small>${m.expiryText}</small>` : null}
+    </button>
+    ${multiple && open ? html`<div class="ultra-reset-popover" role="dialog" aria-label=${`${tool} reset credit expirations`}
+      onClick=${(e)=>e.stopPropagation()}>
+      ${m.items.map((it) => html`<div key=${it.id} class=${`ultra-reset-popover-row ${it.urgent ? "is-urgent" : ""}`}>
+        <span class="ultra-reset-popover-title">${it.title || "Reset"}</span>
+        <span>${it.fullExpiryText}</span>
+      </div>`)}
+    </div>` : null}
+  </div>`;
+}
+
+function UltraCreditChip({ bucket, now, onOpen }) {
+  const m = dialCreditChipModel(bucket, now?.getTime?.() ?? Date.now());
+  if (!m) return null;
+  const label = m.label === "extra allowance" ? "extra"
+    : /flow/i.test(m.label || "") ? "flow"
+    : "credits";
+  const exp = m.secondsLeft != null ? ` · ${fmtDur(m.secondsLeft)}` : "";
+  const title = `${bucket.label}: ${m.amountText}${exp}`;
+  return html`<button type="button" class=${`ultra-credit-chip ${m.urgent ? "is-urgent" : ""}`}
+    aria-label=${title} title=${title}
+    onClick=${(e)=>{ e.stopPropagation(); onOpen?.(); }}>
+    <span>${m.amountText}</span>
+    <span class="text-dim font-normal">${label}${m.urgent ? exp : ""}</span>
+  </button>`;
+}
+
+function UltraGauge({ g, now, onRefreshTool, onStatus, flashNonce, mark, onRenewal }) {
   const stale = rollupIsStale(g);
   const winModel = (b) => {
     const model = windowRingModel(b);
@@ -2958,7 +3254,7 @@ function UltraGauge({ g, onRefreshTool, onStatus, flashNonce, mark, onRenewal })
   const ringLabel = (text, radius, windowModel) => {
     const label = windowModel?.ghost && text === "5-hour" ? "5-HOUR · LAST READ" : text;
     return html`<div class="ultra-ring-label" style=${{top:`calc(50% - ${radius * 4.4}px)`, color:windowModel?.ghost?COLORS.staleRing:undefined}}
-      title=${windowModel?.ghost?"the window rolled over — this is the last reading, not the current one":undefined}>${label}</div>`;
+      title=${windowModel?.ghost?"the window rolled over; this is the last reading, not the current one":undefined}>${label}</div>`;
   };
 
   // .72 on top of an already-dark stale grey is what made a stale dial vanish.
@@ -2974,6 +3270,7 @@ function UltraGauge({ g, onRefreshTool, onStatus, flashNonce, mark, onRenewal })
       </svg>` : html`<span aria-hidden="true">${glyph}</span>`}
     </button>
     <${UltraRenewalBadge} mark=${mark} tool=${g.tool} onOpen=${onRenewal}/>
+    <${UltraCreditChip} bucket=${g.bonusPool} now=${now} onOpen=${()=>onStatus?.(g)}/>
     <div class="ultra-ring-canvas">
       <svg viewBox="0 0 100 100" width="440" height="440" style=${{transform:"rotate(-90deg)",overflow:"visible"}} aria-hidden="true">
         <defs>
@@ -3024,14 +3321,16 @@ function UltraGauge({ g, onRefreshTool, onStatus, flashNonce, mark, onRenewal })
       </div>` : null}
       <button type="button" class="ultra-provider-refresh-bare" data-refresh-logo="true"
         onClick=${(event)=>{event.stopPropagation();event.preventDefault();onRefreshTool?.(g);}}
-        aria-label=${`Open ${g.tool}`} title=${openUrlFor(g.tool) ? `Open ${g.tool} — ${openUrlFor(g.tool).replace(/^https:\/\//, "")}` : `Refresh ${g.tool}`}>
+        aria-label=${`Open ${g.tool}`} title=${openUrlFor(g.tool) ? `Open ${g.tool}: ${openUrlFor(g.tool).replace(/^https:\/\//, "")}` : `Refresh ${g.tool}`}>
         ${/* Full size on every gauge again. Shrinking this to 68 was a
              workaround for the fable ring sitting at r14, which left only a
              92px hole; fable now rides at r22 and the hole is 163px, so the
              mark clears it by 26px a side without being made small. */''}
         <${ToolIcon} tool=${g.tool} size=${110}/>
+        ${g.tool === "Claude Enterprise" ? html`<span class="ultra-enterprise-tag mono">Enterprise</span>` : null}
         ${flashNonce ? html`<span key=${flashNonce} class="flash-ping"></span>` : null}
       </button>
+      <${UltraResetBadge} bucket=${g.resetCredits} tool=${g.tool} now=${now} onOpen=${()=>onStatus?.(g)}/>
     </div>
   </div>`;
 }
@@ -3138,7 +3437,7 @@ function UltraPoolGauge({ entry, now, onRefreshTool, onStatus, flashNonce, mark,
       <div class="ultra-pool-center">
         <button type="button" class="ultra-pool-mark" data-refresh-logo="true"
           onClick=${(event)=>{event.stopPropagation();event.preventDefault();onRefreshTool?.(rollup);}}
-          aria-label=${`Open ${tool}`} title=${openUrlFor(tool) ? `Open ${tool} — ${openUrlFor(tool).replace(/^https:\/\//, "")}` : `Refresh ${tool}`}>
+          aria-label=${`Open ${tool}`} title=${openUrlFor(tool) ? `Open ${tool}: ${openUrlFor(tool).replace(/^https:\/\//, "")}` : `Refresh ${tool}`}>
           <${ToolIcon} tool=${tool} size=${96}/>
           ${flashNonce ? html`<span key=${flashNonce} class="flash-ping"></span>` : null}
         </button>
@@ -3159,23 +3458,24 @@ function UltraPoolGauge({ entry, now, onRefreshTool, onStatus, flashNonce, mark,
 //     cents and the currency;
 //   · when a tool puts up more than one number, the logo no longer says which
 //     is which, so those rows name their bucket (derive sets `showLabel`).
-function UltraCreditRail({ credits, now, onRefresh, marks, onRenewal }) {
+function UltraCreditRail({ credits, now, onRefresh, marks, onRenewal, editLayout = false, placementOptions = {}, dragState = null, onDragStart, onDragMove, onDragEnd, onFlip, onHide }) {
   if (!credits.length) return null;
   // One mark per tool on the rail: HeyGen owns two rows and a review is about
   // the charge, not the bucket, so only the first row of a tool wears it.
   const marked = new Set();
+  const editedTools = new Set();
   return html`<aside class="ultra-credit-rail" aria-label="Credit pools">
     <div class="ultra-credit-list">
       ${credits.map((entry) => {
         const { tool, rollup, bucket, autoRefreshed } = entry;
         const mark = marks?.[tool] && !marked.has(tool) ? marks[tool] : null;
         if (mark) marked.add(tool);
+        const firstForTool = !editedTools.has(tool);
+        editedTools.add(tool);
+        const opt = placementOptions?.[tool] || { canStage: false, canRail: true };
+        const isDragging = editLayout && dragState?.surface === "rail" && dragState?.fromTool === tool;
+        const isDropOver = editLayout && dragState?.surface === "rail" && dragState?.overTool === tool && dragState?.fromTool !== tool;
         const stale = rollupIsStale(rollup) || !!bucket.is_stale;
-        // A pool that overflowed the stage's capacity keeps its RING here, just
-        // small. Without this, whether a prepaid balance shows its fraction
-        // would depend on how many window dials happened to fit — and on Sean's
-        // board today three of them fill row one exactly, so every pool he
-        // creates would land here and the ring would never be seen at all.
         const pool = isPoolGauge(bucket);
         const ring = pool ? poolDialState(entry, now) : null;
         const seconds = liveLeft(bucket, now);
@@ -3184,34 +3484,38 @@ function UltraCreditRail({ credits, now, onRefresh, marks, onRenewal }) {
         const atRisk = daysLeft != null && daysLeft < 7 && (available != null ? available > 50 : true);
         const color = ring ? ring.color : (stale ? COLORS.stale : (atRisk ? COLORS.heat : COLORS.ready));
         const balance = formatBalance(bucket.remaining, bucket.unit);
-        // The bucket's own reading, never the rollup's. Staleness is TOOL-level
-        // on purpose — bucket_status documents it: "a fresh sibling vouches for
-        // the source; a never-fed bucket is stale on its own". That decides
-        // WHETHER to flag the row. It does not decide what age to print on it.
-        // rollup.lastMeasuredAt is the newest measured_at across every bucket the
-        // tool owns (derive.js:622), and this row is about exactly one of them,
-        // so a pool that has never been read was borrowing a sibling's timestamp
-        // and announcing "stale · just now" — a dial claiming a fresh age for a
-        // reading it does not have. Live on ChatGPT's usage-credits pool, whose
-        // weekly cap is fed every few minutes by the helper. fmtAge(null) is
-        // already "never", which is the true answer.
         const countdown = stale ? `stale · ${fmtAge(bucket.measured_at, now)}`
           : bucket.reset_at && seconds != null ? `${bucket.rollover ? "resets" : "expires"} in ${fmtDur(seconds)}`
           : bucket.remaining == null ? "no reading"
           : pool && bucket.allotment != null ? `of ${formatBalance(bucket.allotment, bucket.unit)} · no expiry`
           : "no expiry";
         const icon = html`<${ToolIcon} tool=${tool} size=${pool ? 42 : 56}/>`;
-        return html`<div class="ultra-credit-compact" key=${entry.id}>
+        return html`<div class=${`ultra-credit-compact ${editLayout?"is-editing":""} ${isDragging?"is-dragging":""} ${isDropOver?"is-drop-over":""}`}
+          key=${entry.id}
+          data-ultra-edit-surface=${editLayout ? "rail" : undefined}
+          data-ultra-edit-tool=${editLayout ? tool : undefined}
+          onPointerDown=${editLayout ? (e)=>onDragStart?.("rail", tool, e) : undefined}
+          onPointerMove=${editLayout ? onDragMove : undefined}
+          onPointerUp=${editLayout ? onDragEnd : undefined}
+          onPointerCancel=${editLayout ? onDragEnd : undefined}>
+          ${editLayout && firstForTool ? html`<div class="ultra-edit-controls is-rail">
+            <span class="ultra-edit-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
+            ${opt.canStage && opt.canRail ? html`<button type="button" class="ultra-edit-btn"
+              title=${`Move ${tool} to Stage`} aria-label=${`Move ${tool} to Stage`}
+              onPointerDown=${(e)=>e.stopPropagation()}
+              onClick=${(e)=>{ e.stopPropagation(); onFlip?.(tool); }}>⇄</button>` : null}
+            <button type="button" class="ultra-edit-btn is-hide"
+              title=${`Hide ${tool} from Ultra`} aria-label=${`Hide ${tool} from Ultra`}
+              onPointerDown=${(e)=>e.stopPropagation()}
+              onClick=${(e)=>{ e.stopPropagation(); onHide?.(tool); }}>✕</button>
+          </div>` : null}
           <div class=${`ultra-credit-icon-compact ${pool?"is-pool":""}`}>
             ${ring ? html`<${PoolRing} size=${62} r=${46} stroke=${8} fillPct=${ring.fill} color=${ring.color} dim=${ring.stale}/>` : null}
-            ${/* TT-098: a rail icon opens the tool too (onRefresh is refreshTool,
-                 which opens openUrlFor and asks the helper to run). One with no
-                 known page stays a refresh, and only when it auto-refreshes. */''}
-            ${openUrlFor(tool) || autoRefreshed ? html`<button type="button" onClick=${()=>onRefresh?.(rollup)}
+            ${!editLayout && (openUrlFor(tool) || autoRefreshed) ? html`<button type="button" onClick=${()=>onRefresh?.(rollup)}
               aria-label=${openUrlFor(tool) ? `Open ${tool}` : `Refresh ${tool}`}
-              title=${openUrlFor(tool) ? `Open ${tool} — ${openUrlFor(tool).replace(/^https:\/\//, "")}` : `Refresh ${tool}`}>${icon}</button>` : icon}
+              title=${openUrlFor(tool) ? `Open ${tool}: ${openUrlFor(tool).replace(/^https:\/\//, "")}` : `Refresh ${tool}`}>${icon}</button>` : icon}
             ${autoRefreshed ? html`<sup title="auto-refreshed">*</sup>` : null}
-            <${UltraRenewalBadge} mark=${mark} tool=${tool} onOpen=${onRenewal} className="is-rail"/>
+            ${!editLayout ? html`<${UltraRenewalBadge} mark=${mark} tool=${tool} onOpen=${onRenewal} className="is-rail"/>` : null}
           </div>
           <div class="ultra-credit-balance-compact mono" style=${{color}}>${balance}</div>
           <div class="ultra-credit-countdown-compact" style=${{color}}>
@@ -3316,7 +3620,82 @@ function UltraValueDetail({ output, color }) {
   </section>`;
 }
 
-function UltraFocusedDetail({ gauge, valueRow, now, burn, creditGrants }) {
+// "Also reported": everything a source sent that no reader maps (migration 63,
+// observed-lib.mjs decides what is listed and how it reads). Track turns a
+// number into a pool on this tool, which the helper then fills like any other;
+// Ignore puts a field away. Nothing listed here draws as a gauge on its own.
+function AlsoReported({ observations, sb, onChanged, compact = false, onOpenPlan }) {
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const [showIgnored, setShowIgnored] = useState(false);
+  // Track asks for a name first: the pool keeps it, and a source's own field
+  // name is not always one a person would choose.
+  const [naming, setNaming] = useState(null);
+  const m = observedModel(observations, Date.now());
+  if (!m.any) return null;
+  const act = async (id, fn, args) => {
+    setBusy(id); setErr(null);
+    try {
+      const { error } = await sb.rpc(fn, args);
+      if (error) setErr(error.message || String(error));
+      else if (onChanged) await onChanged();
+    } catch (e) { setErr(String(e?.message || e)); }
+    finally { setBusy(null); }
+  };
+  const line = (r, actions) => html`<li key=${r.id} class="also-reported-row">
+    <span class="also-reported-name">${r.title}</span>
+    <span class="also-reported-value mono">${r.valueText}</span>
+    ${compact ? null : html`<span class="also-reported-seen text-dim" title=${`from ${r.sourceText}`}>${r.seenText || ""}</span>`}
+    <span class="also-reported-actions">${actions}</span>
+  </li>`;
+  const btn = (label, title, onClick, id) => html`<button type="button" class="also-reported-btn" title=${title}
+    disabled=${busy === id} onClick=${onClick}>${label}</button>`;
+  return html`<div class=${`also-reported ${compact ? "is-compact" : ""}`}>
+    <div class="also-reported-head">
+      <span class="settings-module-title">Also reported</span>
+      ${m.count ? html`<span class="also-reported-count mono">${m.count}</span>` : null}
+      ${compact ? null : html`<span class="text-dim also-reported-sub">Sent by the same source that fills this tool's dials. Track adds one as its own pool.</span>`}
+    </div>
+    ${err ? html`<div class="settings-drawer-banner is-err" role="alert"><span>${err}</span></div>` : null}
+    ${m.facts.length ? html`<ul class="also-reported-facts">
+      ${m.facts.map((f) => html`<li key=${f.id}>
+        <span>${f.text}</span>
+        ${onOpenPlan && !compact ? html`<button type="button" class="also-reported-btn" onClick=${onOpenPlan}>Open plan</button>` : null}
+        ${compact ? null : btn("Ignore", "Stop listing this", () => act(f.id, "set_observation_status", { p_id: f.id, p_status: "ignored" }), f.id)}
+      </li>`)}
+    </ul>` : null}
+    ${m.found.length ? html`<ul class="also-reported-list">
+      ${m.found.map((r) => line(r, html`
+        ${naming?.id === r.id ? html`<form class="also-reported-name-form" onSubmit=${(e) => {
+            e.preventDefault();
+            const p_label = naming.text.trim();
+            setNaming(null);
+            act(r.id, "track_observation", { p_id: r.id, p_label: p_label || null });
+          }}>
+          <input class="also-reported-name-input" aria-label="Name for this pool" maxLength=${80} autoFocus
+            value=${naming.text} onInput=${(e) => setNaming({ id: r.id, text: e.target.value })}/>
+          <button type="submit" class="also-reported-btn">Add</button>
+          <button type="button" class="also-reported-btn" onClick=${() => setNaming(null)}>Cancel</button>
+        </form>` : html`
+        ${r.canTrack ? btn("Track", "Add this as a pool on this tool. The next reading fills it.", () => setNaming({ id: r.id, text: r.title }), r.id) : null}
+        ${btn("Ignore", "Stop listing this", () => act(r.id, "set_observation_status", { p_id: r.id, p_status: "ignored" }), r.id)}`}`))}
+    </ul>` : null}
+    ${!compact && m.tracked.length ? html`<ul class="also-reported-list is-tracked">
+      ${m.tracked.map((r) => line(r, html`<span class="also-reported-tag">tracked</span>
+        ${btn("Stop", "Stop writing this field. The pool and its history stay.", () => act(r.id, "set_observation_status", { p_id: r.id, p_status: "found" }), r.id)}`))}
+    </ul>` : null}
+    ${!compact && m.emptyText ? html`<p class="also-reported-empty text-dim">${m.emptyText}</p>` : null}
+    ${!compact && m.ignored.length ? html`<div class="also-reported-ignored">
+      <button type="button" class="also-reported-btn" aria-expanded=${showIgnored} onClick=${() => setShowIgnored((v) => !v)}>
+        ${showIgnored ? "Hide" : "Show"} ${m.ignored.length} ignored</button>
+      ${showIgnored ? html`<ul class="also-reported-list">
+        ${m.ignored.map((r) => line(r, btn("Restore", "List this again", () => act(r.id, "set_observation_status", { p_id: r.id, p_status: "found" }), r.id)))}
+      </ul>` : null}
+    </div>` : null}
+  </div>`;
+}
+
+function UltraFocusedDetail({ gauge, valueRow, now, burn, creditGrants, observations, sb, onChanged }) {
   // Same money the Settings row counts (TT-078): the focus panel used to see
   // the local ledger only, so its True Cost was strictly weaker than Settings'.
   const entries = walletAwareCashEntries({
@@ -3326,9 +3705,26 @@ function UltraFocusedDetail({ gauge, valueRow, now, burn, creditGrants }) {
     burn,
   });
   const detail = ultraFocusDetailModel(gauge, valueRow, entries, now.getTime());
+  const nowMs = now.getTime();
+  const resetInfo = resetCreditsBadgeModel(gauge?.resetCredits, nowMs);
+  const bonusInfo = dialCreditChipModel(gauge?.bonusPool, nowMs);
   return html`<div class="ultra-focused-detail">
     <${UltraAvailabilityBars} windows=${detail.windows} now=${now}/>
+    ${(resetInfo || bonusInfo) ? html`<div class="ultra-credits-strip">
+      ${resetInfo ? html`<span class="ultra-credits-strip-item" style=${{color:resetInfo.urgent?COLORS.heat:COLORS.ignite}}>
+        <strong>↻ ${resetInfo.shortText}</strong>
+        ${resetInfo.items?.length > 1
+          ? html`<span class="text-dim">(${resetInfo.items.map((it) => (it.expiryText || it.fullExpiryText).replace(/^exp\s+/, "")).join(" · ")})</span>`
+          : resetInfo.expiryText ? html`<span class="text-dim">(${resetInfo.expiryText})</span>` : null}
+      </span>` : null}
+      ${bonusInfo ? html`<span class="ultra-credits-strip-item">
+        <span>${gauge.bonusPool.label}:</span>
+        <strong>${bonusInfo.amountText}</strong>
+        ${bonusInfo.secondsLeft != null ? html`<span class="text-dim">(resets in ${fmtDur(bonusInfo.secondsLeft)})</span>` : null}
+      </span>` : null}
+    </div>` : null}
     <${UltraValueDetail} output=${detail.output} color=${VERDICT_COLOR[valueRow?.verdict] || COLORS.ready}/>
+    <${AlsoReported} observations=${observations} sb=${sb} onChanged=${onChanged} compact=${true}/>
   </div>`;
 }
 
@@ -3344,37 +3740,144 @@ function UltraStageNote({ state }) {
   </div>`;
 }
 
-function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, creditGrants, subscriptions, subscriptionTools, subscriptionWindowCost, now, onRefresh, renewals, onFocusSubscription, ultraPlacement }) {
-  const [prefs] = useState(readUltraLayout);
+function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, creditGrants, subscriptions, subscriptionTools, subscriptionWindowCost, now, onRefresh, renewals, onFocusSubscription, ultraPlacement, observations, slugByToolId, sb, onChanged, editLayout = false, onExitEdit }) {
+  const [prefs, setPrefs] = useState(readUltraLayout);
+  const maxCols = prefs.stageCols === 3 ? 3 : 4;
+  const setStageCols = (cols) => setPrefs((prev) => {
+    const next = { ...prev, stageCols: cols };
+    writeUltraLayout(next);
+    return next;
+  });
   const [focusedId, setFocusedId] = useState(null);
   const [flash, setFlash] = useState({ tool:null, n:0 });
-  // Renewal marks (TT-083): which dials, rings and rail rows wear the mark, and
-  // where its click goes. Keyed by tools.name, the same string a rollup's `tool`
-  // carries, so the lookup below is direct.
+  const [optimisticLists, setOptimisticLists] = useState(null);
+  const [editErr, setEditErr] = useState("");
+  const [dragState, setDragState] = useState(null);
+  const dragRef = useRef(null);
   const marks = useMemo(() => renewalMarks(renewals), [renewals]);
   const openRenewal = (mark) => onFocusSubscription?.(mark.subscriptionId);
   const valueRows = buildUltraValueRows({ tools, settings, rollups, burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionWindowCost, now });
-  const { activeTools, paidTools } = ultraToolFlags(tools, valueRows);
+  const { activeTools, paidTools } = ultraToolFlags(tools, valueRows, subscriptions, subscriptionTools);
+  const savedPlacement = useMemo(() => ultraPlacementByName(ultraPlacement, tools), [ultraPlacement, tools]);
+  const effectivePlacement = useMemo(() => {
+    if (!optimisticLists) return savedPlacement;
+    const map = new Map();
+    optimisticLists.stage.forEach((tool, position) => map.set(tool, { surface: "stage", position }));
+    optimisticLists.rail.forEach((tool, position) => map.set(tool, { surface: "rail", position }));
+    return map;
+  }, [optimisticLists, savedPlacement]);
   const layout = ultraLayoutModel(rollups, {
     gaugeOrder: prefs.gaugeOrder,
     creditOrder: prefs.creditOrder,
     densityRows: prefs.densityRows,
     activeTools,
     paidTools,
-    placement: ultraPlacementByName(ultraPlacement, tools),
+    placement: effectivePlacement,
   });
+  const candidates = (rollups || []).filter((r) => activeTools[r.tool] !== false);
+  const placementOptions = Object.fromEntries(candidates.map((r) => [r.tool, ultraPlacementOptions(r)]));
+  const currentLists = useMemo(() => {
+    if (optimisticLists) return optimisticLists;
+    if (savedPlacement) {
+      const listed = (surface) => [...savedPlacement.entries()]
+        .filter(([tool, p]) => p.surface === surface && placementOptions[tool])
+        .sort((a, b) => a[1].position - b[1].position)
+        .map(([tool]) => tool);
+      return { stage: listed("stage"), rail: listed("rail") };
+    }
+    const auto = ultraPlacementFromLayout(layout);
+    return {
+      stage: auto.stage.filter((t) => placementOptions[t]?.canStage),
+      rail: auto.rail.filter((t) => placementOptions[t]?.canRail),
+    };
+  }, [optimisticLists, savedPlacement, layout, candidates.map((r) => r.tool).join("|")]);
+  const hiddenTools = candidates
+    .map((r) => r.tool)
+    .filter((t) => !currentLists.stage.includes(t) && !currentLists.rail.includes(t))
+    .sort((a, b) => a.localeCompare(b));
+  const placementSig = JSON.stringify(ultraPlacement || []);
+  useEffect(() => { setOptimisticLists(null); }, [placementSig]);
+  useEffect(() => {
+    if (editLayout) setFocusedId(null);
+    else { setDragState(null); dragRef.current = null; setEditErr(""); }
+  }, [editLayout]);
+  useEffect(() => {
+    if (!editLayout) return;
+    const onKey = (e) => { if (e.key === "Escape") onExitEdit?.(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [editLayout, onExitEdit]);
+  const commitLayout = async (nextLists) => {
+    if (!sb) return;
+    setOptimisticLists(nextLists);
+    setEditErr("");
+    try {
+      const entries = ultraEditToEntries(nextLists, tools);
+      const { error } = await sb.rpc("set_ultra_placement", { p_entries: entries });
+      if (error) throw error;
+      onChanged?.();
+    } catch (e) {
+      setOptimisticLists(null);
+      setEditErr(`Layout not saved: ${e.message || "unknown error"}`);
+    }
+  };
+  const onEditHide = (tool) => commitLayout(ultraEditHide(currentLists, tool));
+  const onEditShow = (tool) => commitLayout(ultraEditShow(currentLists, tool, placementOptions[tool]));
+  const onEditFlip = (tool) => commitLayout(ultraEditFlip(currentLists, tool, placementOptions[tool]));
+  const editTargetAt = (x, y, surface) => {
+    const el = document.elementFromPoint(x, y)?.closest?.(`[data-ultra-edit-surface="${surface}"]`);
+    return el?.dataset?.ultraEditTool || null;
+  };
+  const onEditDragStart = (surface, tool, e) => {
+    if (!editLayout) return;
+    if (e.target.closest?.("button")) return;
+    e.preventDefault();
+    dragRef.current = { surface, fromTool: tool, startX: e.clientX, startY: e.clientY, dragging: false };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+  };
+  const onEditDragMove = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (!d.dragging && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 8) return;
+    d.dragging = true;
+    const overTool = editTargetAt(e.clientX, e.clientY, d.surface);
+    setDragState({ surface: d.surface, fromTool: d.fromTool, overTool });
+  };
+  const onEditDragEnd = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (d.dragging) {
+      const toTool = editTargetAt(e.clientX, e.clientY, d.surface);
+      if (toTool && toTool !== d.fromTool) {
+        commitLayout(ultraEditReorder(currentLists, d.surface, d.fromTool, toTool));
+      }
+    }
+    dragRef.current = null;
+    setDragState(null);
+  };
   // TT-072. Window dials first, then pool rings into whatever room is left in
   // the same capacity, then everything that still has no ring goes to the rail.
   // Focus is keyed on the SLOT, not the tool name: one tool can now own two pool
   // rings, and two dials that both answer to "HeyGen" would open together.
   const stage = ultraStageSlots(layout);
+  // Fold Google Flow's credit balance onto Antigravity's dial chip when
+  // Antigravity is on stage, so Flow credits stay visible without claiming a
+  // separate rail column beside the 4-dial row.
+  const flowRollup = (rollups || []).find((r) => r.tool === "Google Flow");
+  const flowCreditBucket = flowRollup?.buckets?.find((b) => b.unit === "credits" && b.remaining != null) || flowRollup?.buckets?.[0] || null;
+  const agyOnStage = stage.slots.some((s) => s.tool === "Antigravity");
+  if (agyOnStage && flowCreditBucket) {
+    for (const s of stage.slots) {
+      if (s.tool === "Antigravity" && s.rollup && !s.rollup.bonusPool) {
+        s.rollup = { ...s.rollup, bonusPool: { ...flowCreditBucket, label: "flow credits" } };
+      }
+    }
+    stage.railEntries = stage.railEntries.filter((e) => e.tool !== "Google Flow");
+  }
   const stageState = ultraStageState({ tools, activeTools, layout });
   const slotIds = stage.slots.map((slot) => slot.id).join("|");
   useEffect(() => {
     if (localStorage.getItem(ULTRA_LAYOUT_KEY)) return;
-    // No densityRows in the seed. Writing 1 here pinned the stage to three slots
-    // on first run and never let go, which is how a promoted credit tool stayed
-    // off the stage for good. Omitted, the model sizes to what there is to draw.
     writeUltraLayout({ gaugeOrder:layout.gauges.map((g)=>g.tool), creditOrder:layout.credits.map((c)=>c.tool), carousel:false });
   }, [layout.gauges.map((g)=>g.tool).join("|"), layout.credits.map((c)=>c.tool).join("|")]);
   useEffect(() => {
@@ -3390,29 +3893,13 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
   useEffect(() => {
     if (focusedId && !stage.slots.some((slot) => slot.id === focusedId)) setFocusedId(null);
   }, [focusedId, slotIds]);
-  const refresh = (g) => { setFlash((f)=>({tool:g.tool,n:f.n+1})); onRefresh?.(g); };
-  // WHY THIS EXISTS. The gauge row is up to three 440px gauges, one column per
-  // dial (--ultra-gauge-cols: a fixed three put a lone dial off the left edge,
-  // behind two empty columns), and is anchored
-  // with justify-content:end, so when the stage is narrower than the row the
-  // overflow goes off the LEFT and gets clipped by the page's overflow:hidden.
-  // The casualty is always the first gauge — Claude, by default order — which
-  // vanished entirely rather than shrinking. The old media query only rescued
-  // this at <=1200px, leaving 1201-1823px (every MacBook width, and any window
-  // that isn't maximised on a 1920 display) silently one gauge short.
-  // Scaling the row as a single unit keeps every measured relationship in the
-  // design intact and simply renders it smaller. Never scales UP past 1.
+  const refresh = (g) => { if (editLayout) return; setFlash((f)=>({tool:g.tool,n:f.n+1})); onRefresh?.(g); };
   const stageRef = useRef(null);
   const gridRef = useRef(null);
   useEffect(() => {
     const stage = stageRef.current, grid = gridRef.current;
     if (!stage || !grid) return;
     const fitGauges = () => {
-      // Natural width has to be summed from the children: the row overflows to
-      // the LEFT (justify-content:end), and scrollWidth does not count leftward
-      // overflow, so it under-reports and the fix silently does nothing.
-      // Only one row counts: a fourth dial wraps below, and below 1200px the
-      // grid is a single stacked column.
       grid.style.setProperty("--ultra-gauge-scale", "1");
       const slots = [...grid.children];
       if (!slots.length) return;
@@ -3424,50 +3911,80 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
       const scale = need > 0 && have > 0 ? Math.min(1, have / need) : 1;
       grid.style.setProperty("--ultra-gauge-scale", String(scale));
     };
-    // Both, deliberately. ResizeObserver catches stage changes that aren't
-    // viewport changes (the credit rail collapsing on focus); a plain resize
-    // listener is what actually fires when the WINDOW is dragged — the observer
-    // alone was leaving the scale stuck at its mount value, which put Claude
-    // straight back off the left edge.
     const ro = new ResizeObserver(fitGauges);
     ro.observe(stage);
     window.addEventListener("resize", fitGauges);
     fitGauges();
     return () => { ro.disconnect(); window.removeEventListener("resize", fitGauges); };
-  }, [slotIds, prefs.densityRows]);
-  // The line that used to sit here returned a single centred box reading "No
-  // active paid gauge-capable tools are enabled" — and it returned BEFORE the
-  // credit rail, so a stack whose every balance was reading correctly got a
-  // blank screen. There is no one condition to put in its place: a stage with no
-  // dials and a rail full of numbers is not an empty dashboard, and a dashboard
-  // with nothing on either surface is empty for one of three different reasons.
-  // ultraStageState names which, and UltraStageNote is where it prints.
+  }, [slotIds, prefs.densityRows, maxCols]);
   const hasRail = stage.railEntries.length > 0;
-  return html`<main class=${`ultra-dashboard ${focusedId?"has-focus":""} ${hasRail?"":"no-rail"}`}>
+  return html`<main class=${`ultra-dashboard ${focusedId?"has-focus":""} ${hasRail?"":"no-rail"} ${editLayout?"is-editing":""}`}>
     <section class="ultra-gauge-stage" aria-label="Availability gauges" ref=${stageRef}>
-      ${stage.slots.length ? html`<div class="ultra-gauge-grid" ref=${gridRef} style=${{"--ultra-gauge-cols": Math.min(3, stage.slots.length)}}>
+      ${stage.slots.length ? html`<div class="ultra-gauge-grid" ref=${gridRef} style=${{"--ultra-gauge-cols": Math.min(maxCols, stage.slots.length)}}>
         ${stage.slots.map((slot, index) => {
-          const focused = focusedId === slot.id;
-          const muted = !!focusedId && !focused;
-          const col = index % 3;
-          const shift = col === 0 ? "0px" : col === 1 ? "calc(-100% - 34px)" : "calc(-200% - 68px)";
+          const focused = !editLayout && focusedId === slot.id;
+          const muted = !editLayout && !!focusedId && !focused;
+          const col = index % maxCols;
+          const shift = col === 0 ? "0px" : `calc(${-100 * col}% - ${34 * col}px)`;
           const valueRow = valueRows.find((row) => row.tools?.includes(slot.tool));
           const nonce = flash.tool === slot.tool ? flash.n : 0;
+          const opt = placementOptions[slot.tool] || { canStage: true, canRail: false };
+          const isDragging = editLayout && dragState?.surface === "stage" && dragState?.fromTool === slot.tool;
+          const isDropOver = editLayout && dragState?.surface === "stage" && dragState?.overTool === slot.tool && dragState?.fromTool !== slot.tool;
           return html`<div key=${slot.id} data-ultra-focus-card=${focused?"true":"false"}
-            class=${`ultra-gauge-slot ${focused?"is-focused":""} ${muted?"is-muted":""}`} style=${{"--ultra-shift":shift}}>
+            data-ultra-edit-surface=${editLayout ? "stage" : undefined}
+            data-ultra-edit-tool=${editLayout ? slot.tool : undefined}
+            onPointerDown=${editLayout ? (e)=>onEditDragStart("stage", slot.tool, e) : undefined}
+            onPointerMove=${editLayout ? onEditDragMove : undefined}
+            onPointerUp=${editLayout ? onEditDragEnd : undefined}
+            onPointerCancel=${editLayout ? onEditDragEnd : undefined}
+            class=${`ultra-gauge-slot ${focused?"is-focused":""} ${muted?"is-muted":""} ${editLayout?"is-editing":""} ${isDragging?"is-dragging":""} ${isDropOver?"is-drop-over":""}`}
+            style=${{"--ultra-shift":shift}}>
+            ${editLayout ? html`<div class="ultra-edit-controls is-stage">
+              <span class="ultra-edit-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
+              <span class="ultra-edit-name mono">${slot.tool}</span>
+              ${opt.canStage && opt.canRail ? html`<button type="button" class="ultra-edit-btn"
+                title=${`Move ${slot.tool} to Rail`} aria-label=${`Move ${slot.tool} to Rail`}
+                onPointerDown=${(e)=>e.stopPropagation()}
+                onClick=${(e)=>{ e.stopPropagation(); onEditFlip(slot.tool); }}>⇄</button>` : null}
+              <button type="button" class="ultra-edit-btn is-hide"
+                title=${`Hide ${slot.tool} from Ultra`} aria-label=${`Hide ${slot.tool} from Ultra`}
+                onPointerDown=${(e)=>e.stopPropagation()}
+                onClick=${(e)=>{ e.stopPropagation(); onEditHide(slot.tool); }}>✕</button>
+            </div>` : null}
             ${slot.kind === "pool"
-              ? html`<${UltraPoolGauge} entry=${slot.entry} now=${now} onStatus=${()=>setFocusedId(slot.id)} onRefreshTool=${refresh} flashNonce=${nonce}
-                  mark=${marks.byTool[slot.tool]} onRenewal=${openRenewal}/>`
-              : html`<${UltraGauge} g=${slot.rollup} onStatus=${()=>setFocusedId(slot.id)} onRefreshTool=${refresh} flashNonce=${nonce}
-                  mark=${marks.byTool[slot.tool]} onRenewal=${openRenewal}/>`}
+              ? html`<${UltraPoolGauge} entry=${slot.entry} now=${now} onStatus=${editLayout ? undefined : ()=>setFocusedId(slot.id)} onRefreshTool=${refresh} flashNonce=${nonce}
+                  mark=${editLayout ? null : marks.byTool[slot.tool]} onRenewal=${openRenewal}/>`
+              : html`<${UltraGauge} g=${slot.rollup} now=${now} onStatus=${editLayout ? undefined : ()=>setFocusedId(slot.id)} onRefreshTool=${refresh} flashNonce=${nonce}
+                  mark=${editLayout ? null : marks.byTool[slot.tool]} onRenewal=${openRenewal}/>`}
             <div class="ultra-focus-panel" aria-hidden=${!focused}>
-              <${UltraFocusedDetail} gauge=${slot.rollup} valueRow=${valueRow} now=${now} burn=${burn} creditGrants=${creditGrants}/>
+              <${UltraFocusedDetail} gauge=${slot.rollup} valueRow=${valueRow} now=${now} burn=${burn} creditGrants=${creditGrants}
+                observations=${observedForTools(observations, [slot.rollup?.tool], tools, slugByToolId)} sb=${sb} onChanged=${onChanged}/>
             </div>
           </div>`;
         })}
       </div>` : html`<${UltraStageNote} state=${stageState}/>`}
     </section>
-    ${hasRail ? html`<${UltraCreditRail} credits=${stage.railEntries} now=${now} onRefresh=${refresh} marks=${marks.byTool} onRenewal=${openRenewal}/>` : null}
+    ${hasRail ? html`<${UltraCreditRail} credits=${stage.railEntries} now=${now} onRefresh=${refresh} marks=${marks.byTool} onRenewal=${openRenewal}
+      editLayout=${editLayout} placementOptions=${placementOptions} dragState=${dragState}
+      onDragStart=${onEditDragStart} onDragMove=${onEditDragMove} onDragEnd=${onEditDragEnd}
+      onFlip=${onEditFlip} onHide=${onEditHide}/>` : null}
+    ${editLayout ? html`<div class="ultra-edit-dock" role="region" aria-label="Edit Ultra layout">
+      <div class="ultra-edit-cols" role="group" aria-label="Dials per row">
+        <span class="ultra-edit-hidden-label mono">Dials / row:</span>
+        ${[3, 4].map((n) => html`<button key=${n} type="button"
+          class=${`ultra-edit-col-btn ${maxCols === n ? "is-active" : ""}`}
+          aria-pressed=${maxCols === n}
+          onClick=${() => setStageCols(n)}>${n}</button>`)}
+      </div>
+      <span class="ultra-edit-hint">Drag dials or rail rows to reorder · ⇄ moves dual-view pools · ✕ hides</span>
+      ${hiddenTools.length ? html`<div class="ultra-edit-hidden">
+        <span class="ultra-edit-hidden-label mono">Hidden:</span>
+        ${hiddenTools.map((tool) => html`<button key=${tool} type="button" class="ultra-edit-add-pill"
+          onClick=${()=>onEditShow(tool)}>+ ${tool}</button>`)}
+      </div>` : null}
+      ${editErr ? html`<span class="ultra-edit-error mono">${editErr}</span>` : null}
+    </div>` : null}
   </main>`;
 }
 
@@ -3486,6 +4003,53 @@ function UltraView({ tools, settings, rollups, burn, cycleWaste, activity, token
 // step reports its own state from real evidence — rows in your store, and a
 // LaunchAgent whose node and script are still on disk — so nothing is ticked
 // off on your say-so.
+// "Find my tools" (Settings, Add a tool). One press asks the store to run the
+// helper's --discover, which looks for command-line tools, login folders and
+// saved API key names on this machine and reads the contents of none of them
+// (helper/src/discover.mjs). discover-lib.mjs decides the rows and their words;
+// Add opens the same form a catalog card opens, so nothing is written here.
+function FindMyTools({ catalog, onAdd }) {
+  const [phase, setPhase] = useState("idle");
+  const [result, setResult] = useState(null);
+  const [err, setErr] = useState("");
+  const search = async () => {
+    setPhase("busy"); setErr("");
+    try {
+      const r = await fetch("/helper/discover", { method: "POST" });
+      const body = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(body?.message || `The search could not run (${r.status}).`);
+      setResult(body); setPhase("done");
+    } catch (e) { setErr(String(e?.message || e)); setPhase("error"); }
+  };
+  const rows = phase === "done" ? findMyToolsRows(result, catalog) : [];
+  const empty = phase === "done" ? findMyToolsEmpty(result) : null;
+  return html`<section class="find-tools" aria-label="Find my tools">
+    <div class="find-tools-head">
+      <div>
+        <div class="find-tools-title">Find my tools</div>
+        <div class="find-tools-sub text-dim">Looks on this machine for command-line tools, login folders and saved API keys. It checks that they exist and reads none of them.</div>
+      </div>
+      <button type="button" class="find-tools-btn" disabled=${phase==="busy"} onClick=${search}>
+        ${phase==="busy" ? "Looking…" : phase==="done" ? "Look again" : "Find my tools"}
+      </button>
+    </div>
+    ${phase==="error" ? html`<p class="find-tools-note" role="alert">${err}</p>` : null}
+    ${empty ? html`<p class="find-tools-note text-dim">${empty}</p>` : null}
+    ${rows.length ? html`<ul class="find-tools-list">
+      ${rows.map(row => html`<li key=${row.slug} class="find-tools-row">
+        <div class="find-tools-name">${row.name}</div>
+        <div class="find-tools-summary text-dim">${row.summary}</div>
+        <span class="find-tools-feed mono">${row.feedLabel}</span>
+        <div class="find-tools-action">
+          ${row.action==="add"
+            ? html`<button type="button" class="find-tools-btn is-add" onClick=${()=>onAdd(row.slug)}>Add</button>`
+            : html`<span class="find-tools-tag mono">${row.onBoard===true ? "On the board" : row.onBoard===false ? "Not in the catalog" : "Store not asked"}</span>`}
+        </div>
+      </li>`)}
+    </ul>` : null}
+  </section>`;
+}
+
 function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
   const [copied, setCopied] = useState(null);
   const hasTool     = (tools || []).length > 0;
@@ -3503,7 +4067,7 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
 
   const steps = [
     { done: hasTool, title: "Tell it what you pay for",
-      body: "Settings → Add a tool. Pick only the ones you actually pay for — a preset you don't pay for is a dial that can never carry data.",
+      body: "Settings → Add a tool. Pick only the ones you pay for. Each one adds a dial.",
       action: !hasTool ? html`<button class="setup-step-action" onClick=${onGoSettings}>Open Settings</button>` : null },
     { done: helperOn, title: "Install the helper",
       // Separate states, because three of them used to fall through to "Paste
@@ -3516,14 +4080,14 @@ function SetupGuide({ tools, readings, health, onGoSettings, onDismiss }) {
         : health == null
         ? "Checking…"
         : health.helperFromDiskImage
-        ? "You are running Tokenburn from the disk image. Drag it to Applications and open it from there first — the scheduler records wherever it is run from, and a disk image goes away when you eject it."
+        ? "You are running Tokenburn from the disk image. Drag it to Applications and open it from there first; the scheduler records wherever it is run from, and a disk image goes away when you eject it."
         : !cmd
         ? "This copy of Tokenburn cannot find its own helper, so there is no command to give you. A downloaded .app should carry it; a checkout has it at helper/schedule/install.sh. ChatGPT and Claude Code stay hand-fed until it is found."
         : health.helperProblem?.kind === "node-missing"
         ? `The helper is scheduled, but the Node it runs is gone (${health.helperProblem.path}), so it has not run since. Paste this in Terminal to schedule it with the Node you have now:`
         : health.helperProblem?.kind === "script-missing"
         ? `The helper is scheduled from a copy of Tokenburn that is no longer there (${health.helperProblem.path}). Paste this in Terminal to schedule it from this one:`
-        : "ChatGPT and Claude Code fill themselves once this is scheduled. It reads local files, opens no browser, sends nothing, and costs nothing. Paste this in Terminal:",
+        : "ChatGPT and Claude Code fill themselves once this is scheduled. It asks the codex and claude command-line tools you already use for your plan's usage: no message sent, no browser, no cost. Paste this in Terminal:",
       action: (!helperOn && cmd) ? html`<div class="setup-step-cmd">
         <code>${cmd}</code>
         <button class="setup-step-action" onClick=${()=>copy(cmd, "helper")}>${copied === "helper" ? "copied" : "copy"}</button>
@@ -3588,10 +4152,40 @@ function ExtensionCard({ health, onHide }) {
         <button class="setup-step-action" onClick=${()=>copy(extensionDir)}>${copied ? "copied" : "copy"}</button>
         ${canReveal ? html`<button class="setup-step-action" onClick=${reveal}>Show in Finder</button>` : null}
       </div>
-      <div class="setup-step-body">Already loaded it? Press the reload arrow on its card in chrome://extensions — an app update replaces the folder, and Chrome keeps running the copy it read last.</div>
+      <div class="setup-step-body">Already loaded it? Press the reload arrow on its card in chrome://extensions. An app update replaces the folder, and Chrome keeps running the copy it read last.</div>
       ${revealError ? html`<div class="setup-step-body">Finder could not open it (${revealError}). The path above still works.</div>` : null}
     </div>
   </div>`;
+}
+
+function parseTokenburnHash(raw) {
+  const hash = String(raw || "").replace(/^#\/?/, "");
+  if (!hash || hash === "ultra") {
+    return { tab: "ultra", settingsTab: "active", openKey: null, drawerTab: "plan" };
+  }
+  const parts = hash.split("/").filter(Boolean);
+  if (parts[0] !== "settings") {
+    return { tab: "ultra", settingsTab: "active", openKey: null, drawerTab: "plan" };
+  }
+  const second = parts[1] || "active";
+  if (second === "add" || second === "archive" || second === "active") {
+    return { tab: "settings", settingsTab: second, openKey: null, drawerTab: "plan" };
+  }
+  const openKey = decodeURIComponent(second);
+  const drawerTab = ["plan", "credits", "timeline", "notes", "reported"].includes(parts[2]) ? parts[2] : "plan";
+  return { tab: "settings", settingsTab: "active", openKey, drawerTab };
+}
+
+function buildTokenburnHash(state) {
+  if (!state || state.tab === "ultra") return "#/ultra";
+  if (state.openKey) {
+    const dt = state.drawerTab && state.drawerTab !== "plan" ? `/${state.drawerTab}` : "";
+    return `#/settings/${encodeURIComponent(state.openKey)}${dt}`;
+  }
+  if (state.settingsTab === "add" || state.settingsTab === "archive") {
+    return `#/settings/${state.settingsTab}`;
+  }
+  return "#/settings";
 }
 
 function App(){
@@ -3614,7 +4208,40 @@ function App(){
   const sbRef = useRef(null);          // focus/wake listeners need the live client
   useEffect(()=>{ sbRef.current = sb; },[sb]);
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState("ultra");
+  const [routeState, setRouteState] = useState(() =>
+    parseTokenburnHash(typeof window !== "undefined" ? window.location.hash : "")
+  );
+  const tab = routeState.tab;
+  const [ultraEdit, setUltraEdit] = useState(false);
+  const updateRoute = (patch) => {
+    setRouteState((prev) => {
+      const next = { ...prev, ...patch };
+      if (typeof window !== "undefined") {
+        const nextHash = buildTokenburnHash(next);
+        if (window.location.hash !== nextHash) {
+          try { window.history.replaceState(null, "", nextHash); } catch {}
+        }
+      }
+      return next;
+    });
+  };
+  useEffect(() => {
+    const onHash = () => setRouteState(parseTokenburnHash(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const switchTab = (next) => {
+    updateRoute({ tab: next, ...(next !== "settings" ? {} : {}) });
+    if (next !== "ultra") setUltraEdit(false);
+  };
+  const resetUltraLayout = async () => {
+    if (!sb) return;
+    try {
+      const { error } = await sb.rpc("set_ultra_placement", { p_entries: [] });
+      if (error) throw error;
+      safeLoad(sb);
+    } catch {}
+  };
   // A renewal mark's click (TT-083): land on Settings with that subscription's
   // drawer open. ValueReport remounts on the tab switch and consumes the
   // request on mount; the stamp lets the same subscription be asked for twice.
@@ -3622,7 +4249,7 @@ function App(){
   const focusSubscription = (subscriptionId) => {
     if (!subscriptionId) return;
     setFocusSub({ subscriptionId, n: Date.now() });
-    setTab("settings");
+    switchTab("settings");
   };
   const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState("");
@@ -3810,9 +4437,48 @@ function App(){
       const r = await c.from("ultra_placement").select("tool_id,surface,position");
       ultraPlacement = r.error ? null : (r.data || []);
     } catch { ultraPlacement = null; }
+    // source_observations (migration 63): what each source sent that no reader
+    // maps, for the "Also reported" readout. null = the table isn't there, and
+    // the readout simply does not render. slugByToolId is how an observation
+    // filed under a catalog slug finds the tool it belongs to.
+    let observations = null, slugByToolId = {};
+    try {
+      const r = await c.from("source_observations").select("*");
+      observations = r.error ? null : (r.data || []);
+    } catch { observations = null; }
+    if (observations && observations.length) {
+      try {
+        const r = await c.from("bucket_slugs").select("tool_id,slug");
+        if (!r.error) for (const row of r.data || []) if (row.slug) slugByToolId[row.tool_id] = row.slug;
+      } catch {}
+    }
+    // Fetch latest `raw` metadata for reset credits buckets so Ultra can show
+    // every individual credit expiration in its popover when > 1 reset exists.
+    const resetIds = (bs || [])
+      .filter((b) => String(b.label || "").toLowerCase() === "reset credits")
+      .map((b) => b.bucket_id)
+      .filter(Boolean);
+    if (resetIds.length) {
+      try {
+        const rr = await c.from("readings")
+          .select("bucket_id,raw,measured_at")
+          .in("bucket_id", resetIds)
+          .order("measured_at", { ascending: false })
+          .limit(resetIds.length * 4);
+        if (!rr.error && Array.isArray(rr.data)) {
+          const latestRaw = new Map();
+          for (const row of rr.data) {
+            if (!latestRaw.has(row.bucket_id) && row.raw != null) latestRaw.set(row.bucket_id, row.raw);
+          }
+          for (const b of bs) {
+            if (latestRaw.has(b.bucket_id)) b.raw = latestRaw.get(b.bucket_id);
+          }
+        }
+      } catch {}
+    }
     // A retired bucket is not a live one — see mergeBucketRows in derive.js.
     const bsx = mergeBucketRows(bs, lb, tl);
-    setData({ buckets:bsx, tools:tl||[], settings:ts||[], outputs:os||[], summary:sm||[], burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionPeriods, subscriptionWindowCost, renewals, creditGrants, ultraPlacement, ingestionSources });
+    setData({ buckets:bsx, tools:tl||[], settings:ts||[], outputs:os||[], summary:sm||[], burn, cycleWaste, activity, tokenUsage, subscriptions, subscriptionTools, subscriptionPeriods, subscriptionWindowCost, renewals, creditGrants, ultraPlacement, ingestionSources, observations, slugByToolId });
     setLoadErr("");
     // Self-healing: stale helper-fed dials -> kick the local helper NOW instead
     // of waiting for the LaunchAgent tick (in-app only; rate-limited; the limit
@@ -3877,10 +4543,18 @@ function App(){
   const rollups = useMemo(()=> data ? groupByTool(data.buckets) : [], [data]);
 
   if (err && !data) return html`<${StoreUnreachable} url=${STORE_URL} err=${err} onRetry=${start}/>`;
-  if (!data) return html`<div class="p-10 text-dim">Connecting…</div>`;
+  if (!data) return html`<div class="tokenburn-shell">
+    <header class="tokenburn-header">
+      <img src="./vendor/brand/tokenburn-wordmark.png" alt="Tokenburn" class="tokenburn-wordmark"/>
+    </header>
+    <div class="flex-1 flex items-center justify-center p-10">
+      <div class="text-dim text-[13px] mono">Connecting to local store…</div>
+    </div>
+  </div>`;
 
-  const TabBtn = ({id,label}) => html`<button type="button" role="tab" aria-selected=${tab===id} onClick=${()=>setTab(id)}
-    class=${`tokenburn-tab ${tab===id?"is-active":""}`}>${label}</button>`;
+  const dueRenewalsCount = (data.renewals || []).length;
+  const TabBtn = ({id,label,badge}) => html`<button type="button" role="tab" aria-selected=${tab===id} onClick=${()=>switchTab(id)}
+    class=${`tokenburn-tab ${tab===id?"is-active":""}`}>${label}${badge > 0 ? html`<span class="tokenburn-tab-badge">${badge}</span>` : null}</button>`;
 
   // data.buckets is bucket_status — the view that actually carries measured_at.
   // data.tools is the tools table (id, name, provider, plan, is_active) and has
@@ -3901,16 +4575,24 @@ function App(){
   return html`<div ref=${wrapRef} class=${`tokenburn-shell ${tab==="ultra"?"is-ultra":"is-settings"}`}>
     <header class="tokenburn-header">
       <img src="./vendor/brand/tokenburn-wordmark.png" alt="Tokenburn" class="tokenburn-wordmark"/>
-      <nav class="tokenburn-tabs" role="tablist" aria-label="Tokenburn views">
-        <${TabBtn} id="ultra" label="Ultra"/>
-        <${TabBtn} id="settings" label="Settings"/>
-      </nav>
+      <div class="tokenburn-header-right">
+        ${tab === "ultra" && rollups.length > 0 ? (ultraEdit
+          ? html`<div class="tokenburn-header-actions">
+              ${(data.ultraPlacement || []).length > 0 ? html`<button type="button" class="tokenburn-header-link" onClick=${resetUltraLayout}>Reset to auto</button>` : null}
+              <button type="button" class="tokenburn-header-action is-active" onClick=${()=>setUltraEdit(false)}>Done</button>
+            </div>`
+          : html`<button type="button" class="tokenburn-header-action" onClick=${()=>setUltraEdit(true)}>Edit layout</button>`) : null}
+        <nav class="tokenburn-tabs" role="tablist" aria-label="Tokenburn views">
+          <${TabBtn} id="ultra" label="Ultra"/>
+          <${TabBtn} id="settings" label="Settings" badge=${dueRenewalsCount}/>
+        </nav>
+      </div>
     </header>
     <div class=${tab==="ultra"?"tokenburn-ultra-page":"tokenburn-settings-page"}>
       ${loadErr?html`<div class="tokenburn-load-error" style=${{borderColor:COLORS.critical,color:COLORS.critical}}>
-        Data refresh failed: ${loadErr} — showing the last loaded snapshot.</div>`:null}
+        Data refresh failed: ${loadErr}. Showing the last loaded snapshot.</div>`:null}
       ${showGuide ? html`<${SetupGuide} tools=${data.tools} readings=${readingCount} health=${health}
-        onGoSettings=${()=>setTab("settings")} onDismiss=${()=>setGuideHidden(true)}/>` : null}
+        onGoSettings=${()=>switchTab("settings")} onDismiss=${()=>setGuideHidden(true)}/>` : null}
       ${showExtensionCard ? html`<${ExtensionCard} health=${health}
         onHide=${()=>setExtensionCardHidden(true)}/>` : null}
       ${tab==="ultra" ? html`<${UltraView}
@@ -3918,9 +4600,12 @@ function App(){
         burn=${data.burn} cycleWaste=${data.cycleWaste} activity=${data.activity}
         tokenUsage=${data.tokenUsage} creditGrants=${data.creditGrants} now=${now} onRefresh=${refreshTool}
         subscriptions=${data.subscriptions} subscriptionTools=${data.subscriptionTools} subscriptionWindowCost=${data.subscriptionWindowCost}
-        renewals=${data.renewals} onFocusSubscription=${focusSubscription} ultraPlacement=${data.ultraPlacement}/>`
-      : html`<${ValueReport} tools=${data.tools} settings=${data.settings} rollups=${rollups} burn=${data.burn} cycleWaste=${data.cycleWaste} activity=${data.activity} tokenUsage=${data.tokenUsage} subscriptions=${data.subscriptions} subscriptionTools=${data.subscriptionTools} subscriptionPeriods=${data.subscriptionPeriods} subscriptionWindowCost=${data.subscriptionWindowCost} renewals=${data.renewals} creditGrants=${data.creditGrants} ultraPlacement=${data.ultraPlacement} now=${now} sb=${sb} onChanged=${()=>safeLoad(sb)}
-        focusSubscription=${focusSub} onFocusConsumed=${()=>setFocusSub(null)}/>`}
+        renewals=${data.renewals} onFocusSubscription=${focusSubscription} ultraPlacement=${data.ultraPlacement}
+        observations=${data.observations} slugByToolId=${data.slugByToolId}
+        sb=${sb} onChanged=${()=>safeLoad(sb)} editLayout=${ultraEdit} onExitEdit=${()=>setUltraEdit(false)}/>`
+      : html`<${ValueReport} tools=${data.tools} settings=${data.settings} rollups=${rollups} burn=${data.burn} cycleWaste=${data.cycleWaste} activity=${data.activity} tokenUsage=${data.tokenUsage} subscriptions=${data.subscriptions} subscriptionTools=${data.subscriptionTools} subscriptionPeriods=${data.subscriptionPeriods} subscriptionWindowCost=${data.subscriptionWindowCost} renewals=${data.renewals} creditGrants=${data.creditGrants} ultraPlacement=${data.ultraPlacement} ingestionSources=${data.ingestionSources} observations=${data.observations} slugByToolId=${data.slugByToolId} now=${now} sb=${sb} onChanged=${()=>safeLoad(sb)}
+        focusSubscription=${focusSub} onFocusConsumed=${()=>setFocusSub(null)}
+        routeState=${routeState} onRouteStateChange=${(patch)=>updateRoute({ tab:"settings", ...patch })}/>`}
     </div>
   </div>`;
 }

@@ -13,10 +13,17 @@
 //                             (Codex's daily volume is read automatically each run)
 //   --watch[=secs]            loop forever (default 300s); otherwise run once and exit
 //   --list-catalog            print the tool_catalog slugs --instantiate accepts
+//   --discover [--json]       list what is on this machine (command-line tools,
+//                             login folders, saved API key names) per catalog
+//                             preset, and whether each is on the board. Reads
+//                             nothing but whether things exist; works with the
+//                             store stopped. --json prints one JSON document
+//                             (shape: discover.mjs) and nothing else on stdout
 //   --instantiate <slug> [--plan <plan>]
 //                             create the tool + buckets via rpc instantiate_tool
 
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 
 // The local store, served by `node local/src/server.mjs` on loopback.
 const LOCAL_URL = "http://127.0.0.1:6601";
@@ -31,16 +38,20 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { execSync } from "node:child_process";
 import { readCodexReadings } from "./readers/codex.mjs";
+import { readCodexAppServerReadings } from "./readers/codex-app-server.mjs";
 import { readClaudeReadings } from "./readers/claude.mjs";
 import { readClaudeStatuslineReadings } from "./readers/claude-statusline.mjs";
 import { readClaudeSdkReadings } from "./readers/claude-sdk.mjs";
+import { readAntigravityReadings } from "./readers/antigravity.mjs";
 import { readActivity } from "./readers/activity.mjs";
 import { readGeminiActivity } from "./readers/gemini-activity.mjs";
 import { readApiPollers } from "./readers/api-pollers.mjs";
 import { readCodexTokenUsage } from "./readers/codex-tokens.mjs";
 import { loadTokenUsageFile } from "./token-usage.mjs";
-import { rpc, bucketMap, bucketIdsBySlug, recentReadings, insertReadings, upsertActivity, upsertTokenUsage, listCatalog, toolWithBuckets } from "./store.mjs";
+import { rpc, bucketMap, bucketIdsBySlug, recentReadings, insertReadings, upsertActivity, upsertTokenUsage, listCatalog, toolWithBuckets, boardSlugs } from "./store.mjs";
+import { discoverThisMachine, formatDiscovery } from "./discover.mjs";
 import { buildRow, readingKey, shouldWrite, stateKey, preferByKey } from "./rows.mjs";
+import { observationBatches, readingFromObservation } from "./observe.mjs";
 import { loadState, saveState } from "./state.mjs";
 import { helperPaths } from "./paths.mjs";
 
@@ -63,7 +74,10 @@ const { inBundle: IN_APP_BUNDLE, stateDir: STATE_DIR, configPath: CONFIG_PATH } 
 if (IN_APP_BUNDLE || process.env.TOKENBURN_HELPER_STATE) mkdirSync(STATE_DIR, { recursive: true });
 const STATE_PATH = join(STATE_DIR, IN_APP_BUNDLE ? "helper-state.json" : "local-state.json");
 const TOKEN_USAGE_PATH = join(STATE_DIR, IN_APP_BUNDLE ? "helper-token-usage.json" : "local-token-usage.json");
-const log = (...a) => console.log(new Date().toISOString(), ...a);
+// `--discover --json` promises one JSON document on stdout and nothing else, so
+// in that mode every log line (a bad config file, an error) goes to stderr.
+const JSON_ONLY = process.argv.includes("--discover") && process.argv.includes("--json");
+const log = (...a) => (JSON_ONLY ? console.error : console.log)(new Date().toISOString(), ...a);
 
 // Half the staleness horizon: views flag is_stale at 3x cadence (300s default = 900s).
 const HEARTBEAT_SECONDS = 450;
@@ -76,9 +90,13 @@ function loadConfig() {
   // The store is on this machine. `url` may name a different loopback port -- a
   // scratch store on 6699, say -- but nothing else: a remote target would mean
   // an account, a key and a password, and Tokenburn has none of those.
-  const url = file.url || LOCAL_URL;
+  // TOKENBURN_STORE_URL names the store without a config file: the store sets
+  // it to its own address when it runs the helper (local/src/helper-run.mjs),
+  // so a scratch store on another port is the one written to. Same rule.
+  const envUrl = process.env.TOKENBURN_STORE_URL;
+  const url = envUrl || file.url || LOCAL_URL;
   if (!isLoopback(url)) {
-    throw new Error(`local-config.json "url" must be on this machine (127.0.0.1 or localhost); got ${url}`);
+    throw new Error(`${envUrl ? "TOKENBURN_STORE_URL" : 'local-config.json "url"'} must be on this machine (127.0.0.1 or localhost); got ${url}`);
   }
   return {
     url,
@@ -88,6 +106,9 @@ function loadConfig() {
     claude: file.claude && typeof file.claude === "object" ? file.claude : {},
     claudeStatusline: file.claudeStatusline && typeof file.claudeStatusline === "object" ? file.claudeStatusline : {},
     claudeSdk: file.claudeSdk && typeof file.claudeSdk === "object" ? file.claudeSdk : {},
+    claudeEnterprise: file.claudeEnterprise && typeof file.claudeEnterprise === "object" ? file.claudeEnterprise : {},
+    codexAppServer: file.codexAppServer && typeof file.codexAppServer === "object" ? file.codexAppServer : {},
+    antigravity: file.antigravity && typeof file.antigravity === "object" ? file.antigravity : {},
     activity: file.activity && typeof file.activity === "object" ? file.activity : {},
     apiKeys: file.apiKeys && typeof file.apiKeys === "object" ? file.apiKeys : {},
     codexTokens: file.codexTokens && typeof file.codexTokens === "object" ? file.codexTokens : {},
@@ -101,8 +122,18 @@ function loadConfig() {
 // --- readers: async, config-aware; each returns rows of
 // { tool, bucketLabel, used_amount?, remaining_amount?, used_percent?,
 //   resets_at?, measured_at?, via, confidence, raw? } ---
+// A reader that asks a source directly also hands the whole reply to
+// `observe`, with the parts it mapped marked, so nothing the source sent is
+// dropped (observe.mjs, migration 63).
 const readers = [
-  { name: "codex", run: () => readCodexReadings() },
+  // ChatGPT: prefer the live read from the Codex app server (TT-101), which
+  // asks the account itself and so sees web, Work and cloud usage and a usage
+  // reset. The rollout-log snapshot fills in when the CLI is missing, signed
+  // out or slow. Disable the live read via codexAppServer.enabled=false.
+  { name: "codex", run: async (c, observe) => preferByKey(
+      await readCodexAppServerReadings({ config: c.codexAppServer, log, observe }),
+      await readCodexReadings(),
+    ) },
   // Claude: prefer the SDK's get_usage control request (TT-073) — a fresh,
   // server-authoritative call that also covers Fable's own weekly window,
   // which neither fallback below can see at all. Next, the MEASURED statusLine
@@ -112,23 +143,102 @@ const readers = [
   // uncovered (e.g. a lapsed 5-hour block while idle, or the CLI unreachable).
   // Disable any of the three via claudeSdk / claudeStatusline / claude
   // .enabled=false.
-  { name: "claude", run: async (c) => preferByKey(
-      await readClaudeSdkReadings({ config: c.claudeSdk, log }),
-      preferByKey(
-        await readClaudeStatuslineReadings({ config: c.claudeStatusline }),
+  { name: "claude", run: async (c, observe) => {
+      const sdk = await readClaudeSdkReadings({ config: c.claudeSdk, log, observe });
+      const statusline = await readClaudeStatuslineReadings({ config: c.claudeStatusline });
+      // When the live SDK call succeeded, trust what the server returned (e.g.
+      // Claude Ultra omits five_hour) instead of mixing in reconstructed JSONL.
+      if (sdk.length) return preferByKey(sdk, statusline);
+      return preferByKey(
+        statusline,
         await readClaudeReadings({ config: c.claude, statePath: STATE_PATH }),
-      ),
-    ) },
-  { name: "api", run: (c) => readApiPollers({ config: c, log }) },
+      );
+    } },
+  { name: "claude-enterprise", run: async (c, observe) => {
+      if (c.claudeEnterprise?.enabled === false) return [];
+      const configDir = c.claudeEnterprise?.configDir || join(homedir(), ".claude-enterprise");
+      if (!existsSync(configDir)) return [];
+      return readClaudeSdkReadings({
+        config: { ...c.claudeSdk, ...c.claudeEnterprise, configDir, tool: "claude-enterprise" },
+        log,
+        observe,
+      });
+    } },
+  { name: "antigravity", run: (c, observe) => readAntigravityReadings({ config: c.antigravity, log, observe }) },
+  { name: "api", run: (c, observe) => readApiPollers({ config: c, log, observe }) },
 ];
 
 async function collect(cfg) {
   const readings = [];
+  const observed = [];
+  const observe = (o) => observed.push(o);
   for (const r of readers) {
-    try { readings.push(...await r.run(cfg)); }
+    try { readings.push(...await r.run(cfg, observe)); }
     catch (e) { log(`[${r.name}] reader error:`, e.message); }
   }
-  return readings;
+  return { readings, observed };
+}
+
+function fmtObservation(o) {
+  const v = o.value || {};
+  if (o.kind === "window") return `${v.percent}% used${v.resets_at ? `, resets ${v.resets_at}` : ""}`;
+  if (o.kind === "balance" || o.kind === "count" || o.kind === "price") return `${v.amount}${v.currency ? ` ${v.currency}` : ""}${v.role ? ` (${v.role})` : ""}`;
+  if (o.kind === "flag") return v.on ? "yes" : "no";
+  if (o.kind === "empty") return "nothing reported";
+  return v.text ?? v.at ?? "";
+}
+
+// Everything the sources sent that no reader maps: recorded for the
+// dashboard's "Also reported" list, and written as a reading where the owner
+// has pressed Track. A separate lane from the mapped readings, never blocking
+// them. A store without migration 63 logs one line and moves on.
+async function syncObservations(cfg, observed, { dry } = {}) {
+  const batches = observationBatches(observed);
+  if (!batches.length) return 0;
+  if (dry || !cfg.url) {
+    for (const b of batches) {
+      for (const o of b.rows) log(`  also reported · ${b.tool} · ${o.label}: ${fmtObservation(o)} (${o.kind}, ${b.source})`);
+    }
+    return 0;
+  }
+  const state = loadState(STATE_PATH);
+  const nowMs = Date.now();
+  const measuredAt = new Date(nowMs).toISOString();
+  const heartbeatMs = cfg.heartbeatSeconds * 1000;
+  const rows = [];
+  const keys = [];
+  let kept = 0;
+  for (const b of batches) {
+    const tracked = await rpc(cfg, "record_observations", { p_source: b.source, p_rows: b.rows, p_tool_slug: b.tool });
+    kept += b.rows.length;
+    const byPath = new Map(b.rows.map((o) => [o.path, o]));
+    for (const t of Array.isArray(tracked) ? tracked : []) {
+      // Only what the source sent on this run is written: a tracked field it
+      // left out this time has no number to report.
+      const row = readingFromObservation(byPath.get(t.path), t.bucket_id, { measuredAt, source: b.source });
+      if (!row) continue;
+      const skey = stateKey(cfg.url, `observed::${t.id}`);
+      if (!shouldWrite(row, state.lastWritten[skey], { nowMs, heartbeatMs })) continue;
+      rows.push(row);
+      keys.push(skey);
+    }
+  }
+  if (rows.length) {
+    await insertReadings(cfg, rows);
+    rows.forEach((row, i) => {
+      state.lastWritten[keys[i]] = {
+        used_amount: row.used_amount ?? null,
+        remaining_amount: row.remaining_amount ?? null,
+        used_percent: row.used_percent ?? null,
+        resets_at: row.resets_at ?? null,
+        measured_at: row.measured_at ?? null,
+        writtenAt: nowMs,
+      };
+    });
+    saveState(STATE_PATH, state);
+  }
+  log(`also reported: ${kept} field(s) kept${rows.length ? `, ${rows.length} tracked reading(s) written` : ""}`);
+  return rows.length;
 }
 
 function fmtReading(r) {
@@ -150,14 +260,19 @@ async function syncActivity(cfg, { dry, activityBackfillDays } = {}) {
       }
     : cfg.activity;
   const rows = await readActivity({ statePath: STATE_PATH, config: activityConfig });
-  // Gemini has no local log; its activity is DERIVED from the extension's
-  // scraped readings already in the store (TT-057). It reads the store, so dry
-  // runs skip it; a failure here must never block the session-log rows.
+  // Gemini, Claude Enterprise, and Antigravity fall back to usage-percentage
+  // rises for days not already covered by local transcripts.
   if (!dry && cfg.url && cfg.activity?.gemini !== false) {
-    try {
-      const derived = await readGeminiActivity(cfg, { bucketIdsBySlug, recentReadings }, cfg.activity?.geminiOptions || {});
-      rows.push(...derived);
-    } catch (e) { log("gemini activity skipped:", e.message.slice(0, 140)); }
+    const seenDays = new Set(rows.map((r) => `${r.tool_slug}|${r.day}`));
+    for (const slug of ["gemini-app", "claude-enterprise", "antigravity"]) {
+      try {
+        const derived = await readGeminiActivity(cfg, { bucketIdsBySlug, recentReadings }, { ...(cfg.activity?.geminiOptions || {}), slug });
+        for (const row of derived) {
+          const key = `${row.tool_slug}|${row.day}`;
+          if (!seenDays.has(key)) { seenDays.add(key); rows.push(row); }
+        }
+      } catch (e) { log(`${slug} activity skipped:`, e.message.slice(0, 140)); }
+    }
   }
   if (!rows.length) return;
   if (dry || !cfg.url) {
@@ -223,7 +338,9 @@ async function runOnce(cfg, { dry, activityBackfillDays } = {}) {
   catch (e) { log("activity sync skipped:", e.message.slice(0, 140)); }
   try { await syncTokenUsage(cfg, { dry }); }
   catch (e) { log("token_usage sync skipped:", e.message.slice(0, 140)); }
-  const readings = await collect(cfg);
+  const { readings, observed } = await collect(cfg);
+  try { await syncObservations(cfg, observed, { dry }); }
+  catch (e) { log("also reported skipped:", e.message.slice(0, 140)); }
   if (!readings.length) { log("no readings (is ~/.codex/sessions or ~/.claude/projects present, with a live window?)"); return 0; }
   if (dry || !cfg.url) {
     for (const r of readings) log(`  ${r.tool} · ${r.bucketLabel}: ${fmtReading(r)} @ ${r.measured_at} (${r.via})`);
@@ -286,7 +403,18 @@ const requireStore = () => {
   if (!cfg.url) die(new Error("no store url — check helper/local-config.json"));
 };
 
-if (argv.includes("--list-catalog")) {
+if (argv.includes("--discover")) {
+  await (async () => {
+    // With the store stopped there is no catalog and no board to ask: every
+    // preset discover.mjs knows is listed, and onBoard is null.
+    let catalog = null;
+    let board = null;
+    try { [catalog, board] = await Promise.all([listCatalog(cfg), boardSlugs(cfg)]); }
+    catch { catalog = null; board = null; }
+    const result = discoverThisMachine({ config: cfg, catalogSlugs: catalog, boardSlugs: board });
+    console.log(JSON_ONLY ? JSON.stringify(result) : formatDiscovery(result));
+  })().catch(die);
+} else if (argv.includes("--list-catalog")) {
   requireStore();
   await (async () => {
     const cat = await listCatalog(cfg);

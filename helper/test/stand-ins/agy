@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// Stand-in for the Antigravity `agy` command-line tool, for tests.
+// `agy usage --json` prints a quota reply in the shape the live tool printed
+// on 2026-12-12 (command.data.groups), with reset times set ahead of now.
+//   TOKENBURN_STANDIN_AGY_FIXTURE  path to a reply to print instead
+import { readFileSync } from 'node:fs';
+
+if (process.argv[2] !== 'usage') { process.stderr.write('stand-in: only `agy usage --json` is answered\n'); process.exit(2); }
+
+const inHours = (h) => new Date(Date.now() + h * 3600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const reply = process.env.TOKENBURN_STANDIN_AGY_FIXTURE
+  ? JSON.parse(readFileSync(process.env.TOKENBURN_STANDIN_AGY_FIXTURE, 'utf8'))
+  : {
+      status: 'SUCCESS',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            { name: 'Gemini Models', buckets: [
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.374, reset_time: inHours(98) },
+              { id: 'gemini-5h', window: '5h', remaining_fraction: 0.6542, reset_time: inHours(4) },
+            ] },
+            { name: 'Claude and GPT models', buckets: [
+              { id: '3p-5h', window: '5h', remaining_fraction: 0.9 },
+              { id: '3p-weekly', window: 'weekly', remaining_fraction: 0.5, reset_time: inHours(112) },
+            ] },
+          ],
+        },
+      },
+    };
+process.stdout.write(`${JSON.stringify(reply)}\n`);

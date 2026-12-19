@@ -60,7 +60,7 @@ The first start creates the database and applies the schema. It takes about
 
 ```
 Tokenburn local store  ->  /Users/you/Library/Application Support/Tokenburn/pgdata
-applied 59 new migration(s)
+applied 66 new migration(s)
 API + dashboard        ->  http://127.0.0.1:6601/
 ```
 
@@ -79,11 +79,11 @@ curl -s http://127.0.0.1:6601/healthz
 ```
 
 ```json
-{"ok":true,"engine":"pglite","dataDir":"/Users/you/Library/Application Support/Tokenburn/pgdata","migrationsRun":58, …}
+{"ok":true,"engine":"pglite","dataDir":"/Users/you/Library/Application Support/Tokenburn/pgdata","migrationsRun":66, …}
 ```
 
 The real body carries a few more fields after those (where the helper and the
-extension live). `migrationsRun` is 58 on a first start and 0 on every start after.
+extension live). `migrationsRun` is 66 on a first start and 0 on every start after.
 
 ### Where your data lives
 
@@ -94,7 +94,7 @@ to `127.0.0.1` only — nothing outside your machine can reach it.
 ### Tell it what you track
 
 In the dashboard, open **Settings → Add a tool** and pick the platforms you
-actually pay for. 26 presets ship. Anything the catalog has never heard of goes
+actually pay for. 28 presets ship. Anything the catalog has never heard of goes
 in through **Add anything** underneath, in seven questions.
 
 Only add what you pay for. A preset you do not pay for is a dial that can never
@@ -239,10 +239,11 @@ whether the last refresh worked, and you can turn it off there.
 
 ## 4. The helper on a schedule (optional, macOS)
 
-Reads **ChatGPT**'s weekly quota (from Codex's local logs) and **Claude Code**'s
-5-hour / weekly / per-model windows (by asking the `claude` CLI directly), and
-writes them to your store. It reads local files on your machine; it opens no
-browser and costs nothing.
+Reads **ChatGPT**'s weekly quota (by asking the `codex` CLI for your account's
+live limits, with Codex's local logs as fallback) and **Claude Code**'s 5-hour /
+weekly / per-model windows (by asking the `claude` CLI directly), and writes them
+to your store. Both CLIs ask their own provider for your usage; no message is
+sent, no browser opens, and it costs nothing.
 
 See what it would write, without writing anything:
 
@@ -344,8 +345,8 @@ commands refuse to run while the store is up, rather than racing it.
 | Check | How | Expect |
 |---|---|---|
 | store is up | `curl -s localhost:6601/healthz` | `"ok":true`, `"engine":"pglite"` |
-| schema applied | same response | `"migrationsRun":58` on a first start |
-| presets loaded | `curl -s 'localhost:6601/rest/v1/tool_catalog?select=slug'` | 26 rows |
+| schema applied | same response | `"migrationsRun":66` on a first start |
+| presets loaded | `curl -s 'localhost:6601/rest/v1/tool_catalog?select=slug'` | 28 rows |
 | dashboard serves | open http://127.0.0.1:6601/ | the Tokenburn wordmark, ULTRA / SETTINGS |
 | a dial exists | add one tool in Settings | a ring or a rail number appears |
 | helper reads | `cd helper && node src/index.mjs --dry-run` | your live windows, nothing written |

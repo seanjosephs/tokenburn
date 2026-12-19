@@ -33,8 +33,9 @@
 -- =============================================================================
 
 -- ---- 1. Claude Code: the template becomes a running balance -----------------
--- method / locator / label untouched: extension/src/lib/claude-usage.js anchors
--- on the label 'usage credits' and keeps feeding this bucket.
+-- method / locator / label untouched: the claude.ai usage-panel scraper (since
+-- retired by TT-073, and this wallet by migration 55) anchored on the label
+-- 'usage credits'.
 
 update catalog_bucket_templates t
    set kind              = 'prepaid_balance',
@@ -45,7 +46,7 @@ update catalog_bucket_templates t
                         || 'drawn only once a plan cap is hit, never expiring. The '
                         || 'panel''s monthly "Resets" date is its spend counter, not '
                         || 'the balance. Allotment/remaining derived (spent / (pct/100)) '
-                        || 'in extension/src/lib/claude-usage.js. The balance renders '
+                        || 'by the claude.ai usage-panel reader. The balance renders '
                         || 'nowhere; its spend enters True Cost (migration 50, TT-078).'
   from tool_catalog c
  where t.catalog_id = c.id

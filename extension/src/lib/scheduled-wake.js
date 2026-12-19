@@ -8,10 +8,13 @@
 // Decision (2026-07-05): hourly cadence, matched to the 3h staleness horizon
 // (migration 15) so a wake keeps every dial live well past the next wake.
 export const WAKE_ALARM_NAME = 'tokentool-scheduled-wake';
+export const POST_RESET_ALARM_NAME = 'tokentool-gemini-post-reset';
 export const WAKE_INTERVAL_MINUTES = 60;
+export const POST_RESET_DELAY_MS = 60_000;
+export const POST_RESET_MAX_AHEAD_MS = 6 * 3600_000;
 
 // Brief flash, then auto-close. The usage surfaces the wake opens are read on
-// render by the content scrapers (claude-usage.js / gemini.js) within a few
+// render by the content scrapers (gemini.js / flow.js) within a few
 // seconds — nothing is typed and nothing is sent, so there is no composer wait
 // to outlast anymore (TT-034 retired the "hi"-typing wake). 20s is ample.
 export const WAKE_TAB_LIFETIME_MS = 20_000;
@@ -42,4 +45,26 @@ export const WAKE_TARGETS = [
 // Append a wake-attempt log entry, oldest dropped first once past `max`.
 export function appendWakeLog(log, entry, max = WAKE_LOG_MAX) {
   return [...(log || []), entry].slice(-max);
+}
+
+// When Gemini reports a 5-hour window with a future reset time, schedule a
+// one-shot wake 60s after that reset so the dial never sits ghosted for up to
+// an hour waiting for the next hourly alarm.
+export function postResetWakeTime(readings, {
+  nowMs = Date.now(),
+  delayMs = POST_RESET_DELAY_MS,
+  maxAheadMs = POST_RESET_MAX_AHEAD_MS,
+} = {}) {
+  let soonest = null;
+  for (const r of readings || []) {
+    if (!r || r.tool !== 'gemini-app' || r.bucketLabel !== '5-hour window') continue;
+    if (!r.resets_at) continue;
+    const ms = Date.parse(r.resets_at);
+    if (!Number.isFinite(ms)) continue;
+    const ahead = ms - nowMs;
+    if (ahead <= 0 || ahead > maxAheadMs) continue;
+    const target = ms + delayMs;
+    if (soonest == null || target < soonest) soonest = target;
+  }
+  return soonest;
 }

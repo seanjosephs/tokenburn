@@ -101,6 +101,16 @@ test("cardVerdict: depleted anywhere beats danger", () => {
   assert.equal(cardVerdict(g).state, "depleted");
 });
 
+test("cardVerdict: 5-hour danger beats weekly wasting", () => {
+  const g = {
+    five: B({ used_percent: 90, pct_window_elapsed: 50 }),
+    week: B({ label: "weekly cap", used_percent: 30, pct_window_elapsed: 88 }),
+  };
+  const v = cardVerdict(g);
+  assert.equal(v.state, "danger");
+  assert.match(v.why, /5-hour/);
+});
+
 test("cardVerdict: on pace -> healthy; under pace -> behind", () => {
   const healthy = { five: B({ used_percent: 70, pct_window_elapsed: 75 }), week: B({ label: "weekly cap", used_percent: 30, pct_window_elapsed: 35 }) };
   assert.equal(cardVerdict(healthy).state, "healthy");
@@ -631,7 +641,7 @@ test('visitUrlFor: deep-link overrides, https domain default, null when unknown'
 });
 
 // ---- subscription scorecard (Value v3) ----
-import { subscriptionsOf, subscriptionVerdict, creditsAtRisk, ledgerCreditsAtRisk, subscriptionKey, subscriptionPlan, subscriptionMetaForRollup,
+import { subscriptionsOf, subscriptionVerdict, creditsAtRisk, creditStaleLabel, ledgerCreditsAtRisk, subscriptionKey, subscriptionPlan, subscriptionMetaForRollup,
          legacySubscriptionKey, activityBySubscription as activityBySub } from "../src/derive.js";
 import { indexSubscriptions } from "../src/subs.js";
 
@@ -829,6 +839,34 @@ test("creditsAtRisk: fixed monthly pool surfaces with reset before non-expiring 
   assert.equal(cr[0].remaining, 1410);
   assert.equal(cr[0].neverExpires, false);
   assert.equal(cr[0].resetAt, "2026-08-06T00:00:00Z");
+});
+
+test("creditsAtRisk: window-metered tool skips unread auxiliary reset_kind=none pool", () => {
+  const rollups = [
+    {
+      tool: "Claude Code",
+      buckets: [
+        { reset_kind: "rolling", unit: "percent", used_percent: 42, is_stale: false },
+        { reset_kind: "none", unit: "usd", remaining: null, is_stale: false },
+        { reset_kind: "none", unit: "credits", remaining: null, is_stale: false },
+      ],
+    },
+    {
+      tool: "Claude Code With Balance",
+      buckets: [
+        { reset_kind: "rolling", unit: "percent", used_percent: 42, is_stale: false },
+        { reset_kind: "none", unit: "usd", remaining: 18.5, is_stale: false },
+      ],
+    },
+    {
+      tool: "HeyGen",
+      buckets: [
+        { reset_kind: "none", unit: "credits", remaining: null, is_stale: true },
+      ],
+    },
+  ];
+  const cr = creditsAtRisk(rollups);
+  assert.deepEqual(cr.map((c) => c.tool), ["Claude Code With Balance", "HeyGen"]);
 });
 
 test("creditsAtRisk: never-expires is the rollover rule, not the reset cadence (TT-047)", () => {

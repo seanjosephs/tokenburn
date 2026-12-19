@@ -11,6 +11,7 @@ import { publishUserFiles } from './user-files.mjs'
 import { originAllowed, hostAllowed } from './origin.mjs'
 import { writeLock, clearLock } from './store-lock.mjs'
 import { helperJobStatus } from './helper-job.mjs'
+import { createHelperRunner } from './helper-run.mjs'
 import { Schema, buildGet, buildInsert, buildPatch, buildDelete, buildRpc } from './postgrest.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -20,6 +21,18 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 // against the real store without rebuilding the app. Defaults to the sibling dir.
 const DASHBOARD = process.env.TOKENBURN_DASHBOARD || join(HERE, '..', '..', 'dashboard')
 const PORT = Number(process.env.TOKENBURN_PORT || 5432 + 1169) // 6601
+
+// The helper this store runs for POST /helper/discover and /helper/run: the
+// sibling of local/, as /healthz reports it. Two overrides exist for the tests
+// alone (local/test/helper-endpoints.test.mjs) and are read once, at start, from
+// this process's own environment, never from a request: TOKENBURN_HELPER_ENTRY
+// names a stand-in script to run in the helper's place, and
+// TOKENBURN_HELPER_TIMEOUT_MS shortens the 60 second limit.
+const helper = createHelperRunner({
+  entry: process.env.TOKENBURN_HELPER_ENTRY || join(HERE, '..', '..', 'helper', 'src', 'index.mjs'),
+  storeUrl: `http://127.0.0.1:${PORT}`,
+  timeoutMs: Number(process.env.TOKENBURN_HELPER_TIMEOUT_MS) || undefined,
+})
 
 const MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
@@ -47,6 +60,16 @@ const openSeconds = ((performance.now() - openStarted) / 1000).toFixed(1)
 // Say which host process holds this directory, and where to reach it. The tools
 // that must not open a store twice (backup.mjs, run-sql.mjs) read this instead
 // of assuming the only store on the machine is the one on 6601.
+// From here until the graceful shutdown at the bottom of this file is in place,
+// the process awaits the schema with a lock on disk. A SIGINT or SIGTERM in that
+// gap would otherwise take Node's default action: end at once, with no 'exit'
+// event, leaving the lock behind for a process that is gone. Nothing is serving
+// yet, so there is nothing to close: exit, and let 'exit' clear the lock. Once
+// the server is up this handler stands aside for the graceful one.
+let serving = false
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => { if (!serving) process.exit(0) })
+}
 writeLock(dataDir, PORT)
 // 'exit' only. The first draft also registered SIGINT/SIGTERM handlers here, and
 // because they were registered first they ran before the graceful shutdown lower
@@ -136,6 +159,20 @@ const server = createServer(async (req, res) => {
     })
   }
 
+  // ---- helper -----------------------------------------------------------
+  // "Find my tools" and "read everything now". The request body and the query
+  // string are never read, so nothing a caller sends reaches the helper's
+  // command line (helper-run.mjs). The origin gate above has already run.
+  if (path === '/helper/discover' || path === '/helper/run') {
+    req.resume()
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST')
+      return json(res, 405, { message: 'This runs the helper, so it takes POST only.' })
+    }
+    const r = await (path === '/helper/run' ? helper.run() : helper.discover())
+    return json(res, r.status, r.body)
+  }
+
   // ---- data -------------------------------------------------------------
   if (path.startsWith('/rest/v1/')) {
     const tail = path.slice('/rest/v1/'.length)
@@ -212,6 +249,7 @@ if (process.argv.includes('--exit-with-parent')) {
   }, 2000).unref()
 }
 
+serving = true
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1000).unref() })
 }
