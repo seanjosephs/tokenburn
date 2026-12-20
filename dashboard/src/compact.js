@@ -10,7 +10,7 @@
 import { createStore, localStoreUrl, RETIRED_CONFIG_KEY } from "./store-client.mjs";
 import { groupByTool, COLORS, openUrlFor } from "./derive.js";
 import { TRAY_KEY, TRAY_MODES, validTrayMode, fmtCountdown, agoText, hintFor,
-         monogram, nextResetSec, rowModel, nextWindowLabel, orderRollups,
+         monogram, nextResetSec, dropdownRowModel, orderRollups,
          shouldKickHelper, HELPER_KICK_KEY,
          PINNED_KEY, AUTOWAKE_KEY, flagOn, pinTitle, wakeTargets, refreshTargets } from "./compact-lib.mjs";
 import { SETTINGS_KEY, STRIP_WINDOWS, windowPrefFor, stripHidden } from "./menubar-lib.mjs";
@@ -95,31 +95,58 @@ function iconHTML(m) {
        + mono("none");
 }
 
-// Icon-identified rows (no name text): the full-color brand mark IS the label.
-// title= keeps the name one hover away; line1 = what binds, line2 = when it moves.
-function rowHTML(m, i) {
-  const cyclable = m.windows > 1;
-  const mark = cyclable
-    ? `<span class="wmark" title="click to switch window">${m.windowIdx + 1}/${m.windows}</span>` : "";
-  const title = m.visit ? `${m.tool}: click to open and re-feed` : m.tool;
-  const opens = openUrlFor(m.tool);
-  const iconTitle = opens ? `Open ${m.tool}: ${opens.replace(/^https:\/\//, "")}` : `Refresh ${m.tool}`;
-  const pctTitle = m.stateLabel ? `${m.stateLabel} indicator` : "availability";
-  return `
-  <div class="row${m.dim ? " dim" : ""}${cyclable ? " cyclable" : ""}${m.visit ? " visit" : ""}" data-i="${i}" data-tool="${esc(m.tool)}" title="${esc(title)}">
-    <span class="icon" style="cursor:pointer" title="${esc(iconTitle)}" onclick="handleIconClick(event, ${i})">${iconHTML(m)}</span>
-    <span class="lines" style="text-align:center">
-      <span class="l1"><span data-l1>${esc(m.line1)}</span>${mark}</span>
-      <span class="l2" data-l2>${esc(m.line2 ?? "")}</span>
-    </span>
-    <span class="push" title="${esc(m.stateLabel || "state")}" style="color:${esc(m.pctColor || m.color)}">${esc(m.glyph || "")}</span>
-    <span class="pct" title="${esc(pctTitle)}" style="color:${esc(m.pctColor || m.color)}">${m.pct == null ? "—" : m.pct + "%"}</span>
-  </div>`;
+const PACE_SVG = {
+  on_pace: `<svg class="picon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>`,
+  burn: `<svg class="picon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9.4 1.5L3.3 9h4.1l-.8 5.5L12.7 7H8.6l.8-5.5z"/></svg>`,
+  over_pace: `<svg class="picon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.2 11H1.8L8 2.2z"/><path d="M8 6.4v3.4M8 11.4v.1" stroke-linecap="round"/></svg>`,
+  use_it_or_lose_it: `<svg class="picon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8.6 1.4c.5 2.4-1.3 3.9-1.3 5.7 0 .8.4 1.5 1.1 1.8.5-.7.8-1.6.9-2.5 1.8 1.4 3 3.3 3 5.2a4.3 4.3 0 0 1-8.6 0c0-2.6 1.9-4.7 3.2-6.6.8-1.1 1.4-2.3 1.7-3.6z"/></svg>`,
+};
+
+const PACE_TITLE = {
+  on_pace: "ON PACE",
+  burn: "BURN",
+  over_pace: "OVER PACE",
+  use_it_or_lose_it: "USE IT OR LOSE IT",
+  empty: "EMPTY",
+  stale: "STALE",
+};
+
+function paceGlyphHTML(state) {
+  if (!state || state === "stale") return "";
+  if (state === "empty") return `<span class="pempty" aria-hidden="true">✕</span>`;
+  return PACE_SVG[state] || "";
 }
 
-// Per-tool selected window (owner: click Claude Code -> weekly cap, click
-// again -> 5-hour). Session-scoped; default = the binding window.
-const winSel = new Map();
+function cellHTML(c, idx) {
+  if (c.kind === "window") {
+    const titleParts = [PACE_TITLE[c.state] || "", c.resetText || ""].filter(Boolean);
+    return `<span class="win" data-cell="${idx}"><span class="lbl">${esc(c.label)}</span>`
+      + `<span class="pct" style="color:${esc(c.color)}" title="${esc(titleParts.join(" · "))}">${c.pct}%${paceGlyphHTML(c.state)}</span></span>`;
+  }
+  const title = c.resetText ? `${c.label}: ${c.resetText}` : c.label;
+  return `<span class="win" data-cell="${idx}"><span class="lbl">${esc(c.label)}</span>`
+    + `<span class="pct" style="color:${esc(c.color)}" title="${esc(title)}">${esc(c.text)}</span></span>`;
+}
+
+// Mirrors the Chrome extension popup: brand icon, Tool Name + Plan subtitle on
+// the left, side-by-side 5-hour & weekly (or balance) columns on the right.
+function rowHTML(m, i) {
+  const opens = openUrlFor(m.tool);
+  const iconTitle = opens ? `Open ${m.tool}: ${opens.replace(/^https:\/\//, "")}` : `Refresh ${m.tool}`;
+  const sub = m.staleLine
+    ? `<span class="plan stale-sub">${esc(m.staleLine.age ? `stale · ${m.staleLine.age}` : m.staleLine.remedy)}</span>`
+    : (m.plan ? `<span class="plan">${esc(m.plan)}</span>` : "");
+  const title = m.staleLine
+    ? `${m.tool}: ${m.staleLine.remedy}`
+    : [m.tool, m.plan].filter(Boolean).join(" · ");
+  const cells = m.cells.map((c, idx) => cellHTML(c, idx)).join("");
+  return `
+  <div class="row${m.dim ? " dim" : ""}${m.visit ? " visit" : ""}" data-i="${i}" data-tool="${esc(m.tool)}" title="${esc(title)}">
+    <span class="icon" title="${esc(iconTitle)}" onclick="handleIconClick(event, ${i})">${iconHTML(m)}</span>
+    <span class="name">${esc(m.tool)}${sub}</span>
+    <span class="metrics">${cells}</span>
+  </div>`;
+}
 
 // A redraw replaces every row. The first click on a popover that is not yet
 // focused focuses it, the focus reloads, and the redraw used to land between
@@ -157,7 +184,7 @@ function render() {
   const now = Date.now();
   const models = ordered.map((r) => ({
     r,
-    m: rowModel(r, now, winSel.has(r.tool) ? { windowLabel: winSel.get(r.tool) } : {}),
+    m: dropdownRowModel(r, now),
   }));
   list.innerHTML = models.map(({ m }, i) => rowHTML(m, i)).join("");
   list._models = models; // rollup refs ride along for the 1s tick
@@ -322,9 +349,8 @@ function openSite(url) {
   else window.open(url, "_blank", "noopener");
 }
 
-// Row click: stale rows open the tool's site so a logged-in visit re-feeds the
-// dial; fresh multi-window rows cycle which window is shown. Never both —
-// stale rows have windows=0, so the two gestures can't collide.
+// Row click: stale rows open their re-feed page; fresh rows open their tool
+// URL and ask the helper to refresh.
 function onRowClick(e) {
   const el = e.target.closest(".row");
   if (!el) return;
@@ -332,10 +358,10 @@ function onRowClick(e) {
   const entry = list?._models?.[+el.dataset.i];
   if (!entry) return;
   if (entry.m.visit) { openSite(entry.m.visit); return; }
-  const next = nextWindowLabel(entry.r, entry.m.windowLabel);
-  if (!next) return;
-  winSel.set(entry.r.tool, next);
-  render();
+  const url = openUrlFor(entry.r.tool);
+  if (url) openSite(url);
+  tauriInvoke("run_helper");
+  if (sb) load().catch(() => {});
 }
 
 // A tool's icon opens the tool (TT-098, Sean 2026-10-03): a stale row's
@@ -357,20 +383,26 @@ function updatedStamp() {
   if (el) el.textContent = lastManualRefreshAt ? `updated ${agoText(lastManualRefreshAt, Date.now())}` : "";
 }
 
-// live tick — countdowns and "ago" text move without a re-render
+// live tick — refresh reset countdown tooltips and "ago" text
 function tick() {
   const list = $("#rows");
   if (!list || !list._models) return;
   const now = Date.now();
   for (const el of list.querySelectorAll(".row")) {
     const entry = list._models[+el.dataset.i];
-    if (!entry || !entry.m.live) continue;
-    const fresh = rowModel(entry.r, now,
-      winSel.has(entry.r.tool) ? { windowLabel: winSel.get(entry.r.tool) } : {});
-    const l1 = el.querySelector("[data-l1]");
-    const l2 = el.querySelector("[data-l2]");
-    if (l1) l1.textContent = fresh.line1;
-    if (l2) l2.textContent = fresh.line2 ?? "";
+    if (!entry) continue;
+    const fresh = dropdownRowModel(entry.r, now);
+    if (fresh.staleLine?.age) {
+      const sub = el.querySelector(".plan.stale-sub");
+      if (sub) sub.textContent = `stale · ${fresh.staleLine.age}`;
+    }
+    fresh.cells.forEach((c, idx) => {
+      if (c.kind !== "window") return;
+      const pctEl = el.querySelector(`[data-cell="${idx}"] .pct`);
+      if (!pctEl) return;
+      const titleParts = [PACE_TITLE[c.state] || "", c.resetText || ""].filter(Boolean);
+      pctEl.title = titleParts.join(" · ");
+    });
   }
   updatedStamp();
 }
@@ -442,9 +474,10 @@ function toggleSettings() {
   settingsOpen = !settingsOpen;
   $("#settings")?.classList.toggle("on", settingsOpen);
   if (settingsOpen) renderSettings();
-  const panel = $("#settingspanel"), rows = $("#rows"), footer = document.querySelector("footer");
+  const panel = $("#settingspanel"), rows = $("#rows"), legend = $("#legend"), footer = document.querySelector("footer");
   if (panel) panel.style.display = settingsOpen ? "block" : "none";
   if (rows) rows.style.display = settingsOpen ? "none" : "";
+  if (legend) legend.style.display = settingsOpen ? "none" : "";
   if (footer) footer.style.display = settingsOpen ? "none" : "";
   fitWindow();
 }

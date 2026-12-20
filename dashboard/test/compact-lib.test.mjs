@@ -453,3 +453,78 @@ test("the popover mirrors active tools and offers only tracked window choices", 
   assert.match(src, /if \(r\.week\) opts\.push\(\{ key: "week", label: "weekly" \}\);/);
   assert.match(src, /if \(resetCount > 1\) opts\.push\(\{ key: "effective", label: "most constrained" \}\);/);
 });
+
+// ---- unified extension-style dropdown model (0.2.3) ----
+import { DROPDOWN_PACE_COLORS, fmtDropdownBalance, dropdownCellModel, dropdownRowModel } from '../src/compact-lib.mjs';
+
+test('fmtDropdownBalance: formats USD neatly and adds commas to whole credit counts', () => {
+  assert.equal(fmtDropdownBalance(null, 'credits'), '—');
+  assert.equal(fmtDropdownBalance(25050, 'credits'), '25,050 credits');
+  assert.equal(fmtDropdownBalance(4106.4, 'credits'), '4,106 credits');
+  assert.equal(fmtDropdownBalance(12.345, 'usd'), '$12.35');
+  assert.equal(fmtDropdownBalance(40, 'usd'), '$40');
+});
+
+test('dropdownCellModel: maps all 4 pace states plus empty, stale, and missing elapsed', () => {
+  assert.equal(dropdownCellModel({ used_percent: 10, pct_window_elapsed: 50, is_stale: true }, NOW).state, 'stale');
+  assert.equal(dropdownCellModel({ used_percent: 100, pct_window_elapsed: 50, reset_kind: 'rolling' }, NOW).state, 'empty');
+  assert.equal(dropdownCellModel({ used_percent: 25, reset_kind: 'rolling' }, NOW).state, 'on_pace');
+  assert.equal(dropdownCellModel({ used_percent: 45, pct_window_elapsed: 50, reset_kind: 'rolling' }, NOW).state, 'on_pace');
+  assert.equal(dropdownCellModel({ used_percent: 10, pct_window_elapsed: 55, seconds_left: 250000, reset_kind: 'rolling' }, NOW).state, 'burn');
+  assert.equal(dropdownCellModel({ used_percent: 78, pct_window_elapsed: 40, reset_kind: 'rolling' }, NOW).state, 'over_pace');
+  assert.equal(dropdownCellModel({ used_percent: 15, pct_window_elapsed: 80, seconds_left: 100000, reset_kind: 'rolling' }, NOW).state, 'use_it_or_lose_it');
+  // Sprint 5-hour pushIt -> use_it_or_lose_it
+  assert.equal(dropdownCellModel({ used_percent: 6, pct_window_elapsed: 60, seconds_left: 7200, reset_kind: 'rolling', confidence: 'measured' }, NOW).state, 'use_it_or_lose_it');
+});
+
+test('dropdownRowModel: side-by-side 5-hour and weekly columns, single weekly, balance pools, and stale hint', () => {
+  const both = R('Claude Code', 'ready', 72, {
+    plan: 'Claude Max 20x',
+    five: B({ label: '5-hour window', used_percent: 12, pct_window_elapsed: 20, seconds_left: 14400, reset_at: iso(14400) }),
+    week: B({ label: 'weekly cap', used_percent: 28, pct_window_elapsed: 35, seconds_left: 300000, reset_at: iso(300000) }),
+  });
+  const mBoth = dropdownRowModel(both, NOW);
+  assert.equal(mBoth.tool, 'Claude Code');
+  assert.equal(mBoth.plan, 'Claude Max 20x');
+  assert.equal(mBoth.cells.length, 2);
+  assert.equal(mBoth.cells[0].label, '5-hour');
+  assert.equal(mBoth.cells[0].pct, 88);
+  assert.equal(mBoth.cells[1].label, 'weekly');
+  assert.equal(mBoth.cells[1].pct, 72);
+  assert.equal(mBoth.cells[1].color, DROPDOWN_PACE_COLORS.on_pace);
+
+  const weeklyOnly = R('ChatGPT', 'ready', 83, {
+    plan: 'ChatGPT Pro',
+    week: B({ label: 'weekly cap', used_percent: 17, pct_window_elapsed: 50, seconds_left: 200000, reset_at: iso(200000) }),
+  });
+  const mWeek = dropdownRowModel(weeklyOnly, NOW);
+  assert.equal(mWeek.cells.length, 1);
+  assert.equal(mWeek.cells[0].label, 'weekly');
+  assert.equal(mWeek.cells[0].state, 'burn');
+  assert.equal(mWeek.cells[0].color, DROPDOWN_PACE_COLORS.burn);
+
+  const pool = R('Google Flow', 'limited', null, {
+    plan: 'Google AI Ultra',
+    buckets: [B({ reset_kind: 'fixed', unit: 'credits', remaining: 25050, reset_at: iso(10 * 86400) })],
+  });
+  const mPool = dropdownRowModel(pool, NOW);
+  assert.equal(mPool.cells.length, 1);
+  assert.equal(mPool.cells[0].kind, 'balance');
+  assert.equal(mPool.cells[0].text, '25,050 credits');
+  assert.equal(mPool.cells[0].color, DROPDOWN_PACE_COLORS.on_pace);
+
+  const stale = R('Gemini', 'stale', null, { lastMeasuredAt: iso(-7200) });
+  const mStale = dropdownRowModel(stale, NOW);
+  assert.equal(mStale.dim, true);
+  assert.equal(mStale.staleLine.age, '2h ago');
+  assert.equal(mStale.visit, 'https://gemini.google.com/usage');
+});
+
+test('compact.html includes the unified 4-state pace legend', () => {
+  const html = readCompactSource(new URL('../compact.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="legend"'));
+  assert.ok(html.includes('on pace'));
+  assert.ok(html.includes('burn'));
+  assert.ok(html.includes('over pace'));
+  assert.ok(html.includes('use it or lose it'));
+});

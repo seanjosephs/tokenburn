@@ -41,12 +41,15 @@ store (inactive tools and retired buckets are hidden):
 - **Dynamic window columns**: shows only the metrics a tool actually tracks
   (`5-hour`, `weekly`, or credit `balance`). Whole numbers format cleanly
   (`4,106 credits`).
-- **Color bands & legend**:
-  - `green = lots left` (60%+ headroom; yellow 30%+, orange 10%+, red under 10%)
-  - Orange `⚡ = push it` (a ~5-hour sprint window with 60%+ left you cannot
-    finish before it resets)
-  - Blue `⚡ = burn it` (20+ points behind even pace on an active resetting
-    window)
+- **4-state pace colors & legend** (matches Ultra and the macOS menu-bar
+  drop-down):
+  - Green check `on pace` (spending tracks within 20 points of elapsed clock
+    time)
+  - Blue/cyan bolt `burn` (20 or more points behind elapsed clock time)
+  - Purple warning triangle `over pace` (20 or more points ahead of elapsed
+    clock time)
+  - Orange flame `use it or lose it` (75%+ elapsed with over half left, or a
+    sprint 5-hour window with more headroom left than time remaining)
 - **`⟳` button**: triggers an immediate wake (`tokentool:wake-now`) and refreshes
   the popup from the store.
 

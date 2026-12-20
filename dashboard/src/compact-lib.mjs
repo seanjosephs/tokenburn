@@ -3,7 +3,7 @@
 // compact.js does the wiring; everything decision-shaped lives here so it's testable.
 
 import { COLORS, brandOf, rollupIsStale, hintFor, headroom, staleAction,
-         refreshUrlFor, cardVerdict, paceState, headroomVerdict, STATE_META,
+         refreshUrlFor, cardVerdict, paceState, pushIt, headroomVerdict, STATE_META,
          HELPER_ONLY_VIAS } from "./derive.js";
 
 // hintFor moved to derive.js (the main table's ACTION column shares it);
@@ -335,4 +335,134 @@ export function rowModels(rollups, nowMs, optsFor) {
     r,
     m: rowModel(r, nowMs, typeof optsFor === "function" ? optsFor(r) || {} : {}),
   }));
+}
+
+// ---- Unified extension-style drop-down row model (4-state pace parity) ----
+export const DROPDOWN_PACE_COLORS = {
+  on_pace: "#22C55E",
+  burn: "#00E5FF",
+  over_pace: "#C084FC",
+  use_it_or_lose_it: "#FC8000",
+  empty: "#EF4444",
+  stale: "#6B7280",
+};
+
+export function fmtDropdownBalance(value, unit = "credits") {
+  if (value == null || value === "") return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  if (unit === "usd") return `$${n.toFixed(2).replace(/\.00$/, "")}`;
+  return `${Math.round(n).toLocaleString("en-US")} ${unit || "credits"}`;
+}
+
+function shortWinLabel(label) {
+  const s = String(label || "quota").trim().toLowerCase();
+  if (/5[\s-]?hour|current session|hourly/.test(s)) return "5-hour";
+  if (/week/.test(s)) return "weekly";
+  if (/month/.test(s)) return "monthly";
+  return s.replace(/\s*(window|cap|limit)$/i, "").slice(0, 12) || "quota";
+}
+
+function dropdownStateOf(b) {
+  if (!b) return null;
+  if (b.is_stale) return "stale";
+  const hr = headroom(b);
+  if (hr == null) return null;
+  if (hr <= 0) return "empty";
+  if (b.pct_window_elapsed == null || b.reset_kind === "none") return "on_pace";
+  if (pushIt(b)) return "use_it_or_lose_it";
+  const ps = paceState(b);
+  if (!ps) return "on_pace";
+  if (ps.state === "wasting") return "use_it_or_lose_it";
+  if (ps.state === "behind") return "burn";
+  if (ps.state === "danger") return "over_pace";
+  if (ps.state === "depleted") return "empty";
+  if (ps.state === "stale") return "stale";
+  return "on_pace";
+}
+
+export function dropdownCellModel(b, nowMs) {
+  if (!b) return null;
+  const hr = headroom(b);
+  const pct = hr == null ? null : Math.round(hr);
+  const state = dropdownStateOf(b);
+  const color = state ? DROPDOWN_PACE_COLORS[state] : DROPDOWN_PACE_COLORS.stale;
+  const sec = b.reset_at ? Math.max(0, Math.round((new Date(b.reset_at).getTime() - nowMs) / 1000)) : null;
+  const resetText = sec != null && b.reset_kind !== "none" ? `resets ${fmtCountdown(sec)}` : null;
+  return {
+    pct,
+    state,
+    color,
+    stale: !!b.is_stale,
+    resetText,
+  };
+}
+
+export function dropdownRowModel(r, nowMs) {
+  const isStale = rollupIsStale(r);
+  const isPool = isPoolRollup(r);
+  const cells = [];
+
+  if (r.five && headroom(r.five) != null) {
+    cells.push({ kind: "window", label: "5-hour", ...dropdownCellModel(r.five, nowMs) });
+  }
+  const weekBucket = (r.week && headroom(r.week) != null)
+    ? r.week
+    : (r.weekFable && headroom(r.weekFable) != null ? r.weekFable : null);
+  if (weekBucket) {
+    cells.push({ kind: "window", label: "weekly", ...dropdownCellModel(weekBucket, nowMs) });
+  }
+  if (!cells.length) {
+    const other = (r.buckets || []).find((b) => b && b.reset_kind !== "none" && headroom(b) != null);
+    if (other) {
+      cells.push({ kind: "window", label: shortWinLabel(other.label), ...dropdownCellModel(other, nowMs) });
+    }
+  }
+  if (!cells.length) {
+    const isBalance = (b) =>
+      b && (b.unit === "credits" || b.unit === "usd" || b.unit === "tokens" || b.reset_kind === "none")
+      && !/reset credits/i.test(b.label || "") && b.remaining != null;
+    const pool = (r.buckets || []).find(isBalance) || null;
+    if (pool) {
+      const stale = !!pool.is_stale;
+      cells.push({
+        kind: "balance",
+        label: "balance",
+        text: fmtDropdownBalance(pool.remaining, pool.unit || "credits"),
+        color: stale ? DROPDOWN_PACE_COLORS.stale : DROPDOWN_PACE_COLORS.on_pace,
+        stale,
+        resetText: pool.reset_at && pool.reset_kind !== "none" ? `refreshes ${refreshDate(pool.reset_at)}` : null,
+      });
+    }
+  }
+  if (!cells.length) {
+    cells.push({
+      kind: "empty",
+      label: isPool ? "balance" : "status",
+      text: "—",
+      color: DROPDOWN_PACE_COLORS.stale,
+      stale: true,
+      resetText: null,
+    });
+  }
+
+  let staleLine = null;
+  if (isStale && !isPool) {
+    const sa = staleAction(r);
+    staleLine = {
+      age: agoText(r.lastMeasuredAt, nowMs),
+      remedy: sa.text,
+      visit: sa.url || null,
+    };
+  }
+
+  return {
+    tool: r.tool,
+    brand: brandOf(r.tool),
+    plan: r.plan || null,
+    dim: isStale,
+    staleLine,
+    visit: staleLine?.visit || null,
+    cells,
+  };
 }

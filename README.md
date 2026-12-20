@@ -727,10 +727,12 @@ A timer (every 30 minutes, 1, 2 or 4 hours) is opt-in per page under
 starts. A page that looks signed out writes no reading and shows "signed out"
 on its row. **forget** removes the page and gives the site permission back.
 
-The extension popup displays brand logos across the catalog tools (including
-Antigravity, HeyGen, and Claude Enterprise) and a three-part legend at the
-bottom: `green = lots left`, orange `⚡ = push it` (sprint window), and blue
-`⚡ = burn it` (behind-pace resetting window).
+The extension popup and the macOS menu-bar drop-down share the same layout
+and 4-state pace legend: brand logos (including Antigravity, HeyGen, and Claude
+Enterprise), tool name and plan subtitle on the left, side-by-side `5-hour` and
+`weekly` (or credit `balance`) columns on the right, and a 4-state legend at
+the bottom matching Ultra: green check `on pace`, blue/cyan bolt `burn`, purple
+warning triangle `over pace`, and orange flame `use it or lose it`.
 
 The same selection rule that used to arbitrate extension vs. helper for
 Claude Code now arbitrates entirely within the helper's own three-tier Claude
