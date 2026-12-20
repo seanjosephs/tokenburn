@@ -505,7 +505,7 @@ test('dropdownRowModel: side-by-side 5-hour and weekly columns, single weekly, b
 
   const pool = R('Google Flow', 'limited', null, {
     plan: 'Google AI Ultra',
-    buckets: [B({ reset_kind: 'fixed', unit: 'credits', remaining: 25050, reset_at: iso(10 * 86400) })],
+    buckets: [B({ label: 'monthly credits', reset_kind: 'fixed', unit: 'credits', allotment: 25000, remaining: 25050, used_percent: 0, pct_window_elapsed: 40, reset_at: iso(10 * 86400) })],
   });
   const mPool = dropdownRowModel(pool, NOW);
   assert.equal(mPool.cells.length, 1);

@@ -1,6 +1,6 @@
 {
   "name": "tokenburn-local",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "description": "Tokenburn local store + API — Postgres (PGlite) on your own machine, no hosted backend.",

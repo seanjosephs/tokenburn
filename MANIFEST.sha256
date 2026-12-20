@@ -1,7 +1,7 @@
 ff007643b4d9172f91ace487f20b6052983d634b09d52c0a9d1d064cffd8a86e  ./.gitignore
 3c68d6cd5f2237dd5d5cc1e79cb5880adea77090bbc71422e081208c4eb17828  ./LICENSE
 c10d0a1017064bfcd2024b1ac30e775ab8d6b4509231821ee25916e8fa8ec6be  ./README.md
-422cc1b713c5cb762bd5715de275f1ef659748ae2bb404f4e1ed6aeac208fc90  ./SOURCE-REVISION
+43fe8faf2e51a58b3faa258f48484c0d8aeeec1a7b3ea0c627c0ae126a13f3a0  ./SOURCE-REVISION
 a2b92f338f4e3e647d66521aeaf7ff1adf59662615e64f2852a62918448afd1e  ./brand/tokenburn-app-icon-1024.png
 1840305b0bd40041af09b362e59b01cc3edfbfa6c059ec358d3028f73a992de3  ./brand/tokenburn-mark-flat-1024.png
 fd99a446dcb52b601320a63344df25edb98b0c45c98ed23649db8cd024b9799c  ./brand/tokenburn-wordmark-readme-dark.png
@@ -14,7 +14,7 @@ add519707dede83e09396fe3bbcdf82c7634ad0529ea0ab64f3abaeed7ad4da7  ./dashboard/sr
 3468a894c7d93a18f6eb3f28552f8707f23734549884da8b15bf2a88fba2af6a  ./dashboard/src/app.js
 46b5c10ce2e44721b24ac1719fdfe61d7996138430f9a5a657cbab043172cdd8  ./dashboard/src/billing.js
 284162b3dac611a8b6498f3b764287a4d8c4bc020516ddbea169ee3369598e02  ./dashboard/src/catalog.js
-8d7aed6ef719bc06c479ca122de8be852fa8380e1b81b7b23edd9ae84b3cf204  ./dashboard/src/compact-lib.mjs
+eaea7c238b6830ba337deff4632e947e3818cbab6caefaee25d04e1eeadc0941  ./dashboard/src/compact-lib.mjs
 64a64524a16bf88da7d3438cb95a7bc4e4a7bad6ce08b69c89771e8ff4703829  ./dashboard/src/compact.js
 f0250eb901600464e90c29d5c7da47f15234e2bbe85bfcb735213fd844798b8c  ./dashboard/src/derive.js
 2edfae7d2f80e6d6736ef5e21d114dd4d379372b862e0a48ed1a341c5ca08dc6  ./dashboard/src/discover-lib.mjs
@@ -28,7 +28,7 @@ ad8b20393c933bd2d9d672a8a662b94e4457d320e73cca94b9127282cace5e39  ./dashboard/sr
 e8202be2a0001878e61d0f9109d997bbf858f66c5c142f51ec78300041ba692a  ./dashboard/test/app-parses.test.mjs
 8153ddfa9775eb0e58a5982b9594af35a55719734dd9958c179684921d2f3365  ./dashboard/test/cannot-start.test.mjs
 a0fe7f08507f4a143122f0856c9ce6c58b56204bf84e7ebb12385e71ff24a0b0  ./dashboard/test/catalog.test.mjs
-391b9976927d62167776f4365bc6e4e0f378fc1c4c9cef3de6dfc6c4d3efd0e3  ./dashboard/test/compact-lib.test.mjs
+4f5333e60bd300f688bd0776bae98e1885457960dacd61ad462bca3ddd0631be  ./dashboard/test/compact-lib.test.mjs
 00b4a22fd29dcca47ab3e733e76ae872a1daa6d31311460245375256df8b8acd  ./dashboard/test/derive.test.mjs
 9c4b2543242cb56f23f3477bb1ee5abb8f5614b20e958d9e2814b6275d8b242e  ./dashboard/test/discover-lib.test.mjs
 c716a16963c69e1b32aa341c05f897208c27a86e7cb613c1e02b388f4e0b4335  ./dashboard/test/fable-note.test.mjs
@@ -273,8 +273,8 @@ dc56bcd80b088f57e48225f01cfb6a973ccedcd9b5697648478f6a3f1490dc7d  ./db/migration
 d36bb05ef2aa34c71421a643c5c521424963311c85de7f50e2536516247e4156  ./db/seed.sql
 1aafc75eb6e059a395f9e66b697dc39a1798906e8425eaea197786451105e61c  ./desktop/.gitignore
 f256cc1d7fbacbabccd69a570e1f130a368b0e0e3b165e39e686bf9260e208c8  ./desktop/README.md
-1807968edf3274b56f9557a470b1cf7c66ff2add40e35b672662c825f78df453  ./desktop/src-tauri/Cargo.lock
-40ab2e29b0ef8bff4bea6b29edbc35c405a5a970083e8c155dc4ae59390ad86a  ./desktop/src-tauri/Cargo.toml
+bbf722b8916b333f5af106c03554189d24e4811a454594262ad2389b93b5c3a2  ./desktop/src-tauri/Cargo.lock
+05c0d7ac025b2bbcda19f42982df9c3e6e9c9264c9df090b97e1a0b30af3f40c  ./desktop/src-tauri/Cargo.toml
 9efea6bc1c810dfc3a690639a94b89f96156f87f64a4e1d046e5e44ff9657744  ./desktop/src-tauri/Info.plist
 487059eaf8a947b80f20a9aacac038a5047b2ad69d2401b827376c67d6fe847f  ./desktop/src-tauri/build.rs
 779c135054d0d040e7cc0223a3c77932eb3ed2ee8742e92392aa83ff180877d1  ./desktop/src-tauri/capabilities/default.json
@@ -288,7 +288,7 @@ a32e2a256bff2bc358b796fd7e09a9efae6c2dedcc1e3eb90b490471061ff772  ./desktop/src-
 3feb4d79f4ab8d66bf2a62672f4f0a1454a4d7de85cabb8451f3d7404dda3cf7  ./desktop/src-tauri/src/lib.rs
 f454ef959271f5193ec2dd1910d11b46b1327e2deb7b13cc4cc8f1d49cb5d540  ./desktop/src-tauri/src/main.rs
 2d3c1b08145a15db258c3c9a54b1ceefd2c819a2fefd630560bd3eaa6629774b  ./desktop/src-tauri/stage-resources.sh
-b7fa291a445e3f5bc9d236934ffd41a3024dbd642c48a40c571f77896d85d3f0  ./desktop/src-tauri/tauri.conf.json
+f5ec7b36f5f6f4503e629233050929ced78ea336d07d161e9b6610c3b5c29597  ./desktop/src-tauri/tauri.conf.json
 8930330a87f8b3fcf02e0d9e4bffaf38ddc41702a2ebfbf8600729187a71e7cf  ./docs/CAPTURE-PATHS.md
 b7d224e88fb8d4a982cea7a6e40d331c71699541fabff2acab7246f72b170ffc  ./docs/CONNECTOR-CONTRACT.md
 84eb65197950920aed9e9a3c98275578e0b7eb219a3809f8f92e1806a2bbf291  ./docs/FAQ.md
@@ -317,15 +317,15 @@ bfc514ef4c2c01101b52e1504322a268191257b4f7c818ca0094c75daf91a756  ./extension/ic
 fca4c14ab6edbb27c5075c42e4f233189a408458bad8e1fe5e7608195d22ae01  ./extension/icons/icon16.png
 41ba713dc0ce719c8cc4ec36b29f63144440185c86419259f36a293f7ba7d807  ./extension/icons/icon32.png
 10ee16f84b70a0c0bc4616dd5f376315b591b51a599eb26d6476e8cbb383cb86  ./extension/icons/icon48.png
-0191a582340d9484050ca970fb619b4f52ec116fd63452b14372ca7fcb732bf0  ./extension/manifest.json
-506a17a0290644e8506a6b7c45cf39e38278ee104af8b8545e13ecb677fc268d  ./extension/package.json
+aa851abd5ffff65c6b4c25eb123164627b72336a0726d3a108fd03e7396f1e48  ./extension/manifest.json
+7e4fbfc4b2711c33ff0d9615c0652a05cf1fdeefd459f387d962ab20064579b9  ./extension/package.json
 b997097bb1c65440604ce6b95c73741b85001d1b7ae0db85dd7f7b9738594f3d  ./extension/src/background/service-worker.js
 e816dd92773d5fd914a923b2eb481afb111c87e00809885f3c35fc70ac7bc193  ./extension/src/content/flow.js
 a29dc8a3b2062beca1998af7902b9c8002316d08a91c94b390171801a5ed32b8  ./extension/src/content/gemini.js
 17746654eabbf1054a69839a1737fc34aaeb304525950ac6eb2fb5957dbd4787  ./extension/src/content/heygen.js
 9d36d94d7cc0e2fee893da308a6cbb16eff793c2e8489a9a9327c8a82ebc481f  ./extension/src/content/opus.js
 ea0c484d351b9257143cd6c7e46b2e255d17895890f774bf2352505ffac07b47  ./extension/src/lib/capture.js
-e833b8b3347ba1c7f531419c270ec8342a8c4f200617bba4176461073d07f9bf  ./extension/src/lib/dials.js
+990b57e1ac07ac2b9d255af92c852e3397590532602c78db8af333b94fb718a2  ./extension/src/lib/dials.js
 549e29864f30bc4df07c35711335c23d3aa1ef5fa0261845c90471c4229aca33  ./extension/src/lib/flow.js
 1d4a6793a58454d26001c104dd67c45aade0c9d58a1af4a4e27981258c708707  ./extension/src/lib/format.js
 237e2f594dbd016dee6dd4eb3d68a2625ead46842fe876b1803390e7a6d5548c  ./extension/src/lib/gemini.js
@@ -374,7 +374,7 @@ c077f4cbedaec58bf9654a940c6cf4172c7fbebd8e3ef39ca178c337210291ae  ./extension/sr
 9ca0fb8f0368e81c593558dce8b117572ca597b6ffd1a47e538c789edd788f4b  ./extension/src/popup/popup.js
 edf36ec7a26347fcefec770df35f6668dc4040adc5d8f9e0b4fea9f517f4c868  ./extension/test/capture-worker.test.mjs
 5c372ea74d51840c3a44637ed10a1c9973f1e49bf30d7cbedf3fa0a5fec2e82b  ./extension/test/capture.test.mjs
-7e41726569990bb8f9b1f3ed59788802243503f264845578641d2128a13bb6a9  ./extension/test/dials.test.mjs
+3a651436753ef2a60138504b74709f538e24d429e4c494ec2d330078fa9113c2  ./extension/test/dials.test.mjs
 6104da7cf52bf827e7bd926184c9ac7f1b003efcb5981d5939a2a7b60f8322d8  ./extension/test/fixtures/page-credits.txt
 8a6cc569a87ef7832c1171606065776db1f31d0de8e5f76819ce1566809003ff  ./extension/test/fixtures/page-grok-like.txt
 3c31d01387dc7c4d539496461e9710a5080aa545790ae022ce92270d211cb922  ./extension/test/fixtures/page-nothing.txt
@@ -453,8 +453,8 @@ b80521f3b45f2ffeee919f791585ed7d3d77fb4d4ac546919d2c1ee54d6de682  ./helper/test/
 ac65733e5b41ee351e5fc03ee4912c12e8bfadb92054bc851de53ce926c40618  ./helper/test/store.test.mjs
 b97847e86e143efc2fd1bbcdf79dd00b2780afbf6513f14d4cc2ab00e7615bf3  ./helper/test/token-usage.test.mjs
 431026b5771408489ee5dcbab23eec5de64cd527f630e75780c06494ae312816  ./local/README.md
-0d8a857c36b70b1cff7a2416e83f8cacec61c65ba92d8d9c9d9fb065e79e8e1b  ./local/package-lock.json
-d96f65b7a5e8c83861975472a1fa9fe5956624d72fd7b053d995f31103130167  ./local/package.json
+33980ea837c506582a9f83eaa01a7fd0400d2a5ca3c9287bd76b7add48522d69  ./local/package-lock.json
+710f89cef9f226c9a0dec7174741873356c31d9fadcfa088419721aad4488f4d  ./local/package.json
 7dafd45ffbd0dd5142b70c2c960d78f88cbc7425e3f051cb5d3300ec5a817f5b  ./local/src/backup.mjs
 bd7ed46d0870c6dd3c6488394e01fe6586e0adbe5b95feecf8602482b9dc04a3  ./local/src/db.mjs
 0056d40d266acc78b0cb525f67474a7076eae2b840a3169d8fe03c32fc563e1d  ./local/src/helper-job.mjs
@@ -500,7 +500,7 @@ a02f45d04dec04f43159cb90ba680de82ded13333c088c690e772ee60f86f6db  ./prompts/capt
 1f5a13ce922af70a59261cbd0dd8a4376d55dfec147deee08eff8855d0ba5f52  ./prompts/new-api-poller.md
 fa704347b60e90b16ef7cfd7f6d049f7767c831254a551f2abf2021571425dcf  ./prompts/new-connector.md
 2302d29fa07a68bf7b3fdb354b1c134babdf4ee1c357a020345591c89eac6dd6  ./prompts/new-local-file-reader.md
-797db484ec9a4f8397621a06e30bdba47899e152237c745544aa132fb94a5f73  ./release/EVIDENCE.md
+99ddfd25d97a8cfed3c1ef3892542ba351b46a96bbaeb5e245705205ceb3e70b  ./release/EVIDENCE.md
 41d34452611b6fae0c7dcb2f5cdef8ae8fde77833448f7bd6decb0932a0fc06a  ./release/EXCLUDE.txt
 41e97cd0283806fdc1000c02123385ec5a51956504e1c79baf7561d0125c4ec6  ./release/README.md
 44341bc630c29079294e8bc1956a162b6b542124a74927e034358d6c99237bc6  ./release/build-dmg.sh

@@ -413,12 +413,6 @@ export function dropdownRowModel(r, nowMs) {
     cells.push({ kind: "window", label: "weekly", ...dropdownCellModel(weekBucket, nowMs) });
   }
   if (!cells.length) {
-    const other = (r.buckets || []).find((b) => b && b.reset_kind !== "none" && headroom(b) != null);
-    if (other) {
-      cells.push({ kind: "window", label: shortWinLabel(other.label), ...dropdownCellModel(other, nowMs) });
-    }
-  }
-  if (!cells.length) {
     const isBalance = (b) =>
       b && (b.unit === "credits" || b.unit === "usd" || b.unit === "tokens" || b.reset_kind === "none")
       && !/reset credits/i.test(b.label || "") && b.remaining != null;
@@ -433,6 +427,12 @@ export function dropdownRowModel(r, nowMs) {
         stale,
         resetText: pool.reset_at && pool.reset_kind !== "none" ? `refreshes ${refreshDate(pool.reset_at)}` : null,
       });
+    }
+  }
+  if (!cells.length) {
+    const other = (r.buckets || []).find((b) => b && b.reset_kind !== "none" && headroom(b) != null);
+    if (other) {
+      cells.push({ kind: "window", label: shortWinLabel(other.label), ...dropdownCellModel(other, nowMs) });
     }
   }
   if (!cells.length) {

@@ -117,6 +117,18 @@ test('toolDials: separates orange use_it_or_lose_it, blue burn, and purple over_
   assert.equal(gemini.weekly.color, PACE_COLORS.over_pace);
 });
 
+test('toolDials: prefers non-Fable weekly bucket with a reading over an unfed Fable bucket', () => {
+  const rows = [
+    { tool_name: 'Claude Enterprise', label: '5-hour window', used_percent: 12, pct_window_elapsed: 40, seconds_left: 10800, reset_kind: 'rolling', confidence: 'measured', is_stale: false },
+    { tool_name: 'Claude Enterprise', label: 'weekly cap · Fable', used_percent: null, reset_kind: 'rolling', confidence: 'measured', is_stale: false },
+    { tool_name: 'Claude Enterprise', label: 'weekly cap', used_percent: 46, pct_window_elapsed: 50, seconds_left: 300000, reset_kind: 'rolling', confidence: 'measured', is_stale: false },
+  ];
+  const [ent] = toolDials(rows);
+  assert.equal(ent.five.pct, 88);
+  assert.equal(ent.weekly.pct, 54);
+  assert.equal(ent.weekly.state, 'on_pace');
+});
+
 test('popup.html uses unified 4-state pace legend and drops legacy shorthand', () => {
   const html = readFileSync(resolve('extension/src/popup/popup.html'), 'utf8');
   assert.ok(html.includes('on pace'));
