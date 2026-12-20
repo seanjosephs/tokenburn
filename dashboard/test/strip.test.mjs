@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { layoutStrip, HEIGHT, drawStrip, imageKey, markKey, TOKENBURN_MARK } from '../src/strip.js';
-import { COLORS } from '../src/derive.js';
+import { COLORS, brandOf } from '../src/derive.js';
 
 const T = (tool, status, effective, extra = {}) =>
   ({ tool, status, effective, push: false, is_stale: false, stale: false, ...extra });
@@ -30,8 +30,8 @@ test('per fresh tool: logo, NN% text, state glyph — geometry resolved left to 
   assert.deepEqual(kinds(l), ['logo', 'text', 'glyph']);
   const [logo, text, glyph] = l.items;
   assert.equal(text.value, '84%');
-  // owner 2026-07-09: logo, %, and glyph all wear the state color as one unit
-  assert.equal(logo.color, COLORS.ready);
+  // Brand-colored logo, pace-colored % and state glyph
+  assert.equal(logo.color, brandOf('Claude Code'));
   assert.equal(text.color, COLORS.ready);
   assert.equal(glyph.value, '✓');
   assert.equal(glyph.color, COLORS.ready);
@@ -221,12 +221,13 @@ test('height is always 44 (@2x for the 22pt menu bar), items fit inside it', () 
   }
 });
 
-test('fresh logo wears the state color; stale logo stays white; monogram is the fallback text', () => {
+test('fresh and stale logos keep their brand color; monogram is the fallback text', () => {
   const fresh = ofKind(layoutStrip([T('Claude Code', 'ready', 84)]), 'logo')[0];
   assert.equal(fresh.value, 'CL', 'monogram fallback text');
-  assert.equal(fresh.color, COLORS.ready, 'fresh logo tinted to the state color');
+  assert.equal(fresh.color, brandOf('Claude Code'), 'fresh logo keeps its brand color');
   const stale = ofKind(layoutStrip([T('Gemini', 'stale', 62, { is_stale: true })]), 'logo')[0];
-  assert.equal(stale.color, '#FFFFFF', 'stale logo stays bright white — identity always visible');
+  assert.equal(stale.color, brandOf('Gemini'), 'stale logo stays bright in brand color');
+  assert.equal(stale.opacity, 1);
 });
 
 test('null effective: percent omitted and no glyph (nothing to say) — just the logo', () => {
@@ -234,16 +235,13 @@ test('null effective: percent omitted and no glyph (nothing to say) — just the
   assert.deepEqual(kinds(l), ['logo']); // no reading -> stale state has an empty glyph
 });
 
-test('F1 regression: logoURL resolves through the manifest (WHITE strip marks), not slugified names', async () => {
+test('F1 regression: logoURL resolves through the manifest (colored brand marks), not slugified names', async () => {
   const { logoURL } = await import('../src/strip.js');
-  const { STRIP_LOGOS } = await import('../vendor/logos/manifest.mjs');
-  // Assert the SOURCE, not a snapshot of it: the regression this guards is
-  // logoURL slugifying a tool name instead of going through the manifest, so
-  // pinning literal filenames here only made a logo repoint look like a bug.
-  for (const tool of ['Claude Code', 'Gemini', 'Google Flow', 'Agent Opus'])
-    assert.equal(logoURL(tool), `./vendor/logos/${STRIP_LOGOS[tool]}`, `${tool} must resolve via the manifest`);
-  assert.equal(logoURL('Codex'), `./vendor/logos/${STRIP_LOGOS['ChatGPT']}`); // alias folds to ChatGPT
-  assert.equal(logoURL('Some Unknown Tool'), null); // -> white monogram fallback
+  const { LOGOS } = await import('../vendor/logos/manifest.mjs');
+  for (const tool of ['Claude Code', 'Claude Enterprise', 'Antigravity', 'Gemini', 'Google Flow', 'Agent Opus'])
+    assert.equal(logoURL(tool), `./vendor/logos/${LOGOS[tool]}`, `${tool} must resolve via the manifest`);
+  assert.equal(logoURL('Codex'), `./vendor/logos/${LOGOS['ChatGPT']}`); // alias folds to ChatGPT
+  assert.equal(logoURL('Some Unknown Tool'), null); // monogram fallback
 });
 
 test('F3 regression: wallet/limited pools never appear in the strip, even stale', async () => {
@@ -545,13 +543,13 @@ test('degradation: the +N collapse never cuts an overflowing tool, so its mark k
 
 test('the loader resolves the Tokenburn mark as a fixed entry off the manifest, and the vendored asset is a 72px RGBA PNG', async () => {
   const { logoURL, markKey, TOKENBURN_MARK, imageKey } = await import('../src/strip.js');
-  const { STRIP_LOGOS } = await import('../vendor/logos/manifest.mjs');
+  const { LOGOS } = await import('../vendor/logos/manifest.mjs');
   const { readFileSync } = await import('node:fs');
   assert.equal(TOKENBURN_MARK, 'tokenburn');
   const url = logoURL(markKey(TOKENBURN_MARK));
   assert.equal(url, './vendor/brand/tokenburn-mark-white.png');
-  assert.ok(!Object.values(STRIP_LOGOS).includes('tokenburn-mark-white.png'), 'no manifest change');
-  assert.equal(logoURL('Claude Code'), `./vendor/logos/${STRIP_LOGOS['Claude Code']}`, 'tools still go via the manifest');
+  assert.ok(!Object.values(LOGOS).includes('tokenburn-mark-white.png'), 'no manifest change');
+  assert.equal(logoURL('Claude Code'), `./vendor/logos/${LOGOS['Claude Code']}`, 'tools still go via the manifest');
   // the asset itself: PNG signature, IHDR 72x72, colour type 6 (RGBA) so the tint has alpha to bite on
   const buf = readFileSync(new URL('../' + url.slice(2), import.meta.url));
   assert.equal(buf.subarray(1, 4).toString('ascii'), 'PNG');
@@ -565,4 +563,45 @@ test('the loader resolves the Tokenburn mark as a fixed entry off the manifest, 
   assert.equal(imageKey(l.items[1]), 'mark:tokenburn');
   assert.equal(imageKey(l.items[2]), null);
   assert.equal(imageKey(layoutStrip([T('Claude Code', 'ready', 84)]).items[0]), 'Claude Code');
+});
+
+test('Claude Enterprise renders white-in-orange mark with E tag and pace-colored glyph', async () => {
+  const { logoURL } = await import('../src/strip.js');
+  assert.equal(logoURL('Claude Enterprise'), './vendor/logos/claude-enterprise-color.svg');
+  const l = layoutStrip([T('Claude Enterprise', 'ready', 90)]);
+  assert.deepEqual(kinds(l), ['logo', 'tag', 'text', 'glyph']);
+  const [logo, tag, text, glyph] = l.items;
+  assert.equal(tag.value, 'E');
+  assert.equal(logo.color, brandOf('Claude Enterprise'));
+  assert.equal(text.color, COLORS.ready);
+  assert.equal(glyph.color, COLORS.ready);
+  assert.ok(logo.x + logo.w < tag.x && tag.x + tag.w < text.x && text.x < glyph.x);
+});
+
+test('brand colors stay distinct across Claude Code, Antigravity, and ChatGPT when all are on pace', () => {
+  const l = layoutStrip([
+    T('Claude Code', 'ready', 80),
+    T('Antigravity', 'ready', 85),
+    T('ChatGPT', 'ready', 90),
+  ]);
+  const logos = ofKind(l, 'logo');
+  assert.equal(logos.length, 3);
+  const colors = new Set(logos.map((i) => i.color));
+  assert.equal(colors.size, 3, 'each service keeps its own distinct brand color');
+  for (const g of ofKind(l, 'glyph')) assert.equal(g.color, COLORS.ready);
+});
+
+test('drawStrip paints normal product logos natively without source-atop tinting; overflow marks still tint', () => {
+  const ops = [];
+  const makeCtx = () => new Proxy({}, {
+    get: (_, k) => (k === 'canvas' ? null : (...a) => ops.push([k, ...a])),
+    set: (_, k, v) => { ops.push(['set', k, v]); return true; },
+  });
+  const normal = layoutStrip([T('Claude Code', 'ready', 84)]);
+  drawStrip(makeCtx(), normal, { logoImages: { 'Claude Code': {} } });
+  assert.ok(!ops.some(([k, p, v]) => k === 'set' && p === 'globalCompositeOperation' && v === 'source-atop'));
+  ops.length = 0;
+  const overflow = layoutStrip([T('Claude Code', 'ready', 84)], { alerts: { 'Claude Code': { overflow: true } } });
+  drawStrip(makeCtx(), overflow, { logoImages: { [markKey(TOKENBURN_MARK)]: {} } });
+  assert.ok(ops.some(([k, p, v]) => k === 'set' && p === 'globalCompositeOperation' && v === 'source-atop'));
 });

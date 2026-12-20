@@ -1,26 +1,26 @@
-# Tokenburn — Connector Contract
+# Tokenburn: Connector Contract
 
 The exact spec for building a connector: a reader that observes one AI tool's
-quota state and lands it as rows in **your own** store — the Postgres in your home
-directory — where the dashboard turns it into a dial. This document is sourced from the code as
-committed — `helper/src/rows.mjs`, `helper/src/index.mjs`,
-`helper/src/store.mjs`, `helper/src/readers/codex.mjs`,
-`db/migrations/*.sql` (§1 and §5 read through migration 8,
-`20260701000008_confidence.sql`; §2 and §4 are current to migration 44,
-`20260701000044_custom_onboarding.sql`), and `db/examples/demo-stack.sql`.
-When in doubt, the code wins; if the code and this doc disagree, that is a bug
-worth reporting.
+quota state and lands it as rows in **your own** store (the Postgres in your home
+directory) where the dashboard turns it into a dial. This document is sourced
+from the code as committed: `helper/src/rows.mjs`, `helper/src/index.mjs`,
+`helper/src/store.mjs`, `helper/src/readers/api-pollers.mjs`,
+`helper/src/readers/codex.mjs`, `db/migrations/*.sql` (67 migrations), and
+`db/examples/demo-stack.sql`. When in doubt, the code wins; if the code and this
+doc disagree, that is a bug worth reporting.
+
+Before writing code, check whether **Capture this page + Track** in the Chrome
+extension already covers your tool with zero code (migrations 63 and 64).
 
 The API is a PostgREST subset. See [`local/README.md`](../local/README.md) for
 exactly what the store supports.
 
 Audience: a human or a coding agent wiring up a new tool. The reference
-implementation is `helper/src/readers/codex.mjs` (local-file reader) plus its
-tests in `helper/test/codex.test.mjs`. Other shipped connectors worth reading:
-`helper/src/readers/claude.mjs` (log-derived reconstruction, confidence
-`reconstructed`) and the browser extension's parsers in `extension/src/lib/`
-(SSE capture at `measured`, DOM reads at `scraped`) — the same row contract,
-routed through a port of `rows.mjs`.
+implementations are `helper/src/readers/codex.mjs` (local-file reader),
+`helper/src/readers/api-pollers.mjs` (HTTP API pollers using
+`config.apiKeys.<name>` and `OBSERVED`), and the browser extension's parsers in
+`extension/src/lib/` (DOM reads at `scraped`, the same row contract routed
+through a port of `rows.mjs`).
 
 ---
 
@@ -52,7 +52,7 @@ create table readings (
 ```
 
 Plus (migration 4/6): `user_id uuid NOT NULL DEFAULT auth.uid()`. You never set
-it — the column default fills it from `auth.uid()`, a constant here.
+it: the column default fills it from `auth.uid()`, a constant here.
 
 ### The reader row contract (what your code emits)
 
@@ -64,44 +64,44 @@ A reader is a pure-ish async function returning an array of plain objects
 //   resets_at?, measured_at?, via, confidence, raw? }
 ```
 
-- `tool` — the **catalog slug** of the tool (e.g. `'codex'`). See §2.
-- `bucketLabel` — the bucket's `label`, byte-for-byte (e.g. `'5-hour window'`). See §2.
+- `tool`: the **catalog slug** of the tool (e.g. `'codex'`). See §2.
+- `bucketLabel`: the bucket's `label`, byte-for-byte (e.g. `'5-hour window'`). See §2.
 - At least one of `used_amount` / `remaining_amount` / `used_percent`.
   `buildRow()` in `helper/src/rows.mjs` returns `null` for a metric-less
   reading (it would violate `readings_has_some_value`), and the pipeline drops it.
-- `resets_at` — ISO timestamptz string, only when the SOURCE told you when the
+- `resets_at`: ISO timestamptz string, only when the SOURCE told you when the
   window resets. Semantics in §1.3.
-- `measured_at` — ISO timestamptz string, the observation time. Semantics in §1.4.
-- `via` — one of the `ingest_method` enum values:
+- `measured_at`: ISO timestamptz string, the observation time. Semantics in §1.4.
+- `via`: one of the `ingest_method` enum values:
   `local_file`, `api_endpoint`, `api_header`, `browser_extension`, `screen_ocr`, `manual`.
-- `confidence` — see §1.5.
-- `raw` — optional JSON payload for debugging; stored verbatim in `readings.raw`.
+- `confidence`: see §1.5.
+- `raw`: optional JSON payload for debugging; stored verbatim in `readings.raw`.
 
 Anything else on the object is **dropped** before insert. `buildRow()` copies
 exactly these columns: the three metrics + `resets_at`, `via`, `confidence`,
 `measured_at`, `raw`. The Codex reader's extra `remaining` and `source_file`
-fields are display/debug conveniences that never reach the database — you may
+fields are display/debug conveniences that never reach the database: you may
 emit extras for your own tests, but do not expect them to persist.
 
 ### 1.1 The unit lives on the bucket, not the reading
 
 `readings` has no unit column. `limit_buckets.unit` (enum `usage_unit`:
-`tokens`, `requests`, `credits`, `usd`, `messages`, `percent`) declares what
-`used_amount`/`remaining_amount` mean for that bucket. If the vendor gives you
-a percentage, emit `used_percent` (0–100) and give the bucket
+`tokens`, `requests`, `credits`, `usd`, `messages`, `percent`, `minutes`)
+declares what `used_amount`/`remaining_amount` mean for that bucket. If the
+vendor gives you a percentage, emit `used_percent` (0 to 100) and give the bucket
 `unit = 'percent'` (or a real unit plus an `allotment`, and the view derives
 the rest). Never emit dollars into a credits bucket.
 
 ### 1.2 Which metric to emit
 
-Emit what the source actually gave you — do not convert:
+Emit what the source actually gave you: do not convert:
 
 | Source hands you | Emit |
 |---|---|
 | "62% used" | `used_percent: 62` |
 | "$4.13 remaining" | `remaining_amount: 4.13` |
 | "1,240 credits used this month" | `used_amount: 1240` |
-| several of the above | all of them — any/all may be present |
+| several of the above | all of them: any/all may be present |
 
 `bucket_status` (migration 6, selection revised in 8) unifies the three
 shapes: remaining is computed
@@ -126,7 +126,7 @@ coalesce(
   `no_data`), marks the row `is_stale`, and falls back to the computed fixed
   cycle (or null for rolling buckets, until a fresh reading arrives).
   The Codex reader therefore **skips lapsed windows at read time**
-  (`helper/src/readers/codex.mjs`): do the same — a lapsed window's
+  (`helper/src/readers/codex.mjs`): do the same: a lapsed window's
   utilization describes the past, and the new window's state is unknown.
 - Omit `resets_at` entirely for prepaid wallets (`reset_kind = 'none'`) and
   for fixed calendar cycles where the vendor doesn't report one —
@@ -136,13 +136,13 @@ coalesce(
 
 `measured_at` is when the STATE WAS TRUE, not when your code ran. The Codex
 reader stamps each reading with the rollout line's own timestamp, falling back
-to the file's mtime — never `now()` — because a days-old log must not
+to the file's mtime: never `now()`: because a days-old log must not
 masquerade as a fresh measurement (staleness detection depends on it). For an
 HTTP poller the response time is legitimately "now", but set it explicitly at
 fetch time; do not rely on the column default, which would timestamp the
 insert, not the observation.
 
-### 1.5 The confidence ladder — and how it now selects the reading
+### 1.5 The confidence ladder: and how it now selects the reading
 
 `readings.confidence` is free text with an agreed ladder (column comment,
 migration 1). Since migration 8 it is not just a display hint: it decides
@@ -154,15 +154,15 @@ lower rank wins:
 | Rank | Value | When your connector should claim it |
 |---|---|---|
 | 1 | `measured` | The vendor's own machine-readable number: an API response (Claude Code's `get_usage` control request, `helper/src/readers/claude-sdk.mjs`), a documented header, a vendor-emitted event, a structured log the vendor writes (Codex rollout JSONL). |
-| 2 | `scraped` | Read off a DOM/UI not meant as an API (or OCR'd from screen). It reads the *true* counter through a fragile channel — right value, brittle plumbing — so it outranks any estimate but sits below a real API number. |
-| 3 | `reconstructed` | You derived the number from primary data — e.g. summing your own logged events against a known allotment, or recomputing a window from raw usage records (`helper/src/readers/claude.mjs`). Internally consistent, but an ESTIMATE that can drift from the vendor's number. |
+| 2 | `scraped` | Read off a DOM/UI not meant as an API (or OCR'd from screen). It reads the *true* counter through a fragile channel (right value, brittle plumbing) so it outranks any estimate but sits below a real API number. |
+| 3 | `reconstructed` | You derived the number from primary data: e.g. summing your own logged events against a known allotment, or recomputing a window from raw usage records (`helper/src/readers/claude.mjs`). Internally consistent, but an ESTIMATE that can drift from the vendor's number. |
 | 4 | `manual` | A human typed it in. Correct the instant it was entered; nothing refreshes it. |
-| 5 | *(anything else)* | Unknown labels rank below all known ones — don't invent new labels. |
+| 5 | *(anything else)* | Unknown labels rank below all known ones: don't invent new labels. |
 
 **The selection rule** (`bucket_status`'s `lr` CTE, migration 8):
 
-1. Among readings **within the freshness horizon** — the same window `is_stale`
-   uses (§1.6): 3× the fastest enabled source cadence, 1-day fallback — pick
+1. Among readings **within the freshness horizon**: the same window `is_stale`
+   uses (§1.6): 3× the fastest enabled source cadence, 1-day fallback: pick
    the highest confidence rank; newest within a rank.
 2. If **no** reading is within the horizon, fall back to plain latest-wins,
    and the dial shows `is_stale = true`. (One `ORDER BY`, not two code paths:
@@ -175,9 +175,9 @@ Consequences for a connector author:
   is deliberate: Claude Code's server-authoritative `get_usage` call (or the
   statusLine file) must not be displaced by the helper's own log-derived
   estimate just because that fallback happened to run later.
-- Two readers MAY feed the same bucket — that is the designed pattern for
+- Two readers MAY feed the same bucket: that is the designed pattern for
   best-available data (a `measured` primary source, a `reconstructed` reader
-  as the always-on fallback — see helper/src/index.mjs's Claude `preferByKey`
+  as the always-on fallback: see helper/src/index.mjs's Claude `preferByKey`
   chain: get_usage, then statusLine, then JSONL reconstruction). Claim honest
   confidence and the view picks correctly; inflate it and you corrupt the dial.
 - The dashboard's `confidence` column reflects the SELECTED reading, so a dial
@@ -192,39 +192,39 @@ Consequences for a connector author:
 Pick the honest one; the dashboard shows it, the view selects by it, and it is
 how a user decides whether to trust a dial.
 
-### 1.6 Staleness — how `is_stale` derives from cadence
+### 1.6 Staleness: how `is_stale` derives from cadence
 
-From `bucket_status` (migration 6; unchanged by migration 8, which reuses this
-exact horizon for the reading selection in §1.5 so selection and staleness can
-never disagree):
+Since migration 12 (updated in migration 46,
+`db/migrations/20260701000046_bucket_status_rollover_periods.sql`), staleness is
+**tool-level** and `manual` entries never rot:
 
 ```sql
 case
-  when d.measured_at is null then true
-  when d.reading_expired then true            -- source resets_at already passed
-  when now() - d.measured_at
-       > (coalesce(d.cadence_seconds, 86400) * 3) * interval '1 second' then true
+  when d.confidence = 'manual' then false
+  when d.tool_checked_at is null then true
+  when now() - d.tool_checked_at
+       > (coalesce(d.tool_cadence_seconds, 86400) * 3) * interval '1 second' then true
   else false
 end as is_stale
 ```
 
-- `cadence_seconds` = the **minimum** `cadence_seconds` across the bucket's
-  ENABLED `ingestion_sources` (default per source: 300).
-- **The 3× rule:** a dial goes stale when its latest reading is older than
-  three times that cadence. Default cadence 300s ⇒ stale after 900s.
-- **Sourceless fallback:** a bucket with no enabled source (a manual dial)
-  falls back to a 1-day cadence ⇒ stale after 3 days. Nothing looks fresh forever.
+- `tool_cadence_seconds` = the fastest enabled automated source cadence for the
+  tool (default per source: 300s).
+- **The 3x rule:** an automated tool goes stale when nothing has **delivered**
+  (`created_at`) a check for more than 3x that cadence (default 300s -> stale
+  after 900s).
+- **Manual readings never go stale.** An expired source window reads `no_data`
+  with its previous values preserved in `last_used_percent` / `last_remaining`
+  (migration 29) so surfaces can render it dimmed instead of blank.
 - Set your source's `cadence_seconds` to how often your connector actually
   runs; a cadence faster than reality guarantees false stale flags.
-- The helper's change-detection heartbeat (`helper/src/rows.mjs
-  shouldWrite()`) is tuned to this: identical readings are skipped, but one is
-  forced through every 450s (half the 900s horizon) so a flat-but-fresh dial
-  never reads stale. The exact same observation (same `measured_at`) is never
-  re-written. If you write through the helper pipeline you get this for free.
+- The helper's change-detection heartbeat (`helper/src/rows.mjs`
+  `shouldWrite()`) forces identical readings through every 450s (half the 900s
+  horizon) so a flat-but-fresh dial stays green.
 
 ---
 
-## 2. The addressing convention — how readings route to buckets
+## 2. The addressing convention: how readings route to buckets
 
 This is the part agents get wrong. Read it twice.
 
@@ -267,9 +267,9 @@ Consequences, exactly as the code behaves today:
    dropped.** In `--watch` mode those skip lines scroll past in a log nobody
    reads. The dry-run/one-write proof in §6 exists precisely to catch this.
 3. **Custom tools (no catalog entry) are invisible to the helper AND the
-   extension — by construction.** `bucket_slugs` is
+   extension: by construction.** `bucket_slugs` is
    `join tool_catalog c on c.id = t.catalog_id`
-   (`20260701000037_flat_lookup_views.sql:32`) — an INNER join, and so is the
+   (`20260701000037_flat_lookup_views.sql:32`); an INNER join, and so is the
    embedded fallback. A `tools` row with `catalog_id IS NULL` produces no rows
    in the view and no map entries, so no reader key can ever route to its
    buckets. **This is the whole reason Settings' Add-anything card (§4.3) says
@@ -282,17 +282,17 @@ Consequences, exactly as the code behaves today:
 1. Run `node src/index.mjs` (no `--dry-run`) once and read the
    `skip <slug>::<label> — no bucket` lines: they show the exact key your
    reader emitted.
-2. Run `node src/index.mjs --list-catalog` — is the slug there, spelled the
+2. Run `node src/index.mjs --list-catalog`: is the slug there, spelled the
    same?
 3. Check the instantiated labels: `--instantiate` prints them, or query
    `select label from limit_buckets` (as your user, e.g. via the dashboard or
    PostgREST). Compare byte-for-byte against your reader's `bucketLabel`.
 4. If the tool exists but was created custom (no `catalog_id`), that is the
-   inner-join case above — no label will ever match.
+   inner-join case above: no label will ever match.
 
 The uniqueness constraints backing this scheme (migration 6): templates unique
 per `(catalog_id, label)`, buckets per `(tool_id, label)`, tools per
-`(user_id, catalog_id, name)` — so one key resolves to at most one bucket, and
+`(user_id, catalog_id, name)`: so one key resolves to at most one bucket, and
 a double-instantiate errors instead of silently splitting readings across
 duplicate dials. Migration 44 adds
 `tools_user_custom_name_key on tools (user_id, lower(name)) where catalog_id is
@@ -302,7 +302,7 @@ and the dashboard drew two dials for one thing.
 
 ---
 
-## 3. Auth — hard constraints
+## 3. Auth: hard constraints
 
 There is no auth. The store binds to `127.0.0.1` only, `auth.uid()` is a
 constant, and there is nothing to sign in to: no `/auth/v1`, no anon key, no
@@ -320,36 +320,37 @@ extension; a page on any other origin gets 403.
 - **`user_id` is never yours to set.** It defaults to `auth.uid()`, a
   constant on the local store. The schema's RLS policies are still in place
   and evaluate nothing.
-- **Third-party API keys stay local.** Credentials live in
-  `local-config.json` (gitignored) — see
-  `loadConfig()` in `helper/src/index.mjs`. A vendor API key your reader needs
-  goes in the same file under a new field; it is sent to that vendor only,
-  never to the store, never committed. `collect()` passes the loaded config to
-  every reader (`r.run(cfg)`), so read your key from there.
+- **Third-party API keys stay local.** Credentials live in `local-config.json`
+  (gitignored) under `config.apiKeys.<name>` (see `helper/local-config.example.json`
+  and `helper/src/readers/api-pollers.mjs`). Register the entry in `OBSERVED` so
+  `API_KEY_TOOLS`, **Find my tools** (`helper/src/discover.mjs`), and **Also
+  reported** (`helper/src/observe.mjs`) automatically stay in sync. Keys are
+  sent only to that vendor, never to the store, never committed.
 - **Connectors are read-only against the world and write only `readings`.**
   Registration (§4) is a one-time setup step, not something a running
   connector does.
 
 ---
 
-## 4. Registration — creating the tool + buckets + sources
+## 4. Registration: creating the tool + buckets + sources
 
 A reading needs a bucket to land in. Four ways to make one, and **which you pick
 decides whether a connector can ever address it**:
 
 | § | Path | Slug? | Helper/extension can route to it |
 |---|---|---|---|
-| §4.1 | Catalog preset — Settings' picker, or `--instantiate` | yes | **yes** |
+| §4.1 | Catalog preset (Settings picker, or `--instantiate`) | yes | **yes** |
 | §4.2 | Add your tool to the catalog, then instantiate | yes | **yes** |
-| §4.3 | `onboard_custom_subscription` — Settings' Add-anything card | no | **no, ever** |
-| §4.4 | Direct insert into `tools → limit_buckets → ingestion_sources` | no | **no, ever** |
+| §4.3 | `onboard_custom_subscription` (Settings **+ Custom tool** card) | no | **yes, via Capture this page + Track** (`bucket_id`) |
+| §4.4 | Direct insert into `tools -> limit_buckets -> ingestion_sources` | no | **yes, via Capture this page + Track** (`bucket_id`) |
 
 §4.3 and §4.4 both produce a `catalog_id IS NULL` tool, which `bucket_slugs`
-cannot see (§2). Those dials are fed by hand from Settings, or by a writer that
-resolves the bucket id itself. If you are building an automated connector, you
-want §4.1 or §4.2.
+cannot see (§2). Built-in slug-based readers cannot reach them, but **Capture
+this page + Track** (migrations 63 and 64) binds observations directly to
+`bucket_id` and feeds them automatically (on demand or on an opt-in 30m/1h/2h/4h
+timer). For a built-in CLI/API reader, use §4.1 or §4.2.
 
-There is **no bulk instantiation** — no `--instantiate-all`, no "add every
+There is **no bulk instantiation**: no `--instantiate-all`, no "add every
 preset" button. The helper's complete flag list is `--list-catalog`,
 `--discover [--json]` (lists what is on this machine; adds nothing),
 `--instantiate <slug> [--plan <plan>]`, `--import-token-usage [path]`,
@@ -359,8 +360,8 @@ never carry data.
 
 ### 4.1 Catalog preset
 
-The 26 presets in a fully migrated store (14 from `db/seed.sql`, twelve
-more from migration 40). In the dashboard: **Settings → Add a tool**, which
+The 28 presets in a fully migrated store (14 from `db/seed.sql`, 12 from
+migration 40, and 2 from migration 61: `claude-enterprise` and `antigravity`). In the dashboard: **Settings → Add a tool**, which
 records the plan and the charge as well. From the command line
 (`node src/index.mjs --list-catalog` to see the slugs):
 
@@ -387,7 +388,7 @@ Notes:
   **correct `anchor_at` afterward to your real billing day** or the countdown
   is wrong.
 - **Double-instantiate raises `unique_violation`** on
-  `tools_user_catalog_name_key (user_id, catalog_id, name)` — it errors
+  `tools_user_catalog_name_key (user_id, catalog_id, name)`: it errors
   instead of silently duplicating your stack. A deliberate second account of
   the same product just needs a distinct `tools.name`.
 
@@ -417,7 +418,7 @@ Then `node src/index.mjs --instantiate mytool`, and your reader emits
 `db/seed.sql` for the template column style; templates are unique per
 `(catalog_id, label)`.
 
-### 4.3 A tool with no catalog entry — `onboard_custom_subscription`
+### 4.3 A tool with no catalog entry: `onboard_custom_subscription`
 
 The supported path for a platform Tokenburn has never heard of, and what
 **Settings → Add anything** calls. One RPC, one transaction:
@@ -432,7 +433,7 @@ const { data } = await sb.rpc("onboard_custom_subscription", {
 
 Full signature (migration 44). `p_name` and `p_provider` are required;
 everything else has a SQL default, and **you should omit a field rather than pass
-an explicit `null`** — the PostgREST dispatcher sends only the keys you supply,
+an explicit `null`**: the PostgREST dispatcher sends only the keys you supply,
 so a `null` overrides the default instead of falling through to it:
 
 ```
@@ -452,20 +453,20 @@ onboard_custom_subscription(
 
 It writes the tool, one `limit_buckets` row, its `ingestion_sources` row
 (`manual` / `manual`, `cadence_seconds` 86400) and the `subscriptions` +
-`subscription_tools` pair. Two answers decide the bucket shape — see the
+`subscription_tools` pair. Two answers decide the bucket shape: see the
 [§5 decision table](#5-bucket-modeling--the-decision-table) for what those
 columns mean:
 
 | `p_reset_date` | `p_rollover` | kind / reset_kind / intent | rollover_periods | opening reading |
 |---|---|---|---|---|
-| null | forced false | `prepaid_balance` / `none` / `conserve` | null | **yes** — `remaining_amount = p_amount` |
+| null | forced false | `prepaid_balance` / `none` / `conserve` | null | **yes**: `remaining_amount = p_amount` |
 | set | false | `renewing_allotment` / `fixed` / `maximize` | 0 | no |
 | set | true | `prepaid_balance` / `fixed` / `conserve` | 1 | no |
 
 All three: `feed_style='snapshot'` (nothing can emit `transactions` for a
 platform no connector knows), `allotment = p_amount` on every branch including
 prepaid, `reset_interval` `'1 mon'` on the dated branches, `anchor_at =
-p_reset_date`, and `billing_anchor` **always null** — a reset date is the grant
+p_reset_date`, and `billing_anchor` **always null**: a reset date is the grant
 clock, and a grant clock is not a billing day (HeyGen Creator bills annually and
 grants monthly). `reset_kind='rolling'` is unreachable here on purpose: a rolling
 window is a vendor mechanic nobody can read off a receipt.
@@ -474,14 +475,14 @@ window is a vendor mechanic nobody can read off a receipt.
 used against a window the typed anchor says is already mostly elapsed, so
 `bucket_status` would badge the dial as at-risk seconds after it was created. No
 reading means `remaining` / `used` / `used_percent` are null and `alert_level` is
-`no_data` — no history is not a claim of zero.
+`no_data`: no history is not a claim of zero.
 
 Its guards raise plain sentences rather than constraint violations; surface
 `error.message` verbatim. A blank name or provider, a negative or out-of-range
 amount or price, a name matching a `tool_catalog` entry (case-insensitive), or a
 custom name you already have. The catalog-shadow message —
-`X is already in the catalog — add it from the catalog list so its dial can be
-fed automatically` — is a hand-off: catch it and route the user to §4.1.
+`X is already in the catalog: add it from the catalog list so its dial can be
+fed automatically`: is a hand-off: catch it and route the user to §4.1.
 
 **And the constraint that outlives all of it:** the tool has `catalog_id NULL`,
 so per §2 no slug-addressed reader can ever route to its buckets. Feed it from
@@ -529,7 +530,7 @@ with a custom tool you already have.
 
 ---
 
-## 5. Bucket modeling — the decision table
+## 5. Bucket modeling: the decision table
 
 How the vendor's limit behaves decides the bucket columns
 (`bucket_reset_shape` in migration 1 enforces the interval/anchor pairing):
@@ -538,13 +539,13 @@ How the vendor's limit behaves decides the bucket columns
 |---|---|---|---|---|
 | A **rolling window** ("5h from first use", weekly cap) | `renewing_allotment` | `rolling` | `maximize` | `reset_interval` (`'5 hours'`, `'7 days'`). No `anchor_at`; the live countdown comes from the reading's `resets_at`. |
 | A **calendar quota** ("500 credits/month, renews on the 7th") | `renewing_allotment` | `fixed` | `maximize` | `reset_interval` (`'1 mon'`, `'1 day'`, `'1 year'`) **and** `anchor_at` = the real billing day (UTC instant; see the DST caveat in `db/README.md`). |
-| A **wallet** (prepaid $, drawdown credits, no reset) | `prepaid_balance` | `none` | `conserve` | `reset_interval` null; `allotment` optional — see below; `low_balance_threshold` in bucket units (warning at ≤ threshold, critical at ≤ half, depleted at 0; USD presets default to $5). |
-| A **grant that refills on a date AND accumulates** ("1,500 credits/month, what you don't spend carries over") | `prepaid_balance` | `fixed` | `conserve` | `reset_interval '1 mon'` + `anchor_at`; `rollover=true`, `rollover_periods=1`. **Not `maximize`** — nothing is stranded by the clock, so an underutilization flash would be warning about credits that were never at risk. Agent Opus and HeyGen are this shape. |
+| A **wallet** (prepaid $, drawdown credits, no reset) | `prepaid_balance` | `none` | `conserve` | `reset_interval` null; `allotment` optional: see below; `low_balance_threshold` in bucket units (warning at ≤ threshold, critical at ≤ half, depleted at 0; USD presets default to $5). |
+| A **grant that refills on a date AND accumulates** ("1,500 credits/month, what you don't spend carries over") | `prepaid_balance` | `fixed` | `conserve` | `reset_interval '1 mon'` + `anchor_at`; `rollover=true`, `rollover_periods=1`. **Not `maximize`**: nothing is stranded by the clock, so an underutilization flash would be warning about credits that were never at risk. Agent Opus and HeyGen are this shape. |
 
 Supporting choices:
 
 - `feed_style`: `snapshot` when the source reports current state
-  (remaining/used/%) — the normal connector case; `event` when you log
+  (remaining/used/%); the normal connector case; `event` when you log
   generation events into `transactions` and the view sums them against the
   allotment.
 - `unit`: what the numbers mean
@@ -553,18 +554,18 @@ Supporting choices:
 - `intent` drives the alert direction: `maximize` = use-it-or-lose-it
   (under-use late in the window flashes), `conserve` = real money (spend
   toward the cap warns).
-- `allotment` decides whether a dial can be a **ring** rather than a bare
-  number. A dial is a fraction, so every unit except `percent` needs a stated
-  ceiling before one can be drawn — `percent` is its own denominator, which is
-  why those buckets carry `allotment: null` on purpose. On a wallet the ceiling
-  is genuinely often unknown and null is honest; but if your source states one,
-  record it. Migration 41 exists because an earlier version *invented* a
-  denominator for a pool that had none, so: state it when you know it, leave it
-  null when you don't, never guess.
+- `allotment` gives a pool its denominator (for example `1000` credits on a
+  monthly grant). `percent` is its own denominator, so percent buckets carry
+  `allotment: null` on purpose. On Ultra, **credits, tokens, and usd** buckets
+  always render as numbers (credit rail or dial chips), never rings, even when
+  they state an `allotment`. Only resetting window buckets (`percent`,
+  `minutes`, `messages`, `requests`) draw split-ring dials. Migration 41 exists
+  because an earlier version invented a denominator for a pool that had none:
+  state it when you know it, leave it null when you don't, never guess.
 
 Real examples of every row: `db/seed.sql` (ChatGPT = rolling,
-HeyGen/Copilot = fixed, DeepSeek/Grok = wallet) and migration 42 (HeyGen's two
-pools — the monthly grant and the balance that carries).
+HeyGen/Copilot = fixed, DeepSeek/Grok = wallet) and migration 45 (HeyGen
+consolidated back to a single `credits` pool).
 
 ---
 
@@ -573,7 +574,7 @@ pools — the monthly grant and the balance that carries).
 Every connector ships with proof, in this order:
 
 1. **A redacted fixture.** Capture one real payload into
-   `helper/test/fixtures/<tool>.sample.<ext>` — see
+   `helper/test/fixtures/<tool>.sample.<ext>`: see
    `helper/test/fixtures/rollout-rate-limits.sample.jsonl` for the style
    (one real Codex rollout line, ids zeroed). Strip tokens, account ids,
    emails, cookie values; keep the structure and real-shaped numbers.
@@ -599,7 +600,7 @@ A connector is done when all of these hold:
 - [ ] `node --test` passes in `helper/` including your new fixture-backed test.
 - [ ] `node src/index.mjs --dry-run` prints your dials with correct values.
 - [ ] The tool is registered (§4) and one real run writes: the log says
-      `wrote N reading(s)` — not `skip <slug>::<label> — no bucket`.
+      `wrote N reading(s)`: not `skip <slug>::<label> — no bucket`.
 - [ ] `bucket_status` shows the dial live: `select label, remaining, used_percent,
       is_stale, alert_level from bucket_status` returns your bucket with
       `is_stale = false`.

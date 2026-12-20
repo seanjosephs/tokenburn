@@ -12,7 +12,7 @@
 
 export const LOGOS = {
   'Claude Code': 'claude-color.svg',
-  'Claude Enterprise': 'claude-color.svg',
+  'Claude Enterprise': 'claude-enterprise-color.svg',
   'Codex': 'openai-color.svg',
   'ChatGPT': 'openai-color.svg',
   'Gemini': 'gemini-color.svg',

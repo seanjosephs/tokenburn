@@ -1,15 +1,15 @@
 // strip.js — menu-bar strip renderer for the desktop app.
 //
 // The macOS tray shows a RENDERED IMAGE strip (not text): per fresh work tool,
-// left-to-right USE-FIRST (most room first, like the drop-down), [WHITE logo glyph] [NN%] [state glyph]
-// where the state glyph is ⚡ behind / ✓ on pace / ⚠ over pace or wasting / ✕ depleted (owner
-// 2026-07-09: enlarged logo, glyph replaces the old status dot). Marks are the white-baked
-// STRIP_LOGOS variants — owner's call: "bright white, just like all the other
-// tools" in the menu bar. Stale work tools ride at the end with the logo still
-// BRIGHT (identity always visible); staleness reads ONLY from the DIMMED
-// last-known % (when one exists) + a hollow ring. Wallet/limited pools are
-// excluded (popover-only). The strip sits directly on the user's menu bar, so
-// no background is ever painted (transparent canvas).
+// left-to-right USE-FIRST (most room first, like the drop-down), [BRAND logo glyph] [opt "E"] [NN%] [state glyph]
+// where the state glyph is ⚡ behind / ✓ on pace / ⚠ over pace or wasting / ✕ depleted.
+// Each service logo wears its own brand color so tools stay distinguishable at a
+// glance (Claude orange, Claude Enterprise white-in-orange with a small "E",
+// Antigravity blue, ChatGPT white); the % and state glyph carry the pace color.
+// Stale work tools ride at the end with the brand logo still BRIGHT; staleness
+// reads ONLY from the DIMMED last-known % (when one exists) + a hollow ring.
+// Wallet/limited pools are excluded (popover-only). The strip sits directly on
+// the user's menu bar, so no background is ever painted (transparent canvas).
 //
 // Split pure from paint:
 //   layoutStrip(rollups, opts)  — PURE geometry, node --test safe, no canvas.
@@ -39,8 +39,8 @@
 // Alerts arrive as { [tool]: { overflow, renewal, overdue } } from the
 // strip_alerts view; no alerts means the strip is exactly what it was.
 
-import { COLORS, rollupIsStale, displayToolName } from "./derive.js";
-import { stripLogoFor } from "../vendor/logos/manifest.mjs";
+import { COLORS, brandOf, rollupIsStale, displayToolName } from "./derive.js";
+import { logoFor } from "../vendor/logos/manifest.mjs";
 import { stripMetric, stripHidden } from "./menubar-lib.mjs";
 
 // ---- geometry constants (all @2x pixels) ----
@@ -48,18 +48,23 @@ export const HEIGHT = 44;          // 22pt menu bar @2x
 const PAD = 8;                     // outer left/right padding
 const GAP_IN = 8;                  // gap between items within one tool group
 const GAP_GROUP = 20;              // gap between tool groups
-const LOGO = 36;                   // logo glyph box (enlarged — owner 2026-07-09)
-const FONT = 32;                   // percent text size — scaled to match the 36px logo (owner 2026-07-09)
-const CHAR_W = 19;                 // mono advance width at FONT (≈0.6em)
+const LOGO = 36;                   // logo glyph box (enlarged)
+const FONT = 32;                   // percent text size, matched to the 36px logo
+const TAG_FONT = 24;               // small identity suffix (e.g. "E" for Claude Enterprise)
+const TAG_W = 16;                  // width reserved for the 1-char identity tag
+const TAG_GAP = 4;                 // tight gap between logo and its identity tag
+const CHAR_W = 19;                 // mono advance width at FONT (~0.6em)
 const RING_D = 12;                 // hollow stale ring diameter
 const GLYPH_W = 34;                // state-glyph advance (⚡/✓/⚠/✕), matched to FONT
 const DEFAULT_MAX_WIDTH = 560;     // ~2x 280pt of menu bar real estate
 
-const STRIP_INK = "#FFFFFF";       // menu-bar marks are bright white, always
+const STRIP_INK = "#FFFFFF";       // fallback ink for white-baked marks
 const STALE_PCT_ALPHA = 0.45;      // last-known % dims when the data is stale
 const STALE_RING_ALPHA = 0.6;
 const BADGE = 14;                  // renewal badge box, pinned inside the logo's bottom-right corner
 const OVERFLOW_REST_ALPHA = 0.25;  // the overflow mark in the rest frame; the lit frame paints it at 1
+
+const enterpriseTagFor = (tool) => (tool === "Claude Enterprise" ? "E" : null);
 
 // The Tokenburn mark rides the strip in three roles: as the logo swap while a
 // tool overflows and as the renewal badge (owner 2026-09-12), and alone when
@@ -148,31 +153,46 @@ function build(fresh, stale, { showPct, showStalePct = false, staleMode, plusN =
   const badge = (bx, by, tool, a) => ({ kind: "badge", x: bx, y: by, w: BADGE, h: BADGE,
     tool, mark: TOKENBURN_MARK, color: COLORS.heat, opacity: 1, overdue: !!a.overdue });
 
-  // One logo box with the two alerts applied. Overflow (owner 2026-09-12): the
-  // vendored logo gives way to the Tokenburn mark, tinted the colour the logo
-  // would have worn, dim in the rest frame and full in the lit frame so Rust's
-  // alternation reads as a flash while the % and glyph stay put. Renewal: the
-  // badge sits inside the box's bottom-right corner, painted after the logo so
-  // it lands on top.
-  const logo = (r, color) => {
+  // One logo box with the two alerts applied. Normal logos keep their own brand
+  // color (and Claude Enterprise adds a small "E" right beside its mark).
+  // Overflow swaps the vendored logo for the Tokenburn mark, tinted the state
+  // color, dim in the rest frame and full in the lit frame so Rust's alternation
+  // reads as a flash while the % and glyph stay put. Renewal pins the orange
+  // badge inside the logo's bottom-right corner.
+  const logo = (r, overflowTintColor) => {
     const a = alertFor(r.tool);
-    const it = { kind: "logo", x, y: mid(LOGO), w: LOGO, h: LOGO,
-      tool: r.tool, color, value: monogram(r.tool), opacity: 1 };
+    const it = {
+      kind: "logo", x, y: mid(LOGO), w: LOGO, h: LOGO,
+      tool: r.tool,
+      color: a.overflow ? overflowTintColor : brandOf(r.tool),
+      value: monogram(r.tool),
+      opacity: 1,
+    };
     if (a.overflow) {
       it.mark = TOKENBURN_MARK;
       it.opacity = phase === "lit" ? 1 : OVERFLOW_REST_ALPHA;
     }
     items.push(it);
     if (a.renewal) items.push(badge(it.x + LOGO - BADGE, it.y + LOGO - BADGE, r.tool, a));
-    x += LOGO + GAP_IN;
+    const tag = !a.overflow ? enterpriseTagFor(r.tool) : null;
+    if (tag) {
+      x += LOGO + TAG_GAP;
+      items.push({
+        kind: "tag", x, y: mid(TAG_FONT), w: TAG_W, h: TAG_FONT,
+        tool: r.tool, value: tag, color: "#F4F4F5", opacity: 1,
+      });
+      x += TAG_W + GAP_IN;
+    } else {
+      x += LOGO + GAP_IN;
+    }
   };
 
   for (const r of fresh) {
     gap();
-    // per-tool setting: which window drives the % and dot (default 5-hour)
+    // per-tool setting: which window drives the % and state glyph (default 5-hour)
     const m = stripMetric(r, settings);
-    // owner 2026-07-09: the whole fresh group wears the STATE color — logo
-    // (tinted), % text, and glyph all match, so a tool reads as one colored unit.
+    // Product logos keep their own brand colors; overflowTintColor is used only
+    // when an overflow alert swaps the logo for the white Tokenburn mark.
     logo(r, m.color);
 
     const pct = showPct && m.pct != null ? `${m.pct}%` : null;
@@ -387,24 +407,31 @@ export function drawStrip(ctx, layout, { logoImages = {} } = {}) {
     if (it.kind === "logo") {
       const img = logoImages[imageKey(it)];
       if (img) {
-        // Tint the WHITE-baked logo to the state color (source-atop paints only
-        // the logo's opaque pixels; clipped so it can't bleed onto neighbors).
-        // A white color (stale logos) tints white -> unchanged.
-        ctx.beginPath();
-        ctx.rect(it.x, it.y, it.w, it.h);
-        ctx.clip();
-        ctx.drawImage(img, it.x, it.y, it.w, it.h);
-        ctx.globalCompositeOperation = "source-atop";
-        ctx.fillStyle = it.color;
-        ctx.fillRect(it.x, it.y, it.w, it.h);
+        if (it.mark) {
+          // Overflow swap: tint the white-baked Tokenburn mark to the state color.
+          ctx.beginPath();
+          ctx.rect(it.x, it.y, it.w, it.h);
+          ctx.clip();
+          ctx.drawImage(img, it.x, it.y, it.w, it.h);
+          ctx.globalCompositeOperation = "source-atop";
+          ctx.fillStyle = it.color;
+          ctx.fillRect(it.x, it.y, it.w, it.h);
+        } else {
+          // Normal service logo: paint native brand colors untouched.
+          ctx.drawImage(img, it.x, it.y, it.w, it.h);
+        }
       } else {
-        // monogram fallback: white 2-char code on transparent (the menu bar) —
-        // no brand-tinted box; strip marks are uniformly bright white
-        ctx.fillStyle = it.color; // STRIP_INK white from the layout item
+        // Monogram fallback in the tool's brand color on transparent background.
+        ctx.fillStyle = it.color;
         ctx.font = `700 ${Math.round(it.h * 0.5)}px ${mono}`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(it.value, it.x + it.w / 2, it.y + it.h / 2 + 1);
       }
+    } else if (it.kind === "tag") {
+      ctx.fillStyle = it.color;
+      ctx.font = `800 ${it.h}px ${mono}`;
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(it.value, it.x, it.y + it.h / 2 + 1);
     } else if (it.kind === "text" || it.kind === "glyph") {
       ctx.fillStyle = it.color;
       ctx.font = `${it.h}px ${mono}`;
@@ -433,16 +460,12 @@ export function drawStrip(ctx, layout, { logoImages = {} } = {}) {
 }
 
 // Vendored logo path for a tool (same-origin; never fetched from the web).
-// The strip uses the WHITE-baked STRIP_LOGOS variants — the popover keeps the
-// colored LOGOS. Resolution goes through the manifest — filenames are curated,
-// not slugified (v1 slugified tool names and silently 404'd on every logo).
-// null = no mark; the painter falls back to the white monogram.
-// The Tokenburn mark is a fixed entry keyed by markKey(), resolved ahead of the
-// manifest, so the strip's own mark never needs a manifest row (owner 2026-09-12).
+// Uses the colored LOGOS variants so each service keeps its own brand color
+// in the menu bar; the % and status symbol carry the pace state color.
 export function logoURL(key) {
   const mark = MARK_FILES.get(key);
   if (mark) return mark;
-  const file = stripLogoFor(key);
+  const file = logoFor(key);
   return file ? `./vendor/logos/${file}` : null;
 }
 

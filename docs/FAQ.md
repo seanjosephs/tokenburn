@@ -2,7 +2,7 @@
 
 ## What is this for?
 
-You pay for AI subscriptions that come with pools of capacity — 5-hour windows,
+You pay for AI subscriptions that come with pools of capacity: 5-hour windows,
 weekly caps, monthly credits, prepaid balances. Most of them expire. Tokenburn
 puts a dial on each one so you can see how much is left and how long until it
 resets, and so you reach for the best model you can afford before the clock
@@ -26,11 +26,11 @@ is not a source.
 
 ## Is it really Postgres?
 
-Yes — PGlite, which is PostgreSQL compiled to WebAssembly running against a
+Yes: PGlite, which is PostgreSQL compiled to WebAssembly running against a
 directory on disk. The schema is not a port: the same migrations apply
 unmodified, views and PL/pgSQL functions included. A differential test against
 real Postgres 17.6 compared 14 relations column by column and found no semantic
-divergence — every column that varied across engines varied exactly as much
+divergence: every column that varied across engines varied exactly as much
 across two runs of the *same* engine.
 
 ## Which parts do I actually need?
@@ -53,30 +53,32 @@ exists.
 
 ## My tool isn't in the list.
 
-Add it. **Settings → Add anything**, seven questions: what it is, who bills
-you, how much of what, the date it refills (blank if it never does), whether
-unspent balance carries over, what you pay, and how often. Everything
+Add it. **Settings → Add a tool → + Custom tool**, seven questions: what it is,
+who bills you, how much of what, the date it refills (blank if it never does),
+whether unspent balance carries over, what you pay, and how often. Everything
 underneath is derived and shown back to you before anything is written.
 
-The catch is stated up front: a tool with no catalog entry **cannot ever be fed
-automatically** — see the next question.
+Built-in readers cannot match a custom tool by slug, so feed it either by hand
+in Settings → Credits or with **Capture this page** plus **Track** (see the
+next question).
 
-## Why can't my custom tool update itself?
+## How does a custom tool update itself?
 
-Because of how a reading finds its dial. Both the helper and the extension
-address a dial by `<catalog slug>::<bucket label>`, built from a view that inner
-joins the catalog. A tool you invented has no catalog row, so it produces no
-rows in that view — its dials are *unaddressable*, not merely unfed. Nothing is
-dropped silently, because nothing is ever attempted.
+Use **Capture this page** in the Chrome extension while on that tool's
+signed-in usage page, click **Save**, then open `Settings → Edit → Also
+reported` and click **Track**. That binds the captured number directly to the
+bucket id with no code change.
 
-Two ways out, both real: add your tool to the catalog first (then it has a slug
-and the helper can route to it), or write a connector that resolves the dial's
-id directly and posts to `readings`. Both are in
+If you want a dedicated script instead, both the helper and the extension
+address a built-in dial by `<catalog slug>::<bucket label>`. Two code paths
+exist: add your tool to the catalog first (then it has a slug and the helper
+can route to it), or write a connector that resolves the dial's id directly and
+posts to `readings`. Both are in
 [CONNECTOR-CONTRACT.md](CONNECTOR-CONTRACT.md).
 
 ## A dial says "stale · never".
 
-Nothing has fed it yet. Tokenburn will not invent a starting number — a made-up
+Nothing has fed it yet. Tokenburn will not invent a starting number: a made-up
 "0% used" against a window that is already half gone would badge the dial
 at-risk the second it existed. Type a reading in Settings, or wire its feed.
 
@@ -90,9 +92,9 @@ helper. A dial you feed by hand never goes stale at all.
 ## Why does one number read as a ring and another as plain text?
 
 A ring is a fraction of a window. A balance that carries forward is not a
-fraction of anything, so drawing it as one produces fractions over 1 — 1,579
+fraction of anything, so drawing it as one produces fractions over 1 (1,579
 credits against a 1,500 ceiling clamps to "0% used" and then earns a pace
-verdict scored against that clamped zero. Balances print the number they
+verdict scored against that clamped zero). Balances print the number they
 actually have. Rings are for percent, minutes, messages and requests.
 
 ## Can I run it against a hosted database?
@@ -110,7 +112,7 @@ node local/src/backup.mjs dump ~/tokenburn-backup.tar.gz
 With the installed app and no clone, run it from inside the app instead: `cd /Applications/Tokenburn.app/Contents/Resources/resources` first. The same goes for `restore`.
 
 Stop the store first. Restore with `restore`. Do **not** put the live data
-directory in Dropbox, iCloud or Drive — sync engines copy files mid-write and
+directory in Dropbox, iCloud or Drive: sync engines copy files mid-write and
 the copy will fail exactly when you need it. A dump is one file, written once
 and closed, and is safe anywhere.
 
@@ -127,7 +129,7 @@ you choose to give the helper's pollers, kept in `local-config.json` on your Mac
 ## What does "Bible #42" mean in a code comment?
 
 The author's own decision log, kept outside this repo. `Bible #N` and `TT-NNN`
-markers in comments are provenance — they say a line exists because of a
+markers in comments are provenance: they say a line exists because of a
 specific ruling, so nobody silently reverses it. You do not need either document
 to read, build, run or change anything here.
 
@@ -157,7 +159,7 @@ long the database took to open.
 ## Will this work on Windows or Linux?
 
 The store, the dashboard and the helper are plain Node and a browser, so nothing
-in them is Mac-specific — but the app is a `.app`, the scheduler is a
+in them is Mac-specific, but the app is a `.app`, the scheduler is a
 LaunchAgent, and nothing else is tested. See [KNOWN-LIMITS.md](KNOWN-LIMITS.md).
 
 ## Can my team use it?

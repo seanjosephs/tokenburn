@@ -7,7 +7,7 @@ Every path below was confirmed on a machine that had actually run all four
 pieces. Paths marked *(only if you …)* do not exist otherwise.
 
 **Take a backup first if you might want the history back.** Once the data
-directory is gone, the readings are gone — and they are the only record of what
+directory is gone, the readings are gone, and they are the only record of what
 your AI subscriptions actually cost you over time.
 
 ```bash
@@ -136,7 +136,7 @@ rm -rf /path/to/your/tokenburn
 ```
 
 This also removes `helper/local-state.json` and `helper/local-config.json` if
-you made one — the only files in the clone that ever held anything personal.
+you made one: the only files in the clone that ever held anything personal.
 
 ---
 
@@ -150,14 +150,13 @@ removes the product.
 
 You probably want this more often than you want the section above.
 
-- **Stop tracking a subscription** — Settings → the row → Plan band → **Cancel**.
+- **Stop tracking a subscription**: Settings → Active → click row → **Plan** → **Cancel**.
   This ends the charge and stops the renewal queue raising reviews. It does
   **not** delete anything: the readings and the cost history stay, because
   deleting them would quietly rewrite what that tool cost you. **Reactivate**
-  on a cancelled row reopens it from today.
-- **Hide a tool from the menu-bar strip** — the popover's drag grip and the
-  strip's own controls. Hiding changes only what is drawn.
-- **Delete a reading you typed wrong** — readings and credit grants are the two
+  in **Archive** reopens it from today.
+- **Hide a tool from the menu-bar strip**: popover gear → uncheck `show` beside that tool. Hiding changes only what is drawn.
+- **Delete a reading you typed wrong**: readings and credit grants are the two
   things that *are* hard-deletable, from Settings.
 
 Removal is soft for anything carrying cost, and hard for anything that is just a

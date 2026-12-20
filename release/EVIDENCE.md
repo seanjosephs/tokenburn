@@ -14,14 +14,17 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**0.2.0 candidate:** `9ee7fc5`, for *0.2.0 on Linux, from the cut*. Nothing
-has run on a Mac at 0.2.0 yet: every Mac section below is from 0.1.5 or
-earlier and names its revision. The Mac run (`release/verify/mac-evidence.sh`)
-is the last gate before the 0.2.0 disk image. Between `9ee7fc5` and the head
-the candidate is cut from, the changes are in `release/verify/` (a scratch
-store that fails to start says why; the Mac run stages the app's resources
-before `cargo test`), `release/README.md` and this file. None is a product
-file.
+**0.2.2 candidate (macOS):** polish and documentation release following `0.2.1`
+(which verified macOS DMG signing, live store launch on port 6601, `claude` /
+`codex` / `agy` helper reads, and live Chrome extension captures on Gemini,
+Google Flow, and HeyGen). `0.2.2` adds Migration 67 (in-place sync for stale
+plan labels), brand-colored menu bar logos with a Claude Enterprise `E` badge,
+extension popup catalog icons and 3-part legend (`green = lots left`, orange
+`⚡ = push it`, blue `⚡ = burn it`), locked outer viewport with inner scrolling
+in Ultra and Settings, cozy Settings lanes with live quota window bars, and a
+full README/docs overhaul with a prose em-dash guardrail.
+
+Earlier baseline: `0.2.0` (`9ee7fc5`) for *0.2.0 on Linux, from the cut*.
 
 **Revision:** `f2192aa`, v0.1.5, for the two sections this pass ran: *Tests*
 and *Icons that open their tool, and a word when Fable goes quiet*. `f2192aa` is
@@ -728,21 +731,19 @@ Stated so the tables above are not read as more than they are.
 - **The extension on macOS 26, and its options page at this revision.** The
   macOS 26 VM has no Chrome; the extension rows are from the 15.7 VM and this
   machine, at the revisions they name.
-- **The HeyGen and Agent Opus readers.** Both read only while their page is
-  open, and neither page was visited. Agent Opus additionally cannot be fed on
-  a store where it was added by hand rather than from the catalog: such a tool
-  has no slug, so nothing can address its pool.
+- **The Agent Opus reader.** Reads only while `clip.opus.pro` is open, and has
+  not been watched filling from a logged-in page yet. Gemini, Google Flow, and
+  HeyGen (including Capture this page on `app.heygen.com`) were verified live on
+  macOS in 0.2.1.
 - **Windows or Linux.** Not attempted as a place to use Tokenburn. The 0.2.0
   suites, the cut and `cargo test` ran on Linux (*0.2.0 on Linux, from the cut*).
 
-For 0.2.0, still not verified after the pre-DMG Mac run:
+Still not verified on live accounts at 0.2.2:
 
-- **Mac DMG, signature, installed 0.2.0 app, menu bar, notifications,** and the
-  two macOS-native screenshots (popover and renewal banner are still from
-  0.1.x).
-- **Live Chrome extension pass (`mac-evidence.sh --extension`)**: the four
-  built-in pages, Capture this page on real signed-in pages, and Chrome's real
-  site-permission prompt for a timer.
+- **Agent Opus live page read** and Chrome's real site-permission prompt for a
+  repeating Capture this page timer.
+- **Two macOS-native screenshots** (menu bar popover and renewal banner remain
+  from 0.1.x until refreshed).
 - **API pollers against live keys.** Every poller is tested against a reply
   built from the provider's documentation. The xAI, Mistral and Cursor readers
   do not call what those providers document today (todo tests name the gap).

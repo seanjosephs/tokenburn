@@ -12,15 +12,47 @@ const $ = (id) => document.getElementById(id);
 // Brand marks vendored in ./icons; monogram fallback keeps unknown tools legible.
 const ICON = {
   'Claude Code': 'claude-color.svg',
-  'Claude Enterprise': 'claude-color.svg',
+  'Claude Enterprise': 'claude-enterprise-color.svg',
   'Codex': 'openai-color.svg', 'Codex CLI': 'openai-color.svg',
   'ChatGPT': 'openai-color.svg',
   'Gemini': 'gemini-color.svg', 'Gemini App': 'gemini-color.svg',
-  'Google Flow': 'google-color.svg',
+  'Antigravity': 'antigravity-color.svg',
+  'Google Flow': 'flow-new-color.png',
+  'HeyGen': 'heygen-color.svg',
+  'DeepSeek API': 'deepseek-color.svg',
+  'GitHub Copilot': 'copilot-white.svg',
+  'Mistral': 'mistral-color.svg',
+  'Runway': 'runway-color.png',
+  'Grok / xAI API': 'grok-new-color.png',
+  'Kling (via fal.ai)': 'kling-new-color.png',
+  'Agent Opus': 'opus-new-color.png',
+  'Cursor': 'cursor-white.svg',
+  'Perplexity API': 'perplexity-color.svg',
+  'Midjourney': 'midjourney-new-color.png',
+  'Suno': 'suno-color.svg',
+  'ElevenLabs': 'elevenlabs-color.svg',
+  'Supabase': 'supabase-color.svg',
+  'Cloudflare': 'cloudflare-color.svg',
+  'Replit': 'replit-color.svg',
+  'Windsurf': 'windsurf-color.svg',
+  'v0': 'v0-color.svg',
+  'Descript': 'descript-color.svg',
+  'Luma Dream Machine': 'luma-color.png',
+  'OpusClip': 'opusclip-color.png',
+  'Recraft': 'recraft-color.png',
 };
 const BRAND = {
-  'Claude Code': '#D97757', 'Codex': '#10A37F', 'Codex CLI': '#10A37F', 'ChatGPT': '#10A37F',
-  'Gemini': '#4285F4', 'Gemini App': '#4285F4', 'Google Flow': '#4285F4', 'Agent Opus': '#E5484D',
+  'Claude Code': '#D97757', 'Claude Enterprise': '#D97757',
+  'Codex': '#10A37F', 'Codex CLI': '#10A37F', 'ChatGPT': '#10A37F',
+  'Gemini': '#4285F4', 'Gemini App': '#4285F4', 'Antigravity': '#00E5FF',
+  'Google Flow': '#4285F4', 'HeyGen': '#8B7CF6', 'Agent Opus': '#E5484D',
+  'DeepSeek API': '#4D6BFE', 'Runway': '#B4B4B4', 'Kling (via fal.ai)': '#FF5C00',
+  'Mistral': '#FA5111', 'Grok / xAI API': '#9AA0A6', 'Perplexity API': '#20B8CD',
+  'Midjourney': '#FFFFFF', 'GitHub Copilot': '#FFFFFF', 'Cursor': '#FFFFFF',
+  'ElevenLabs': '#FFFFFF', 'Suno': '#FFFFFF', 'Luma Dream Machine': '#FFFFFF',
+  'Recraft': '#FFFFFF', 'Descript': '#F73B3B', 'OpusClip': '#FFFFFF',
+  'Supabase': '#3FCF8E', 'Cloudflare': '#F38020', 'Replit': '#F26207',
+  'Windsurf': '#FFFFFF', 'v0': '#FFFFFF',
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mono = (t) => String(t || '?').split(' ')[0].slice(0, 2).toUpperCase();
@@ -52,9 +84,13 @@ function wireIconFallbacks(box) {
 
 function winHTML(label, cell) {
   if (!cell || cell.pct == null) return `<span class="win"><span class="lbl">${label}</span><span class="pct dash">—</span></span>`;
+  const bolt = cell.push
+    ? '<span class="bolt" title="push it">⚡</span>'
+    : cell.burn
+      ? '<span class="bolt burn" title="burn it">⚡</span>'
+      : '';
   return `<span class="win"><span class="lbl">${label}</span>`
-    + `<span class="pct" style="color:${cell.color}">${cell.pct}%`
-    + `${cell.push ? '<span class="bolt" title="push it">⚡</span>' : ''}</span></span>`;
+    + `<span class="pct" style="color:${cell.color}">${cell.pct}%${bolt}</span></span>`;
 }
 
 function creditsHTML(prepaid) {

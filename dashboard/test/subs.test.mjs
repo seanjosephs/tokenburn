@@ -639,6 +639,20 @@ test("presetDraft: a monthly row gets the monthly price", () => {
   assert.deepEqual({ cadence: d.cadence, price: d.price, priceYr: d.priceYr }, { cadence: "monthly", price: 29, priceYr: null });
 });
 
+test("presetDraft: seeded parenthetical plan labels update when switching tiers", () => {
+  const googlePro = planOptions("Google").find((p) => p.id === "pro");
+  const googleUltra20 = planOptions("Google").find((p) => p.id === "ultra20");
+  const d = presetDraft({ label: "Google AI Pro (5TB)", cadence: "monthly" }, googleUltra20, "Google", "Antigravity", googlePro);
+  assert.equal(d.label, "Google AI Ultra 20×");
+  assert.equal(d.planId, "ultra20");
+  assert.equal(d.price, 199.99);
+
+  const pro5 = planOptions("OpenAI").find((p) => p.id === "pro5");
+  const pro20 = planOptions("OpenAI").find((p) => p.id === "pro20");
+  const d2 = presetDraft({ label: "ChatGPT Pro (5× Plus)", cadence: "monthly" }, pro20, "OpenAI", "ChatGPT", pro5);
+  assert.equal(d2.label, "ChatGPT Pro 200");
+});
+
 // ---- nameFieldMode (Sean 2026-09-19): the plan is the name; NAME shows only with no catalog plan ----
 const MAX20 = planOptions("Anthropic").find((p) => p.id === "max20");
 const GOOGLE_PRO = planOptions("Google").find((p) => p.id === "pro");

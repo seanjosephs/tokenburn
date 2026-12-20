@@ -317,3 +317,12 @@ test("catalogAsOf gives a plan's own verified date when it has one, else its pro
   const own = Object.entries(CATALOG).flatMap(([k, e]) => e.plans.filter((p) => p.verifiedOn && p.verifiedOn !== e.verifiedOn).map((p) => `${k}/${p.id}`));
   assert.ok(own.length > 0, "the catalog has at least one plan verified on its own day");
 });
+
+test("defaultPlanName preserves distinct plan.name suffixes like AI Ultra 20× and Pro 200", () => {
+  const ultra20 = planOptions("Google").find((p) => p.id === "ultra20");
+  const ultra5 = planOptions("Google").find((p) => p.id === "ultra5");
+  const pro20 = planOptions("OpenAI").find((p) => p.id === "pro20");
+  assert.equal(defaultPlanName("Google", ultra20, "Antigravity"), "Google AI Ultra 20×");
+  assert.equal(defaultPlanName("Google", ultra5, "Antigravity"), "Google AI Ultra 5×");
+  assert.equal(defaultPlanName("OpenAI", pro20, "ChatGPT"), "ChatGPT Pro 200");
+});

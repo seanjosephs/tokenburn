@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tokenburn",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Reads your Gemini, Google Flow, HeyGen and Agent Opus usage off their own pages and saves it to Tokenburn on this Mac. Nothing is sent anywhere else.",
   "minimum_chrome_version": "116",
   "icons": {

@@ -1,8 +1,9 @@
-# Prompt: connector variant — HTTP API poller (vendor API key)
+# Prompt: connector variant, HTTP API poller (vendor API key)
 
 For tools whose quota is a JSON endpoint behind a local API key (DeepSeek
-`GET /user/balance`, Grok prepaid balance, HeyGen credits, …). Use
-prompts/new-connector.md as the base; this file adds the poller-specific
+`GET /user/balance`, Runway credit balance, GitHub Copilot billing API). Note:
+HeyGen has no API poller on purpose (see root README). Use
+`prompts/new-connector.md` as the base; this file adds the poller-specific
 instructions. Paste both, or paste the base and append the block below.
 
 ---
@@ -13,18 +14,18 @@ prompts/new-connector.md and @docs/CONNECTOR-CONTRACT.md:
 
 ## Key handling (hard constraints)
 
-- The vendor API key is read at runtime from `helper/local-config.json`
-  (gitignored) under a new documented field (e.g. `"deepseekApiKey"`), with a
-  `TOKENTOOL_*` env var override, following the `loadConfig()` pattern in
-  `helper/src/index.mjs`. The `readers[]` entry receives the loaded config —
-  take the key from there, do not re-read the file yourself.
+- All shipped API pollers live in `helper/src/readers/api-pollers.mjs`. Add the
+  new entry to `OBSERVED` there (which automatically feeds `API_KEY_TOOLS`,
+  **Find my tools** in `helper/src/discover.mjs`, and **Also reported** via
+  `helper/src/observe.mjs`).
+- Read the vendor API key from `config.apiKeys.<name>` in `local-config.json`
+  (gitignored; checkout copy `helper/local-config.json`, installed app copy
+  `~/Library/Application Support/Tokenburn/local-config.json`). Document the
+  key in `helper/local-config.example.json`.
 - The key is sent ONLY to the vendor's own API host, over HTTPS, in the header
   the vendor documents. It never goes to the store, never into a fixture, never
   into any committed file, never into logs.
-- If the key is missing, the reader returns `[]` after one clear log line —
-  it must not throw the whole pipeline down (other readers still run;
-  `collect()` already catches per-reader errors, but don't rely on that for
-  the expected-missing case).
+- If the key is missing, skip quietly (do not throw the whole pipeline down).
 
 ## Poller specifics
 
@@ -40,7 +41,7 @@ prompts/new-connector.md and @docs/CONNECTOR-CONTRACT.md:
   nothing.
 - `via: 'api_endpoint'` (or `'api_header'` if the data comes from response
   headers), `confidence: 'measured'`.
-- Wallets (`prepaid_balance`) have no `resets_at` — omit it. If the endpoint
+- Wallets (`prepaid_balance`) have no `resets_at`; omit it. If the endpoint
   reports a renewal timestamp for a fixed cycle, pass it through as ISO.
 - Attach the (redacted-safe) response body as `raw` for debugging.
 - Poll cadence: the helper runs every 300s by default. If the endpoint is
@@ -51,6 +52,6 @@ prompts/new-connector.md and @docs/CONNECTOR-CONTRACT.md:
 
 ## Fixture
 
-`helper/test/fixtures/<tool>.sample.json` — one real response body, with
+`helper/test/fixtures/<tool>.sample.json`: one real response body, with
 account ids/emails/keys replaced per prompts/capture-a-fixture.md. The test
 asserts the parse function's output against it.

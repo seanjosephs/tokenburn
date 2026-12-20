@@ -21,7 +21,7 @@
 } }
 </script>
 <style>
-  html,body,#root{height:100%}
+  html,body,#root{height:100%;overflow:hidden;overscroll-behavior:none}
   body{margin:0;background:#09090b;color:#e4e4e7;font-family:system-ui,-apple-system,sans-serif}
   .mono{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
   .bar{height:6px;background:#27272a;position:relative;overflow:hidden;border-radius:4px}
@@ -37,9 +37,9 @@
      already uses on the ring, so the meaning carries over. */
   .overflow-ring{position:absolute;inset:-6px;border-radius:9999px;border:3px solid #C084FC;box-shadow:0 0 14px rgba(192,132,252,.55);animation:tt-overflow-pulse 1.8s ease-in-out infinite;pointer-events:none}
   @keyframes tt-overflow-pulse{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
-  .tokenburn-shell{min-height:100%;width:100%;background:#09090b}
-  .tokenburn-shell.is-ultra{height:100vh;overflow:hidden}
-  .tokenburn-header{height:72px;position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:0 48px;border-bottom:1px solid #27272a;background:rgba(9,9,11,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .tokenburn-shell{height:100vh;width:100%;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;background:#09090b}
+  .tokenburn-shell.is-ultra,.tokenburn-shell.is-settings{height:100vh;overflow:hidden}
+  .tokenburn-header{flex:0 0 72px;height:72px;position:relative;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:0 48px;border-bottom:1px solid #27272a;background:rgba(9,9,11,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
   .tokenburn-header-right{display:flex;align-items:center;height:100%;gap:24px}
   .tokenburn-header-actions{display:flex;align-items:center;gap:14px}
   .tokenburn-header-action{border:1px solid #3f3f46;border-radius:6px;background:transparent;color:#a1a1aa;padding:6px 12px;font:700 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
@@ -55,12 +55,14 @@
   .tokenburn-tab.is-active::after{transform:scaleX(1);transform-origin:left}
   .tokenburn-tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:9999px;background:#FC8000;color:#09090b;font:800 11px/1 "JetBrains Mono",monospace;letter-spacing:0}
   /* ---- Settings v5: compact ledger, centered inline accordion, 30-day heatmap, compact archive ---- */
-  .tokenburn-settings-page{box-sizing:border-box;display:flex;flex-direction:column;height:calc(100vh - 72px);max-width:1680px;margin:0 auto;padding:16px 28px;overflow:hidden}
-  .settings-resting-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#3f3f46 transparent}
+  .tokenburn-settings-page{box-sizing:border-box;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:calc(100vh - 72px);width:100%;max-width:1440px;margin:0 auto;padding:16px 28px;overflow:hidden}
+  .settings-shell{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden}
+  .settings-tab-panel{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden}
+  .settings-resting-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:none;padding-right:6px;padding-bottom:28px;scrollbar-width:thin;scrollbar-color:#3f3f46 transparent}
   .settings-resting-scroll::-webkit-scrollbar{width:6px}
   .settings-resting-scroll::-webkit-scrollbar-track{background:transparent}
   .settings-resting-scroll::-webkit-scrollbar-thumb{background:#3f3f46;border-radius:9999px}
-  .settings-summary-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 18px;margin-bottom:14px;border:1px solid #27272a;border-radius:8px;background:#141416}
+  .settings-summary-bar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 18px;margin-bottom:14px;border:1px solid #27272a;border-radius:8px;background:#141416}
   .settings-summary-stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;color:#a1a1aa}
   .settings-summary-metrics{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:#a1a1aa}
   .settings-summary-stat{display:inline-flex;align-items:baseline;gap:6px}
@@ -74,10 +76,11 @@
   .settings-subtab-count{font:700 11px/1 "JetBrains Mono",monospace;color:#8a8a95}
   .settings-subtab.is-active .settings-subtab-count{color:#00E5FF}
   .settings-resting-list{display:flex;flex-direction:column;gap:10px}
-  .settings-ledger-card{border:1px solid #27272a;border-radius:8px;background:#18181b;overflow:hidden;transition:border-color .15s ease,transform .15s ease,background-color .15s ease,box-shadow .15s ease}
+  .settings-active-list{display:flex;flex-direction:column;gap:12px}
+  .settings-ledger-card{border:1px solid #27272a;border-radius:10px;background:#18181b;overflow:hidden;transition:border-color .15s ease,transform .15s ease,background-color .15s ease,box-shadow .15s ease}
   .settings-ledger-card.is-open{border-color:#00E5FF}
   .settings-ledger-card.is-dragging{border-color:#00E5FF;background:#1d1d24;transform:scale(1.008);box-shadow:0 12px 28px rgba(0,0,0,.55);position:relative;z-index:10}
-  .settings-ledger-row{display:grid;grid-template-columns:28px minmax(220px,1.25fr) minmax(150px,.85fr) minmax(320px,1.9fr) minmax(175px,.95fr) auto;align-items:center;gap:20px;padding:16px 20px;min-height:102px;cursor:pointer;box-sizing:border-box}
+  .settings-ledger-row{display:grid;grid-template-columns:28px minmax(255px,1.3fr) minmax(140px,.72fr) minmax(400px,2.3fr) minmax(150px,.78fr) auto;align-items:center;gap:18px;padding:18px 22px;min-height:112px;cursor:pointer;box-sizing:border-box}
   .settings-ledger-row:hover{background:rgba(255,255,255,.02)}
   .settings-ledger-order{display:flex;align-items:center;justify-content:center}
   .value-drag-handle{display:inline-flex;align-items:center;justify-content:center;width:24px;height:36px;border-radius:4px;color:#8a8a95;font-size:20px;line-height:1;cursor:grab;user-select:none;touch-action:none;transition:color .15s,background-color .15s}
@@ -88,17 +91,28 @@
   .settings-ledger-extra{display:flex;gap:3px;margin-left:-8px;align-self:flex-end;background:#18181b;border-radius:9999px;padding:2px}
   .settings-ledger-titles{min-width:0;display:flex;flex-direction:column;gap:4px}
   .settings-ledger-name-row{display:flex;align-items:center;gap:8px;min-width:0}
-  .settings-ledger-tool{font-size:16px;font-weight:700;color:#e4e4e7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .settings-ledger-plan{font-size:13px;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .settings-ledger-tool{font-size:17px;font-weight:700;color:#e4e4e7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .settings-ledger-plan{font-size:13.5px;color:#c4c4cc;line-height:1.35;overflow-wrap:anywhere}
+  .settings-ledger-meta{font-size:12px;color:#8a8a95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .settings-ledger-billing{display:flex;flex-direction:column;gap:4px;min-width:0}
-  .settings-ledger-price{font-size:15px;font-weight:700;color:#e4e4e7;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .settings-ledger-renewal{font-size:13px;color:#a1a1aa;white-space:nowrap}
-  .settings-ledger-output{display:flex;flex-direction:column;gap:8px;min-width:0}
-  .settings-heatmap-grid{display:grid;grid-template-columns:repeat(15,16px);grid-template-rows:repeat(2,16px);gap:4px;width:max-content}
+  .settings-ledger-price{font-size:16px;font-weight:700;color:#e4e4e7;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .settings-ledger-renewal{font-size:13.5px;color:#c4c4cc;white-space:nowrap}
+  .settings-ledger-output{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .settings-output-body{display:grid;grid-template-columns:1fr;gap:14px 24px;align-items:center;min-width:0}
+  .settings-output-body.has-windows{grid-template-columns:minmax(280px,1.05fr) minmax(200px,.95fr)}
+  .settings-activity-block{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .settings-live-windows{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .settings-live-win{display:grid;grid-template-columns:minmax(56px,auto) minmax(60px,1fr) auto auto;align-items:center;gap:9px;font-size:12.5px}
+  .settings-live-win-lbl{color:#c4c4cc;font-weight:600;white-space:nowrap}
+  .settings-live-win-track{position:relative;height:6px;border-radius:9999px;background:#101013;border:1px solid #27272a;overflow:hidden;min-width:52px}
+  .settings-live-win-fill{position:absolute;left:0;top:0;bottom:0;border-radius:9999px;transition:width .25s ease}
+  .settings-live-win-pct{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .settings-live-win-reset{color:#8a8a95;font-size:11.5px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:46px;text-align:right}
+  .settings-heatmap-grid{display:grid;grid-template-columns:repeat(15,16px);grid-template-rows:repeat(2,16px);gap:5px;width:max-content}
   .settings-heatmap-cell{width:16px;height:16px;border-radius:3px;background:#1c1c21;border:1px solid #27272a;box-sizing:border-box}
   .settings-heatmap-cell.is-on{border-color:transparent}
   .settings-ledger-metrics{font-size:13px;line-height:1.4;color:#d4d4d8;white-space:normal;font-variant-numeric:tabular-nums}
-  .settings-credit-meter{display:flex;flex-direction:column;gap:5px;width:100%;max-width:340px}
+  .settings-credit-meter{display:flex;flex-direction:column;gap:5px;width:100%;max-width:460px}
   .settings-credit-meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px}
   .settings-credit-meter-track{position:relative;height:8px;border-radius:9999px;background:#101013;border:1px solid #27272a;overflow:hidden}
   .settings-credit-meter-fill{position:absolute;left:0;top:0;bottom:0;border-radius:9999px;transition:width .25s ease}
@@ -264,6 +278,9 @@
   .settings-archive-card-name{font-size:13px;font-weight:700;color:#e4e4e7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .settings-archive-card-ended{font-size:11px;color:#a1a1aa;white-space:nowrap}
   .settings-archive-card-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  @media (max-width:1280px){
+    .settings-output-body.has-windows{grid-template-columns:1fr}
+  }
   @media (max-width:1040px){
     .settings-ledger-row{grid-template-columns:auto minmax(180px,1.2fr) minmax(130px,.9fr) auto;gap:10px}
     .settings-ledger-output,.settings-ledger-value{grid-column:span 2}
@@ -274,9 +291,9 @@
     .settings-ledger-output,.settings-ledger-value{grid-column:auto;align-items:flex-start;text-align:left}
     .settings-band-actions,.settings-band-bar{grid-column:auto}
   }
-  .tokenburn-ultra-page{width:100%;display:flex;flex-direction:column;height:calc(100vh - 72px);overflow:hidden}
+  .tokenburn-ultra-page{width:100%;display:flex;flex-direction:column;flex:1 1 auto;min-height:0;height:calc(100vh - 72px);overflow:hidden}
   .tokenburn-load-error{max-width:900px;margin:16px auto 0;border:1px solid;padding:10px 16px;font-size:13px}
-  .ultra-dashboard{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;max-width:1920px;width:100%;margin:0 auto;padding:88px 32px 40px 64px;overflow-y:auto;overflow-x:hidden;transition:grid-template-columns .62s cubic-bezier(.2,.8,.2,1),gap .62s cubic-bezier(.2,.8,.2,1)}
+  .ultra-dashboard{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;max-width:1920px;width:100%;margin:0 auto;padding:88px 32px 40px 64px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:none;transition:grid-template-columns .62s cubic-bezier(.2,.8,.2,1),gap .62s cubic-bezier(.2,.8,.2,1)}
   .ultra-dashboard.has-focus,.ultra-dashboard.no-rail{grid-template-columns:minmax(0,1fr) 0;gap:0}
   .ultra-gauge-stage{min-width:0;position:relative}
   /* --ultra-gauge-scale is measured in JS (UltraDashboard) so three fixed-width
@@ -421,8 +438,7 @@
   input[type=date].is-empty{color:#52525b}
   :focus-visible{outline:2px solid #00E5FF;outline-offset:2px}
   @media (max-width:1200px){
-    .tokenburn-shell.is-ultra,.tokenburn-ultra-page{height:auto;overflow:visible}
-    .ultra-dashboard{height:auto;grid-template-columns:1fr;padding:48px 28px;gap:34px;overflow:visible}
+    .ultra-dashboard{grid-template-columns:1fr;padding:48px 28px;gap:34px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:none}
     .ultra-gauge-grid{grid-template-columns:440px;justify-content:center;gap:22px}
     .ultra-gauge-slot.is-focused{transform:none}
     .ultra-focus-panel{position:relative;left:auto;top:auto;width:min(920px,calc(100vw - 56px));height:auto;margin-top:18px;display:none;transform:none}

@@ -11,7 +11,7 @@ at the end.
 
 ---
 
-## Ultra — the main screen
+## Ultra: the main screen
 
 Ultra is the left-hand tab in the header, next to Settings. It is the screen you leave open. It answers one question: of the things you already pay for, what has room left right now.
 
@@ -51,6 +51,8 @@ The rail is a narrow column. It disappears when there is nothing on it, and it s
 
 **Centre, the tool's logo.** Click it to open the tool in your browser: its usage page when Tokenburn knows one, otherwise its main page. Claude Code opens claude.ai's usage page; ChatGPT opens chatgpt.com, since no usage page is on record for it. The click also runs the local helper and reloads the screen's data immediately and again six seconds later, and a cyan ring pulses around the logo so you know it registered. A tool you added by hand, with no site Tokenburn knows, has nothing to open, so its logo only refreshes. Codex has no dial of its own: it is folded into the ChatGPT dial.
 
+On ChatGPT's dial, the reset-credit badge sits above the center mark and the credit balance chip sits beneath it (bigger and readable at a glance). On Antigravity's dial, Flow credits sit as a compact icon-plus-number badge in the top-right corner.
+
 **Bottom right, a small orange Tokenburn mark.** This is the round app logo: a flame with a lightning notch, inside a broken ring. It is a different shape from the bare flame glyph in the table below, and it means something else entirely. It appears only when a renewal review is waiting on that subscription. Click it to jump to that subscription in Settings. It stays until you record a decision; opening it changes nothing. Pool rings and rail rows wear the same mark.
 
 On the rail, a balance's logo opens its tool the same way. Balances something feeds automatically carry a small cyan `*`, and a line at the foot of the rail reads "* AUTO-REFRESHED". A hand-entered balance for a tool with no known site has nothing to open and no refresh to run, so its logo does nothing.
@@ -68,7 +70,7 @@ On the rail, a balance's logo opens its tool the same way. Balances something fe
 | ○ | Green | (no reading) | The dial exists, nothing has been measured against it yet |
 | ○ | Grey | (no reading, pool) | A pool ring with no number read yet |
 
-Those state names are not printed on the screen. You get them by hovering the glyph. The tooltip reads "Claude Code: on pace". On a pool ring a healthy pool says "unspent" instead of "on pace" — a pool has no clock, so it has no pace to be on.
+Those state names are not printed on the screen. You get them by hovering the glyph. The tooltip reads "Claude Code: on pace". On a pool ring a healthy pool says "unspent" instead of "on pace" (a pool has no clock, so it has no pace to be on).
 
 The bolt and the flame are drawn art; the rest are typed characters. Both only appear on window dials. A pool ring draws typed symbols only, so a pool running out of time shows an orange ⚠︎ where a window dial would show the flame. A stale pool ring takes the lighter grey its band uses.
 
@@ -175,11 +177,11 @@ Each tool gets a group of up to three marks, left to right:
 
 | Mark | What it is |
 | --- | --- |
-| logo | The tool's own mark. On a live tool it is painted in the state colour. On a stale tool it stays bright white. |
-| `NN%` | How much of that tool's allowance is **left**, not how much you used. 82% means most of it is still yours. |
-| state glyph | One character saying whether you are on track. |
+| logo | The tool's own brand-colored mark so neighboring services stay distinct (Claude Code orange starburst, Claude Enterprise white starburst in an orange badge with a small `E` beside it, Antigravity blue `A`, ChatGPT white OpenAI knot). On a stale tool it stays full brightness. |
+| `NN%` | How much of that tool's allowance is **left**, not how much you used, colored by its pace state. 82% means most of it is still yours. |
+| state glyph | One character saying whether you are on track, colored by its pace state. |
 
-On a live tool the logo, the number, and the glyph are all painted the same colour, so a tool reads as one coloured unit.
+The logo keeps its brand identity while the percentage and glyph carry the pace color, so you can tell which service is which and how it is pacing in one glance.
 
 The number and the glyph describe the window you picked for that tool in the gear. The default is the 5-hour window. When the window you picked has no current reading, the strip falls back to the tool's most constrained reading rather than showing a dead `—`.
 
@@ -187,7 +189,7 @@ The number and the glyph describe the window you picked for that tool in the gea
 
 Only rate-limited tools appear here. Prepaid wallets and credit pools never do. Those live in the panel.
 
-Before the first reading lands you get the Tokenburn icon followed by the text `tb —`. Both are replaced by the strip the moment real data arrives.
+When the store is running with zero active dials (or before the first reading lands), the strip shows the Tokenburn mark alone so there is always something to click.
 
 ### The glyphs
 
@@ -210,7 +212,7 @@ Pace needs a clock. The `most constrained` setting, and the fallback described a
 
 A tool goes stale when its feed stops reporting. On the strip it moves to the right-hand end and changes shape:
 
-- The logo stays **bright white**, so you can still tell which tool it is.
+- The logo stays **full brightness**, so you can still tell which tool it is.
 - Its last known percentage is shown **dimmed**, if there was one.
 - A small **hollow ring** follows it.
 
@@ -274,7 +276,7 @@ What the two lines say depends on the row:
 - **A prepaid wallet or credit pool:** one line only, `$40.00` or `1240 credits`. There is no second line. Counts have no thousands separator.
 - **A long credit window:** `1240 credits` over `refreshes Oct 12`, a counted allowance on a rate-limited tool that rolls over more than two days out.
 - **A stale tool:** `stale · 3h ago` over one of three remedies: `visit <its usage page>`, `hit refresh (runs the helper)`, or `enter its balance in Settings` for a tool you added by hand, which nothing can feed on its own.
-- **A window with no reading yet:** the window's name over what will feed it. For a tool Tokenburn holds a usage-page link for, that is `visit gemini.google.com/usage` or similar. For everything else it is `no reading — click to refresh`.
+- **A window with no reading yet:** the window's name over what will feed it. For a tool Tokenburn holds a usage-page link for, that is `visit gemini.google.com/usage` or similar. For everything else it is `no reading: click to refresh`.
 
 Rows sort themselves, in two bands. Rate caps fill the top band, credit pools the bottom one. Inside each band the roomiest sits first and anything stale or unreadable sinks to the bottom of that band. So a stale rate cap still sits above a live credit pool. There is no manual ordering in this panel.
 
@@ -337,7 +339,7 @@ Each line has three parts:
 
 Either change takes effect at once. The strip is redrawn as you change it.
 
-If you uncheck everything, the panel says *"All tools hidden — use the gear to show them again."*
+If you uncheck everything, the panel says *"All tools hidden: use the gear to show them again."*
 
 Below the tool list is a short note about tools and API keys. It is a description of where new sources come from today, not a control.
 
@@ -355,40 +357,38 @@ Ticked, it changes what happens the next time you open Tokenburn. On the first l
 
 If no tool has reported anything, the panel says *"Nothing tracked yet. Open the dashboard, go to Settings, and add the tools you pay for."*
 
-If the panel cannot reach your store, a **Connect** form covers it, asking for a URL, key, email and password. With Tokenburn's built-in local store running, you should never see this form.
+If the panel cannot reach your local store, it shows a disconnected notice until the store starts answering on `http://127.0.0.1:6601`.
 
 ---
 
-## Settings — the ledger
+## Settings: the ledger
 
-Ultra is the dashboard. Settings is the ledger behind it: one tall row per thing you pay for, plus the three sections underneath that decide what Ultra shows and what gets tracked at all.
+Ultra is the dashboard. Settings is the ledger behind it, organized into three sub-tabs at the top of a locked outer frame (zero rubber-band bounce; only the list inside scrolls): **Active**, **Add a tool**, and **Archive**.
 
-A "row" is a subscription, not a tool. If one charge covers two tools (a Google plan covering Gemini and Flow), they share a row.
+A "row" is a subscription, not a tool. If one charge covers two tools (a Google plan covering Antigravity and Google Flow), they share a row and name the bundled sibling (`+ Google Flow`).
 
-Open a row and everything below the list is hidden until you close it again. Add a tool, Add anything, and the Archive only show while no row is open.
-
-Before you have tracked anything there is no row list to speak of, so Settings opens straight onto **Add a tool** — which is where the setup guide's "Open Settings" is sending you. The headroom note appears with your first active tool.
+Before you have tracked anything there is no row list to speak of, so Settings opens straight onto **Add a tool**, which is where the setup guide's "Open Settings" is sending you. The headroom note appears with your first active tool.
 
 ### What each row shows
 
-Rows are fixed height. The list scrolls. Every row carries a thin stripe down its left edge in that tool's brand colour, and five zones across:
+Each lane carries a thin stripe down its left edge in that tool's brand colour, a compact layout with cozy breathing room, and five zones across:
 
 | Zone | What you see |
 | --- | --- |
-| Mark | The tool's logo, large. A tool with no logo file shows a two-letter monogram instead: the first two letters of its name, in its brand colour. A tool you added yourself has no brand colour on file, so its stripe and monogram are grey. If the charge covers more than one tool, the extra logos ride small at the upper right of the big one. |
-| Renews | Two lines: `renews` over `Sep 24`, or `renewal` over `not set`. Under it, the **EDIT** button. |
-| 30-day output | Thirty daily bars, one per day, coloured by the row's verdict. Under the bars: hours, conversations, projects, and token count when there is one. A credit-metered tool has no hours, so the box reads `NO HANDS-ON HOURS COLLECTED — COST AND CREDIT BALANCE ONLY`. |
-| Days Used / Credits | A 30-day activity ring. For a credit tool this becomes **Credits**: the balance, an estimated runway (`≈ 12 days at your pace`), and a freshness line. |
-| True Cost / Plan Cost | Dollars per hands-on hour, with dollars per active day under it, both from what the plan cost over the last 30 days. With no hours recorded, dollars per active day leads on its own. A credit tool shows **Plan Cost** instead: the plan's price per month as billed, an annual plan's price divided by twelve. |
+| Mark + identity | The tool's logo, plan label (naming bundled siblings like `+ Google Flow`), feed freshness (`Auto-fed · 3m ago`), and billing channel (`Provider direct`). A tool with no logo file shows a two-letter monogram in its brand colour. |
+| Cost + Renews | The billed price and renewal line: `renews Sep 24`, or `renewal not set`. |
+| 30-day heatmap + live windows | A 15x2 30-day activity heatmap beside **live resetting quota window bars** (`5-hour`, `Weekly`, `Partner`, `Fable`) when reported, plus hours/conversations/projects or credit balance + runway. |
+| True Cost / Plan Cost | Dollars per hands-on hour, with dollars per active day under it, both from what the plan cost over the last 30 days. With no hours recorded, dollars per active day leads on its own. A credit tool shows **Plan Cost** instead: the plan's price per month as billed. |
+| Edit | Right-aligned **EDIT** button to open the five-tab drawer in place. |
 
 The freshness line under a credit balance is one of these:
 
 | Line | When |
 | --- | --- |
 | `refreshes Oct 3` | The pool has a reset date. |
-| `no expiry — safe` | The balance never expires. |
-| `stale — visit to refresh` | The reading is old, and a visit to the tool's site can refresh it. |
-| `stale — enter its balance in Credits` | The reading is old on a tool you added yourself. Nothing can fetch it for you, so you type it in. |
+| `no expiry: safe` | The balance never expires. |
+| `stale: visit to refresh` | The reading is old, and a visit to the tool's site can refresh it. |
+| `stale: enter its balance in Credits` | The reading is old on a tool you added yourself. Nothing can fetch it for you, so you type it in. |
 | `no reading yet` | Nothing has ever been read for this pool. |
 | no line at all | There is a current reading and no reset date. Nothing to say. |
 
@@ -426,14 +426,15 @@ Click **EDIT**. The row expands to fill the screen, the other rows are hidden, a
 
 The drawer always opens on **PLAN**. Whatever tab you were last on, opening a row starts you on Plan again.
 
-Four tabs:
+Five tabs:
 
 | Tab | For |
 | --- | --- |
-| PLAN | The charge itself: which plan, what it costs, when it renews, and the decisions you make about it. |
-| CREDITS | The balance in a credit pool, and dated top-ups you paid for. |
+| PLAN | The charge itself: which plan, what it costs, when it renews, bundled tool toggles (`Deactivate` / `Restore`), and the decisions you make about it. |
+| CREDITS | The balance in a credit, dollar, percent, or minutes pool, and dated top-ups you paid for. |
 | TIMELINE | Everything dated that has happened to this row. Read-only. |
 | NOTES | Your own written record. |
+| ALSO REPORTED | Extra fields reported by the helper or captured by the extension's **Capture this page**, with one-click **Track** / **Ignore** controls. |
 
 If a plan write to the server fails, a red banner appears at the top of the open row. What you typed is kept.
 
@@ -446,8 +447,8 @@ The band across the top holds the plan's fields:
 | plan | Pick a catalog plan, or `pick a plan…` to clear it. Picking one fills in the price and names the plan for you. |
 | name | Only appears when no catalog plan is selected. What you call this charge. Renaming does not record a price change. |
 | price | The amount, per month or per year depending on the cycle. Under it, a small line saying where the number came from: `catalog price`, `your price`, or `your price · catalog says $X` in orange when the two disagree. |
-| cycle | **MO** or **YR**. YR is only available when the catalog publishes a yearly price for the plan you picked, so it is also unavailable while no catalog plan is selected. |
-| via | Where the charge actually lives: **Provider** or **App Store**. It decides where a renewal review sends you to cancel. |
+| cycle | **MO**, **YR**, or **Prepaid**. YR is only available when the catalog publishes a yearly price for the plan you picked, so it is also unavailable while no catalog plan is selected. |
+| via | Where the charge actually lives: **Provider**, **Apple App Store**, **Google Play**, or **Work / expensed**. It decides where a renewal review sends you to cancel. |
 | start | The date it last billed. This is the anchor the renewal date is calculated from. Without it, no renewal is scheduled. |
 
 On a row Tokenburn has not written to the database yet, this band is not complete. **Renew**, **Downgrade** and **Cancel** do not appear at all, `via` is greyed out, and the price has no provenance line under it. Saving a plan on that row creates the record, and they appear.
@@ -511,16 +512,18 @@ Canceled subscriptions move out of the top active list and off Ultra into the di
 
 ### Add a tool
 
-A grid of preset cards, headed by a count: how many presets are not tracked yet, and how many are already on the board. Click a card to open its form:
+At the top of **Add a tool**, **Find my tools** scans this Mac (without reading file contents) for installed CLIs (`claude`, `~/.claude-enterprise`, `codex`, `agy`, `cursor`, `windsurf`/`devin`, `gh`, `opencode`, `wrangler`, `supabase`) and saved helper API key names, putting **Add** beside anything not tracked yet.
+
+Below it is a grid of 28 preset cards headed by the count of untracked and already-tracked tools, plus **+ Custom tool** for anything not in the catalog. Click a card to open its form:
 
 | Field | What it does |
 | --- | --- |
-| Plan | A catalog plan, or `Custom — no catalog plan`. |
+| Plan | A catalog plan, or `Custom: no catalog plan`. |
 | Name it | Appears only for a custom plan. |
 | Price | Shown as a fact when the catalog knows it, with **I pay a different price** to make it editable. |
 | Billed | **Monthly**, **Yearly** or **Prepaid**. Prepaid means no recurring price. You fund it from Add Credits afterwards. |
 | Last billed | The date, or tick **don't know**. Without it, no renewal reviews are raised for this charge. |
-| Billed through | **Provider**, **App Store**, **Google Play** or **Other**. |
+| Billed through | **Provider**, **Apple App Store**, **Google Play** or **Work / expensed**. |
 
 The submit button is named after the tool: **Add Gemini**, not just Add. It stays unavailable until **Billed through** is chosen. Nothing is preselected there, because a wrong answer misdirects the renewal card that tells you where to go and cancel. You can correct it later in the row’s PLAN tab, under **via**. A blank name also holds it back.
 
@@ -528,11 +531,11 @@ Tools you already track appear dimmed with a check, in **Already tracked**. Ther
 
 After adding, the dial appears once something feeds it: a helper tick, or a visit to the tool's site with the extension installed.
 
-### Add anything
+### + Custom tool
 
-For a platform Tokenburn has never heard of. It starts as a single card marked **Add anything**. Click it to open the form.
+For a platform Tokenburn has never heard of, click **+ Custom tool** in Settings → Add a tool.
 
-Nothing can feed this tool automatically, so every reading is typed by hand. Seven fields:
+You can feed it manually in Settings → Credits, or open its signed-in usage page in Chrome and use **Capture this page** + **Track** (under **Also reported**). Seven fields:
 
 | Question | What it decides |
 | --- | --- |
@@ -548,7 +551,7 @@ Set a refill date and one more choice appears: **What's left is gone** or **What
 
 Under the fields, **What gets created** shows the row in one plain sentence before anything is written, with the derived shape spelled out on the line below it. If you left the refill date empty, the number you typed is recorded as the balance right now and the dial reads immediately. If you set one, no reading is recorded. Type the balance in later.
 
-The submit button is named after what you typed — "Add Freepik", not "Add". Press it and any problems appear as a list just above it. The field that caused each one is outlined in purple, but the message is in the list, not beside it. If the name matches a preset, the message says so and points you back up to the picker, where the tool can be fed automatically.
+The submit button is named after what you typed (for example "Add Freepik", not "Add"). Press it and any problems appear as a list just above it. The field that caused each one is outlined in purple, but the message is in the list, not beside it. If the name matches a preset, the message says so and points you back up to the picker, where the tool can be fed automatically.
 
 ### Where things are saved
 
@@ -571,24 +574,25 @@ A dial only ever shows a number that something wrote into your store. There are 
 
 | Dial | Written by | What has to be true for it to update |
 |---|---|---|
-| ChatGPT, weekly cap | Helper, asking the `codex` CLI for your account's live limits (Codex's logs in `~/.codex/sessions` as fallback) | The helper is scheduled and `codex` is signed in. Usage on the web, in Work and a usage reset all show at the next refresh |
+| ChatGPT, weekly cap, credits, and reset credits | Helper, asking the `codex` CLI (`account/rateLimits/read`; Codex logs in `~/.codex/sessions` as fallback) | The helper is scheduled and `codex` is signed in. Usage on the web, in Work, live `codex credits`, and Reset Credits show at the next refresh |
 | ChatGPT, usage credits | You, in Settings | Nothing. You type the balance |
-| Claude Code: 5-hour window, weekly cap, weekly cap · Fable | Helper, by asking the `claude` command-line tool for your usage | The helper is scheduled, and `claude` is installed and signed in on this Mac. If it is signed out, the 5-hour and weekly windows fall back to an estimate from your local session logs, but Fable has no other source: its bar in a dial's detail reads "not read since" a date, with the fix underneath (`claude auth login` in Terminal), and the helper's log, `~/Library/Logs/token-tool-helper.log`, says why on every run. |
+| Claude Code & Claude Enterprise: 5-hour window, weekly cap, weekly cap · Fable, extra allowance | Helper, by asking the `claude` command-line tool for your usage (`~/.claude` and `~/.claude-enterprise`) | The helper is scheduled, and `claude` is installed and signed in on this Mac. If it is signed out, Claude Code's 5-hour and weekly windows fall back to an estimate from your local session logs, while Fable reads "not read since" with `claude auth login` as the fix; `~/Library/Logs/token-tool-helper.log` records every run. |
+| Antigravity: Gemini 5-hour/weekly, Partner models | Helper, reading `agy usage` when installed | `agy` CLI installed and signed in; otherwise editable in Settings → Credits |
 | Gemini: 5-hour window, weekly cap | Extension, reading `gemini.google.com/usage` | The extension is installed and connected. Its hourly wake does the visit for you |
 | Google Flow, monthly credits | Extension, reading the Google One AI activity page | Same as Gemini |
-| HeyGen, credits | Extension, reading the credits panel on `app.heygen.com` | **You open that page yourself.** The hourly wake does not cover HeyGen |
+| HeyGen, credits | Extension, reading the credits panel on `app.heygen.com` (plus **Capture this page**) | **You open that page yourself.** The hourly wake does not cover HeyGen |
 | Agent Opus, recurring credits | Extension, reading the figure Opus labels "Recurring credits" on `clip.opus.pro` | **You open that page yourself.** The hourly wake does not cover Agent Opus. This reader has not been watched filling from a logged-in page |
-| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | Helper, calling the provider's own API | You put an API key in the helper's config file. See "Giving the helper API keys" below |
-| GitHub Copilot, Suno, ElevenLabs, Midjourney, Luma, Recraft, Descript, OpusClip, Replit, Windsurf, v0, Supabase, Cloudflare | You, in Settings | Nothing. These are in the picker, but no reader has been written for them yet |
-| Anything you added with "Add anything" | You, in Settings | Nothing, and nothing else can ever feed it |
+| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, GitHub Copilot | Helper, calling the provider's own read-only billing API | You put an API key or fine-grained PAT in `local-config.json` (tested against documented reply fixtures, not yet live keys; see "Giving the helper API keys" below) |
+| Perplexity API, Suno, ElevenLabs, Midjourney, Luma, Recraft, Descript, OpusClip, Replit, Windsurf, v0, Supabase, Cloudflare | You, in Settings (or **Capture this page** + **Track**) | No built-in reader ships yet; manual fields accept credits, dollars, percent, and minutes |
+| Anything you added with **+ Custom tool** | You, in Settings (or **Capture this page** + **Track**) | Capture this page binds directly by bucket id with no code change |
 
-Two things worth fixing in your head now: the extension does **not** read Claude, and it does **not** read chatgpt.com. Those dials come from a local file and the `claude` CLI, through the helper.
+Two things worth fixing in your head now: the extension does **not** read Claude, and it does **not** read chatgpt.com. Those dials come from the `claude` and `codex` CLIs, through the helper.
 
-And if you never install the helper, they stay empty. There is nowhere to type a percentage. Settings opens a balance field for credit pools and dollar pools only, and Claude Code's three windows and ChatGPT's weekly cap are all percentages. They are helper-fed or nothing.
+If you never install the helper, helper-fed windows stay empty until a reading arrives; manual editing in Settings → Credits supports credits, dollars, **percent**, and **minutes** pools.
 
 ### The helper
 
-The helper is a script that runs on your Mac every few minutes and posts what it finds to your store. For ChatGPT it asks the `codex` command-line tool for your account's live limits through a read-only usage call that runs no model turn and costs nothing; Codex's session logs are the fallback. For Claude Code it asks the `claude` command-line tool for your usage, which makes one call to Anthropic's usage endpoint and costs nothing. It opens no browser. If you give it API keys it also calls those providers directly, and the Perplexity one works by sending a tiny real request, so that one is not free.
+The helper is a script that runs on your Mac every few minutes and posts what it finds to your store. For ChatGPT it asks the `codex` command-line tool for your account's live limits through a read-only usage call that runs no model turn and costs nothing; Codex's session logs are the fallback. For Claude Code and Claude Enterprise it asks the `claude` command-line tool for your usage, which makes one call to Anthropic's usage endpoint and costs nothing. It opens no browser. If you give it API keys it also polls those providers' documented read-only billing endpoints (Perplexity has no shipped API poller).
 
 **Install it.** The "Set up Tokenburn" card on the dashboard has step 2, "Install the helper", with a command and a **copy** button. It looks like this, with the path filled in for your machine:
 
@@ -619,7 +623,7 @@ Refresh does two things on the spot: it runs the helper, and it opens that tool'
 
 ### The browser extension
 
-The extension is Chrome only, and it is not in the Chrome Web Store, so you load it yourself. The app keeps a copy at `~/Library/Application Support/Tokenburn/extension`. In Chrome: `chrome://extensions` → Developer mode → Load unpacked, then press ⌘⇧G in the file dialog, paste that path, and choose the folder. The dashboard shows the same path with a **copy** button, on a card of its own headed "Paying for Gemini, Google Flow, HeyGen or Agent Opus?" — it is not part of the three-step "Set up Tokenburn" card, and it does not disappear when those steps are done. It appears whenever a pool that expects the extension has gone a day without a reading from it, and hides itself once one lands. After you update the app, press the reload arrow on the extension's card in `chrome://extensions`: the update replaces the folder, and Chrome keeps running the copy it read last.
+The extension is Chrome only, and it is not in the Chrome Web Store, so you load it yourself. The app keeps a copy at `~/Library/Application Support/Tokenburn/extension`. In Chrome: `chrome://extensions` → Developer mode → Load unpacked, then press ⌘⇧G in the file dialog, paste that path, and choose the folder. The dashboard shows the same path with a **copy** button, on a card of its own headed "Paying for Gemini, Google Flow, HeyGen or Agent Opus?" (it is not part of the three-step "Set up Tokenburn" card, and it does not disappear when those steps are done). It appears whenever a pool that expects the extension has gone a day without a reading from it, and hides itself once one lands. After you update the app, press the reload arrow on the extension's card in `chrome://extensions`: the update replaces the folder, and Chrome keeps running the copy it read last.
 
 Then open its **options** page and press **Connect to Tokenburn on this Mac**. Chrome asks permission to reach `http://127.0.0.1:6601`; that permission is how it reaches your store and nothing else. Tokenburn.app has to be open when you press it, because the app is what runs the store.
 
@@ -646,9 +650,9 @@ At the bottom of the menu-bar popover there is also **wake stale web dials on la
 
 ### Typing a number in yourself
 
-Settings → the tool's row → **Edit** → the **Credits** tab. Type the figure next to "available credits" and click out of the field. It is saved as a reading like any other, marked as yours.
+Settings → the tool's row → **Edit** → the **Credits** tab. Type the figure next to "available credits" (or the corresponding balance field for dollar, **percent**, or **minutes** pools) and click out of the field. It is saved as a reading like any other, marked as yours.
 
-There is a field here only for pools counted in credits or in dollars, and for anything you made with "Add anything". Percentage windows have no field at all.
+Manual balance entry works for credits, dollars, percent, and minutes pools, as well as any custom tool you added with **+ Custom tool**.
 
 - A hand-typed dial **never goes stale**. You said what it was; the app does not pretend to doubt you.
 - A dial nothing has ever fed is a different case. It reads "stale · never" until the first number lands, which is honest rather than broken.
@@ -714,10 +718,10 @@ A review comes due at midnight UTC, so in US time zones it surfaces the evening 
 No review is raised when:
 
 - You ticked **don't know** for the last-billed date, or never set one.
-- The billing cycle is set to none — **Prepaid** in the catalogue picker, **Once** in the Add anything form. A prepaid wallet has no recurring charge.
+- The billing cycle is set to none (**Prepaid** in the catalogue picker, **Once** in + Custom tool). A prepaid wallet has no recurring charge.
 - The subscription is ended.
 
-If the renewal date moves — you edit the plan, restate it, a scheduled change lands, you reactivate — reviews already raised for the old date are retired on the next refresh. No mark, no banner. Reviews for a date that has already arrived are never retired; they stay and read **to decide**.
+If the renewal date moves (you edit the plan, restate it, a scheduled change lands, you reactivate), reviews already raised for the old date are retired on the next refresh. No mark, no banner. Reviews for a date that has already arrived are never retired; they stay and read **to decide**.
 
 ### Where the mark shows up
 
@@ -729,11 +733,11 @@ One orange Tokenburn flame mark per subscription, in the same shape everywhere. 
 | Ultra pool ring | Same mark, bottom-right of the ring | Same |
 | Credit rail | Smaller mark on the corner of the tool's icon; only the first row of a tool wears it | Same |
 | Settings row | Mark beside the tool icon in the row hero; the hero also prints "renews Sep 30" | Opens the drawer on the Plan tab |
-| Menu-bar strip | Small flame pinned inside the bottom-right corner of the tool's logo | Left-clicking anywhere on the strip opens the popover; clicking again closes it. The flame is not its own target — the whole strip is a single image, so there is nothing to aim at |
+| Menu-bar strip | Small flame pinned inside the bottom-right corner of the tool's logo | Left-clicking anywhere on the strip opens the popover; clicking again closes it. The flame is not its own target: the whole strip is a single image, so there is nothing to aim at |
 
 On the strip, if the tool has no logo showing (you hid it in settings, or it did not fit the bar), the flame rides on its own at the right-hand end. A display preference cannot hide a renewal that is due.
 
-The strip flame for a renewal does **not** blink. A flashing Tokenburn mark that has replaced a tool's logo is the overflow alert — a different thing, meaning a capped allowance while a paid wallet is draining.
+The strip flame for a renewal does **not** blink. A flashing Tokenburn mark that has replaced a tool's logo is the overflow alert, a different thing meaning a capped allowance while a paid wallet is draining.
 
 Overdue looks identical on the strip. In the app, the mark's tooltip reads "overdue" instead of "due", and the decision block turns purple and adds **to decide**.
 
@@ -764,7 +768,7 @@ The menu-bar side of the app runs from launch whether or not you have opened the
 
 ### The decisions
 
-When a review is due, a **Renewal to decide** block heads that subscription's Plan tab. It shows the price, the renewal date and days remaining, a verdict pill, and plus/minus signals drawn from your measured use — hours, active days, credit you bought on top of the plan, quieter plans you pay for alongside it. With too little measured use behind the plan, it says so rather than arguing either way. Then four buttons.
+When a review is due, a **Renewal to decide** block heads that subscription's Plan tab. It shows the price, the renewal date and days remaining, a verdict pill, and plus/minus signals drawn from your measured use (hours, active days, credit you bought on top of the plan, quieter plans you pay for alongside it). With too little measured use behind the plan, it says so rather than arguing either way. Then four buttons.
 
 | Button | What it records | What else happens |
 | --- | --- | --- |
@@ -781,13 +785,13 @@ The restate step after an upgrade or downgrade writes Tokenburn's own ledger so 
 
 ### Tokenburn never contacts the provider
 
-Recording a decision does nothing to your subscription. No cancellation, no plan change, no message, no charge. Every confirmation in the app names the provider and says so: a recorded keep reads "Nothing was sent to Anthropic — you still have to action it." You still make the change yourself.
+Recording a decision does nothing to your subscription. No cancellation, no plan change, no message, no charge. Every confirmation in the app names the provider and says so: a recorded keep reads "Nothing was sent to Anthropic; you still have to action it." You still make the change yourself.
 
 The block tells you where:
 
 - Billed through Apple: **iOS Settings → Subscriptions**.
 - Otherwise, when Tokenburn knows a site for that tool, it links it.
-- When it knows no site — anything you added with **Add anything** — it says to manage it with that provider directly.
+- When it knows no site (anything you added with **+ Custom tool**), it says to manage it with that provider directly.
 
 ### Plans billed through the App Store
 
@@ -795,10 +799,10 @@ If Apple bills the subscription, the renewal date and the cancel button live in 
 
 Tell Tokenburn which it is:
 
-- When adding a tool from the catalogue picker: **Billed through** — Provider, App Store, Google Play, Other.
-- Afterwards: the drawer's Plan tab, the **via** field — Provider or App Store.
+- When adding a tool from the catalogue picker: **Billed through** (`Provider`, `Apple App Store`, `Google Play`, `Work / expensed`).
+- Afterwards: the drawer's Plan tab, the **via** field (`Provider`, `Apple App Store`, `Google Play`, `Work / expensed`).
 
-The **Add anything** form has no such control. Anything added there starts as Provider, so set the **via** field on its Plan tab if Apple bills it.
+The **+ Custom tool** form has no such control. Anything added there starts as Provider, so set the **via** field on its Plan tab if Apple bills it.
 
 That field is the only thing deciding where a renewal sends you, so set it correctly for anything you bought on an iPhone or iPad.
 
@@ -806,5 +810,5 @@ That field is the only thing deciding where a renewal sends you, so set it corre
 
 ## What does not work yet
 
-- **Gemini, Google Flow and Agent Opus have not been watched filling from a
-  logged-in page.** Their section describes what the extension is built to do.
+- **Gemini, Google Flow, and HeyGen** have been verified on live signed-in pages in the Chrome extension (`app.heygen.com` also verified with **Capture this page**). **Agent Opus** has not yet been watched filling from a logged-in page.
+- **API pollers** for DeepSeek, Runway, Mistral, Grok, Kling (fal.ai), Cursor, and GitHub Copilot are tested against documented reply fixtures, not live keys yet.

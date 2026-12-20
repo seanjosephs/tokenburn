@@ -1,4 +1,6 @@
-# Provider billing matrix — official sources
+# Provider billing matrix: official sources
+
+> Historical research snapshot from 2026-08-10. For current catalog prices, verification dates, and capture paths, see [dashboard/src/catalog.js](../dashboard/src/catalog.js), [docs/PROVENANCE.md](PROVENANCE.md), and [docs/CAPTURE-PATHS.md](CAPTURE-PATHS.md).
 
 **As of: 2026-08-10.** Every figure below was read off the provider's own pricing page
 or help centre on this date. Nothing here is inferred, remembered, or carried over from
@@ -7,11 +9,11 @@ are marked **UNVERIFIED** and must not be shipped as fact.
 
 Three provenance tiers are used, and they are not interchangeable:
 
-- **Official** — read off the provider's own page today.
-- **Account-confirmed** — observed by Sean in his own logged-in account on 2026-08-10.
+- **Official**: read off the provider's own page today.
+- **Account-confirmed**: observed by Sean in his own logged-in account on 2026-08-10.
   True for him; not necessarily a published term, and may not generalise to other users
   or tiers. Marked inline.
-- **UNVERIFIED** — not established. Must render as "not published", never as zero.
+- **UNVERIFIED**: not established. Must render as "not published", never as zero.
 
 This is TT-041 deliverable #1. It exists to answer one question before Settings is built:
 *what is actually being bought, and on what clock does it expire?* The answer is that the
@@ -28,21 +30,21 @@ Sorted by what Tokenburn actually has to model, not by vendor:
 
 | Service | Allowance unit | Refill clock | Unused allowance | Top-up on top of plan |
 |---|---|---|---|---|
-| Claude | Opaque "usage" | 5-hour session + weekly | Does not roll over | **Yes** — prepaid, API rates |
-| ChatGPT | Messages per model | 5-hour rolling (+ weekly) | Does not roll over | **Yes** — Plus/Pro, account-confirmed |
+| Claude | Opaque "usage" | 5-hour session + weekly | Does not roll over | **Yes**: prepaid, API rates |
+| ChatGPT | Messages per model | 5-hour rolling (+ weekly) | Does not roll over | **Yes**: Plus/Pro, account-confirmed |
 | Gemini | Opaque "usage limits" | Not published | Not published | Not published |
-| Google Flow | Credits | Monthly, at billing-cycle start | **Does not roll over** | Yes — "AI credits", price not published |
-| Agent Opus | Credits | Monthly or annual grant | **Rolls over, then expires** (60d / 12mo) | Yes — stackable packs |
+| Google Flow | Credits | Monthly, at billing-cycle start | **Does not roll over** | Yes: "AI credits", price not published |
+| Agent Opus | Credits | Monthly or annual grant | **Rolls over, then expires** (60d / 12mo) | Yes: stackable packs |
 | HeyGen | Credits | Monthly | **Rolls over 1 cycle** (annual: to renewal) | Business tier only |
 
 The three credit services are the only ones where a balance is a real, countable number.
-Claude and ChatGPT expose a *rate*, not a *balance* — which is why the Ultra gauges for
+Claude and ChatGPT expose a *rate*, not a *balance*: which is why the Ultra gauges for
 those two are windows and the credit rail is a pool. That distinction is load-bearing and
 should survive into the schema.
 
 ---
 
-## 2. Anthropic — Claude
+## 2. Anthropic: Claude
 
 Source: [claude.com/pricing](https://claude.com/pricing) · [What is the Max plan?](https://support.claude.com/en/articles/11049741-what-is-the-max-plan) · [Manage usage credits](https://support.claude.com/en/articles/12429409-manage-extra-usage-for-paid-claude-plans) · [Use Claude Code with your Pro or Max plan](https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-or-max-plan)
 
@@ -61,12 +63,12 @@ Source: [claude.com/pricing](https://claude.com/pricing) · [What is the Max pla
 - Weekly: *"a weekly usage limit that applies across all models. The weekly limit resets at a fixed time each week that is assigned to your account."* The assigned time *"stay[s] the same regardless of when you start using Claude or when your subscription begins, and you receive your full weekly allowance each cycle."*
 
 **Opus is metered separately.** The help centre instructs users to *"Check when your plan's
-weekly usage limit resets for Opus only and all other models."* — i.e. **two** weekly
+weekly usage limit resets for Opus only and all other models."*: i.e. **two** weekly
 meters, not one. Tokenburn already models this; the schema must keep it.
 
 **Claude Code shares the pool.** *"all activity in both tools counts against the same usage limits."*
 
-**Top-ups — this is the important one.** Extra usage is *not* a credit pack at a plan rate.
+**Top-ups: this is the important one.** Extra usage is *not* a credit pack at a plan rate.
 *"Usage credits are billed at standard API rates; see our pricing page for details."*
 Mechanics: enable in Settings → Usage; prepay via "Add funds"; **$2,000/day** redemption
 limit; optional monthly spending cap or unlimited; auto-reload below a threshold.
@@ -84,7 +86,7 @@ claim it rolls over or that it doesn't.
 
 ---
 
-## 3. OpenAI — ChatGPT
+## 3. OpenAI: ChatGPT
 
 Source: [chatgpt.com/pricing](https://chatgpt.com/pricing/) · [learn.chatgpt.com/docs/pricing](https://learn.chatgpt.com/docs/pricing)
 
@@ -94,7 +96,7 @@ Source: [chatgpt.com/pricing](https://chatgpt.com/pricing/) · [learn.chatgpt.co
 | Go | $8/mo | Not offered | "More messages with tools"; *"This plan may include ads."* |
 | Plus | $20/mo | Not offered | "Expanded messages and uploads" |
 | Pro | from $100/mo | Not offered | "5x or 20x more usage" (i.e. $100 and $200) |
-| Business | Per seat | Annual offered | Contact/see business pricing — **UNVERIFIED** (not read today) |
+| Business | Per seat | Annual offered | Contact/see business pricing: **UNVERIFIED** (not read today) |
 
 **Cadence, verbatim:** *"We offer monthly plans for Go, Plus and Business and annual plans
 for Business and Enterprise."* → **No annual option exists for individual plans.** A
@@ -109,10 +111,10 @@ window. Additional weekly limits may apply."* Published per-model message bands 
 | Pro 5x | 50–500 | 125–1,000 | 1,250–10,000 |
 | Pro 20x | 200–2,000 | 500–4,000 | 5,000–40,000 |
 
-These are *ranges*, not fixed caps — OpenAI does not publish a single number. Tokenburn
+These are *ranges*, not fixed caps: OpenAI does not publish a single number. Tokenburn
 must not render a ChatGPT window as a precise denominator without saying it's a band.
 
-**Top-ups — RESOLVED, account-confirmed 2026-08-10.** Two official pages appeared to
+**Top-ups: RESOLVED, account-confirmed 2026-08-10.** Two official pages appeared to
 disagree:
 - chatgpt.com/pricing footnote: *"Enterprise and Business can purchase credits for more access"*
 - learn.chatgpt.com/docs/pricing: *"ChatGPT Plus and Pro users who reach their usage limit can purchase additional credits to continue working without needing to upgrade their existing plan."*
@@ -129,7 +131,7 @@ until the purchase screen is read.
 
 ---
 
-## 4. Google — Gemini
+## 4. Google: Gemini
 
 Source: [gemini.google/subscriptions](https://gemini.google/subscriptions/)
 
@@ -150,7 +152,7 @@ Google Home Premium Advanced.
 > $199.99 charge buys Gemini usage *and* Flow credits *and* 20 TB *and* YouTube Premium.
 > Attributing the whole charge to the Gemini dial would overstate Gemini's cost per hour;
 > attributing it to both Gemini and Flow would double-count. Flow stays a separate dial
-> because its credits are a distinct countable resource — but the **cost** is one charge.
+> because its credits are a distinct countable resource: but the **cost** is one charge.
 
 **Annual cadence:** no annual billing shown on the subscriptions page → monthly-only.
 
@@ -160,7 +162,7 @@ multipliers, never a window length or a reset time.
 **Decision (Sean, 2026-08-10): Gemini ships as a relative dial.** No denominator, no
 invented window. It shows position relative to its own plan tier and nothing more. If
 Google later publishes or exposes usage data, the dial can gain a denominator without a
-schema change — which is the reason §9.7 exists.
+schema change: which is the reason §9.7 exists.
 
 ---
 
@@ -192,7 +194,7 @@ Google Flow credits, AI credits may expire after a certain period."*
 
 > Flow is the purest use-it-or-lose-it dial in the product: a hard monthly cliff, no
 > rollover, no grace. Free tier is a *daily* cliff whose clock starts on first use, not at
-> midnight — worth modelling correctly rather than assuming a calendar day.
+> midnight: worth modelling correctly rather than assuming a calendar day.
 
 ---
 
@@ -212,7 +214,7 @@ different *expiry*, not a lower price.
 **Packs stack.** Both tiers sell 1–15 packs (Pro: 3,600 → 54,000 credits; Max: 18,000 →
 270,000). Max advertises *"Save 12% more on every credit purchase"*.
 
-**Expiry — the distinguishing mechanic, verbatim:**
+**Expiry: the distinguishing mechanic, verbatim:**
 - Monthly: *"Your credits expire in 60 days, so they roll over for one additional month"*
 - Yearly: *"You'll receive the full year's worth of credits immediately upon purchase, and they will expire after 12 months"*
 - Cancellation: *"If you cancel your subscription, any remaining credits will expire at their original expiration date, even if that is after your billing cycle ends."*
@@ -223,7 +225,7 @@ different *expiry*, not a lower price.
 > Whatever is decided about canceled services leaving Ultra must not orphan that balance.
 
 **⚠ Do not conflate with OpusClip.** [opus.pro/pricing](https://www.opus.pro/pricing) is a
-*different product* — Free / Starter $15 / Pro $29 / Business Custom, metered in
+*different product*: Free / Starter $15 / Pro $29 / Business Custom, metered in
 **processing minutes** (1 credit = 1 minute), not Agent Opus credits. Its help docs state
 *"You can't only buy extra credits or just extra seats... You will need to purchase an
 additional pack."* The current catalog entry cites both domains as one source; that must be
@@ -235,11 +237,11 @@ split.
 
 Source: [heygen.com/pricing](https://www.heygen.com/pricing) · [Credit-based pricing plans explained](https://help.heygen.com/en/articles/15125761-heygen-credit-based-pricing-plans-explained)
 
-Annual figures below were read off the live yearly toggle on 2026-08-10 — all confirmed.
+Annual figures below were read off the live yearly toggle on 2026-08-10: all confirmed.
 
 | Plan | Monthly | Yearly (per mo) | Billed yearly | Credits/mo |
 |---|---|---|---|---|
-| Free | $0 | — | — | none — "3 videos per month" |
+| Free | $0 | — | — | none: "3 videos per month" |
 | Creator | $29/mo | $24/mo | $288 | 600 |
 | Pro | from $49/mo | from $41/mo | $488 (1,000-credit tier) | 1,000 (tier-selectable) |
 | Business | $149/mo + $20/seat/mo | $119/mo | $1,428 | 1,500, shared across seats |
@@ -259,7 +261,7 @@ at $4,300."*
 
 **Rollover, verbatim:** *"Monthly subscribers' unused credits roll over for one more month.
 Annual subscribers' credits accumulate until their annual renewal date. Credits do not
-carry over after cancellation — your previous cycle credits will expire and not roll over
+carry over after cancellation: your previous cycle credits will expire and not roll over
 if your subscription is not active."*
 
 **Annual ≠ up-front grant:** credits are allocated monthly on the billing anniversary and
@@ -269,14 +271,14 @@ which *is* an up-front grant. Two credit services, two opposite annual mechanics
 **Top-ups:** *"Creator and Pro users can upgrade to a higher plan or tier for more credits.
 Business users can purchase one-time credit packs or enable auto-reload."* Business packs
 are **$0.05/credit** in 100-credit blocks, $5 minimum. **Creator and Pro cannot buy packs
-at all** — the only top-up path is a tier upgrade, which is a *plan change*, not a purchase.
+at all**: the only top-up path is a tier upgrade, which is a *plan change*, not a purchase.
 
 **Cancellation:** paid features and credits are kept to the end of the current cycle, then
 the account drops to Free and unused credits are forfeited.
 
 ---
 
-## 8. Catalog deltas — `dashboard/src/catalog.js` (stamped 2026-07-09)
+## 8. Catalog deltas: `dashboard/src/catalog.js` (stamped 2026-07-09)
 
 Confirmed still correct: all Anthropic prices; all Google prices and Flow credit counts;
 OpenAI Go/Plus/Pro prices; Agent Opus Free/Pro/Max prices, credits, and the no-discount
@@ -284,7 +286,7 @@ annual note.
 
 Needs correction:
 
-1. **`"Opus"` conflates two products.** `source: "opus.pro · agent.opus.pro"` — the prices
+1. **`"Opus"` conflates two products.** `source: "opus.pro · agent.opus.pro"`: the prices
    listed are Agent Opus, but opus.pro is OpusClip (minutes, different tiers). Split into
    two providers or retitle.
 2. **HeyGen individual tiers restructured.** The live page sells Free / Creator / Pro
@@ -292,13 +294,13 @@ Needs correction:
    `pro2000` ($99 / $988) and `pro5000` ($240 / $2,400) rows were **not** visible today —
    the page expresses Pro as a $49→$4,300 range behind a dropdown. Treat those two rows as
    stale until re-read.
-3. **HeyGen annual prices confirmed** — `creator` $288/yr, `pro1000` $488/yr, and
+3. **HeyGen annual prices confirmed**: `creator` $288/yr, `pro1000` $488/yr, and
    `business` $1,428/yr all match the catalog exactly. Worth adding the per-month yearly
    figures ($24 / $41 / $119) since that is how HeyGen presents them, and the catalog's
    `business` row should carry the **+$20/seat/mo** rider, which it currently omits.
 4. **Anthropic Team premium seat missing** ($125/mo, $100/seat annual, "5x more usage than
    standard seats").
-5. **Anthropic Pro annual is $17/mo billed as $200 up front** — the catalog's $200/yr is
+5. **Anthropic Pro annual is $17/mo billed as $200 up front**: the catalog's $200/yr is
    right, but the per-month display figure is worth carrying for the cadence toggle.
 6. **OpenAI cadence.** Catalog lists `team` with `priceYr: 240`. Today's page offers annual
    only for Business/Enterprise and the individual tab has no Team. Re-read the business
@@ -312,7 +314,7 @@ Needs correction:
 
 ## 9. What this forces on the schema
 
-Stated as constraints, not as a design — the schema itself is the next deliverable.
+Stated as constraints, not as a design: the schema itself is the next deliverable.
 
 1. **Allowance type is a first-class field**, not a display detail. `window` (Claude,
    ChatGPT) vs `credit_pool` (Flow, Agent Opus, HeyGen) vs `unpublished` (Gemini) drive
@@ -334,19 +336,19 @@ Stated as constraints, not as a design — the schema itself is the next deliver
 6. **UNVERIFIED must be representable.** Gemini windows, Flow AI credit prices, ChatGPT
    credit prices, and HeyGen's upper Pro tiers are genuinely unknown from public sources.
    The schema needs a state that renders as "not published" rather than defaulting to zero
-   or guessing — otherwise the catalog starts lying the moment a provider stops publishing.
+   or guessing: otherwise the catalog starts lying the moment a provider stops publishing.
 
 7. **Window phase and window quantity are separate signals.** *(Sean, 2026-08-10)* Tokenburn
    currently treats a window gauge as one thing: how much of the allowance is gone. It is
    really two, and they have different reliability:
 
-   - **Phase** — where you are between resets. Derived from the clock, so it is always
+   - **Phase**: where you are between resets. Derived from the clock, so it is always
      exact, never stale, and needs no provider cooperation.
-   - **Quantity** — how much of the allowance is spent. Depends on scraping or a feed, so
+   - **Quantity**: how much of the allowance is spent. Depends on scraping or a feed, so
      it goes stale, and for some providers it is never available at all.
 
    Phase is useful *on its own*. Late in a 5-hour window with allowance unspent, the
-   unspent portion is about to vanish and a fresh window is minutes away — so that is the
+   unspent portion is about to vanish and a fresh window is minutes away: so that is the
    moment to burn, not to conserve. That read holds even when quantity is unknown, which
    makes it the honest fallback for exactly the providers that publish least.
 
@@ -355,7 +357,7 @@ Stated as constraints, not as a design — the schema itself is the next deliver
    between an opaque provider being useless and being merely imprecise.
 
    Applies today to Claude (5-hour session, official) and ChatGPT (5-hour rolling,
-   official). It does **not** apply to Gemini yet — Google publishes no window, so there is
+   official). It does **not** apply to Gemini yet: Google publishes no window, so there is
    no reset boundary to locate. Building phase as a first-class field is what lets Gemini
    pick it up the day Google exposes one, without reopening the schema.
 
@@ -366,9 +368,9 @@ Stated as constraints, not as a design — the schema itself is the next deliver
    |---|---|
    | Agent Opus | Credits survive, expiring on their original date |
    | HeyGen | Credits held to end of cycle, then forfeited on drop to Free |
-   | Google Flow | Not published — assume forfeit at cycle end, mark UNVERIFIED |
+   | Google Flow | Not published: assume forfeit at cycle end, mark UNVERIFIED |
    | Claude | Prepaid credits are already decoupled from the plan |
-   | ChatGPT | Not published — UNVERIFIED |
+   | ChatGPT | Not published: UNVERIFIED |
 
    So a canceled service leaves Ultra only when its own terms say the resource is gone. A
    canceled Agent Opus plan with 9,000 live credits and eight months on the clock is still
@@ -378,26 +380,26 @@ Stated as constraints, not as a design — the schema itself is the next deliver
 
 ---
 
-## 10. Open questions — status
+## 10. Open questions: status
 
 Resolved 2026-08-10:
 
-1. ~~**ChatGPT top-ups**~~ — **RESOLVED.** Account-confirmed: Pro members can buy credits.
+1. ~~**ChatGPT top-ups**~~: **RESOLVED.** Account-confirmed: Pro members can buy credits.
    See §3.
-2. ~~**HeyGen annual tiers**~~ — **RESOLVED** for Creator / Pro 1,000 / Business off the
+2. ~~**HeyGen annual tiers**~~: **RESOLVED** for Creator / Pro 1,000 / Business off the
    live yearly toggle. See §7.
-3. ~~**Canceled-service handling**~~ — **RESOLVED as a rule, not a per-service switch:**
+3. ~~**Canceled-service handling**~~: **RESOLVED as a rule, not a per-service switch:**
    cancellation follows each service's own credit terms. See §9.8.
-4. ~~**Gemini windows**~~ — **RESOLVED:** Gemini ships as a relative dial. See §4. The
+4. ~~**Gemini windows**~~: **RESOLVED:** Gemini ships as a relative dial. See §4. The
    related insight about window phase became §9.7.
 
 Still open:
 
-5. **ChatGPT credit pricing and expiry** — the top-up path exists but neither its price per
+5. **ChatGPT credit pricing and expiry**: the top-up path exists but neither its price per
    credit nor its expiry terms are published or observed. Needs one look at the purchase
    screen.
-6. **HeyGen Pro tiers above 1,000 credits** — the catalog's $99/$988 and $240/$2,400 rows
+6. **HeyGen Pro tiers above 1,000 credits**: the catalog's $99/$988 and $240/$2,400 rows
    are stale-unconfirmed; only the 1,000-credit tier's annual price was visible.
-7. **Google Flow "AI credits" price** — top-up path exists, price not published.
-8. **Claude plan-allowance rollover** — no page states whether unused session or weekly
+7. **Google Flow "AI credits" price**: top-up path exists, price not published.
+8. **Claude plan-allowance rollover**: no page states whether unused session or weekly
    allowance carries. Almost certainly it does not, but "almost certainly" is not a source.

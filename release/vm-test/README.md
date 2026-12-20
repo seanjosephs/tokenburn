@@ -2,7 +2,7 @@
 
 Everything in `release/EVIDENCE.md` above the last section is a clean export with
 an empty data directory. That is not the same as a clean *machine*. A developer's
-Mac has Node, has a helper LaunchAgent, has a store with history — so it can
+Mac has Node, has a helper LaunchAgent, has a store with history: so it can
 never show what someone else's first run looks like, and it cannot show the app's
 "no Node" screen at all.
 
@@ -12,7 +12,7 @@ This drives a throwaway macOS VM instead.
 
 It would, if it could. On the machine this was built for, host-to-guest traffic
 over tart's vmnet bridge returns `EHOSTUNREACH` no matter what the guest is
-configured to allow — ARP resolves, the route is valid, and nothing crosses.
+configured to allow: ARP resolves, the route is valid, and nothing crosses.
 Both documented workarounds want root: `--net-softnet` needs passwordless sudo,
 and `tart exec` needs a guest agent the vanilla images do not run.
 
@@ -88,7 +88,7 @@ The app window is 1600px wide on a 1024px display, so it hangs off the left.
 Shifted characters are sent with the shift modifier held, which is not optional:
 a VNC server maps the keycode, so sending the shifted keysym alone delivers the
 **unshifted** character. Before that was fixed every command this harness typed
-arrived lowercased — unnoticed only because macOS paths are case-insensitive, so
+arrived lowercased: unnoticed only because macOS paths are case-insensitive, so
 `/Volumes/My Shared Files` still resolved. A command containing `$` or `"` did
 not survive at all.
 
@@ -98,7 +98,7 @@ not survive at all.
 |---|---|---|
 | `clean-install.sh` | `report.txt` | whether Node exists anywhere the app searches; install from the `.dmg`; signature; bundled migration count; first launch against an empty store; `/healthz`; the store log |
 | `no-node.sh` | `no-node.txt` | moves every Node aside (recording a manifest) and relaunches, so the cannot-start screen can be photographed |
-| `restore-node.sh` | `restore.txt` | puts them back from the manifest — no path is reconstructed by hand |
+| `restore-node.sh` | `restore.txt` | puts them back from the manifest: no path is reconstructed by hand |
 | `prep.sh` | `prep.txt` | reads only: macOS version, Gatekeeper, SIP, quarantine default, every Node and Homebrew the app could find, shell rc lines |
 | `strip.sh` | `strip.txt` | turns Gatekeeper back on, removes Homebrew and Node, then proves the login shell finds neither |
 | `serve.sh` | `serve.txt` | serves the share folder on the guest's own loopback, so Safari downloads the DMG and marks it quarantined |

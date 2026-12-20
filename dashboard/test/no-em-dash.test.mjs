@@ -2,7 +2,7 @@
 // Standalone missing-value sentinels ("—") remain allowed; prose " — " is not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { CATALOG } from '../src/catalog.js';
 
@@ -10,6 +10,7 @@ const EM_DASH = '\u2014';
 const PROSE_EM_DASH = ` ${EM_DASH} `;
 
 function walk(dir, exts) {
+  if (!existsSync(dir)) return [];
   const out = [];
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
@@ -28,6 +29,13 @@ function stripComments(source, isHtml) {
     .filter((line) => !/^\s*\/\//.test(line))
     .map((line) => line.replace(/([^:])\/\/.*$/, '$1'))
     .join('\n');
+}
+
+function loadExcludes() {
+  return readFileSync('release/EXCLUDE.txt', 'utf8')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
 }
 
 test('catalog plan labels, names, and quotas contain no em dashes', () => {
@@ -49,6 +57,7 @@ test('dashboard and extension user-facing source contains no prose em dashes', (
   const files = [
     ...walk('dashboard/src', ['.js', '.mjs']),
     'dashboard/index.html',
+    'dashboard/compact.html',
     ...walk('extension/src', ['.js', '.html']),
   ];
   const hits = [];
@@ -58,6 +67,44 @@ test('dashboard and extension user-facing source contains no prose em dashes', (
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes(PROSE_EM_DASH)) {
         hits.push(`${file}:${i + 1}: ${lines[i].trim()}`);
+      }
+    }
+  }
+  assert.deepEqual(hits, []);
+});
+
+test('public markdown documentation contains no prose em dashes', () => {
+  const excludes = loadExcludes();
+  const candidates = [
+    'README.md',
+    'db/README.md',
+    'local/README.md',
+    'helper/README.md',
+    'extension/README.md',
+    'dashboard/README.md',
+    'dashboard/vendor/logos/README.md',
+    'desktop/README.md',
+    ...walk('docs', ['.md']),
+    ...walk('prompts', ['.md']),
+    ...walk('release', ['.md']),
+  ].filter((file) => existsSync(file) && !excludes.some((ex) => file === ex || file.startsWith(ex)));
+
+  const hits = [];
+  for (const file of candidates) {
+    let text = readFileSync(file, 'utf8');
+    // Preserve line numbers while stripping fenced code blocks and inline code spans.
+    text = text.replace(/```[\s\S]*?```/g, (m) => m.replace(/[^\n]/g, ''));
+    text = text.replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length));
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      // Strip standalone empty table cells ("| — |") so missing-value sentinels remain allowed.
+      let line = lines[i].replace(/\|\s*\u2014\s*(?=\|)/g, '| ');
+      if (file === 'release/EVIDENCE.md') {
+        // Historical quoted tool output in EVIDENCE.md is verbatim evidence.
+        line = line.replace(/"[^"]*"/g, '');
+      }
+      if (line.includes(PROSE_EM_DASH)) {
+        hits.push(`${file}:${i + 1}: ${line.trim()}`);
       }
     }
   }
