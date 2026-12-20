@@ -1,4 +1,4 @@
-# Tokenburn — start to finish
+# Tokenburn: start to finish
 
 Ten minutes. Everything below was run on a real Mac, not asserted.
 
@@ -21,7 +21,7 @@ cd /path/to/tokenburn && node local/src/backup.mjs dump ~/tokenburn-backup.tar.g
 
 With the installed app and no clone, run it from inside the app instead: `cd /Applications/Tokenburn.app/Contents/Resources/resources` first. The same goes for `restore`.
 
-Quit Tokenburn from the menu bar first — the store takes one connection, and
+Quit Tokenburn from the menu bar first: the store takes one connection, and
 the dump refuses to run while it is up rather than racing it.
 
 Then:
@@ -32,7 +32,7 @@ rm -rf /Applications/Tokenburn.app
 ```
 
 That unloads the scheduled helper and removes the app. **Your data is not
-touched** — it lives in `~/Library/Application Support/Tokenburn`.
+touched**: it lives in `~/Library/Application Support/Tokenburn`.
 
 Only if you want a genuinely blank first run, also clear the app's own state:
 
@@ -44,7 +44,7 @@ rm -f  ~/Library/Preferences/com.seanjosephs.tokenburn.plist ~/Library/Preferenc
 ```
 
 The first line deletes your usage history. The dump above is how you get it
-back — see step 6.
+back (see step 6).
 
 ---
 
@@ -75,8 +75,8 @@ earlier, right-click the app → Open → Open is Apple's documented route; it h
 not been run here.
 
 **You need Node 22.5+ on the machine.** The app carries its own database,
-schema, dashboard and helper, but not a Node runtime — that would add ~110 MB
-to a 43 MB app. Without it the app opens a screen telling you so, rather than
+schema, dashboard and helper, but not a Node runtime (that would add ~110 MB
+to a 43 MB app). Without it the app opens a screen telling you so, rather than
 a blank window. Get Node from [nodejs.org/en/download](https://nodejs.org/en/download):
 the page leads with a Terminal script that installs it through nvm, and has a
 **macOS Installer (.pkg)** further down. Either works, and so does
@@ -104,7 +104,7 @@ yourself opens without the four steps above.
 The Tokenburn mark appears in your menu bar and the app's window opens on a
 **Set up Tokenburn** panel with three steps and live checkmarks. Later, to
 bring the window back, right-click the menu bar item and choose **Open
-dashboard**; a left click opens the popover. It tracks itself — you do not have to remember where you are.
+dashboard**; a left click opens the popover. It tracks itself, so you do not have to remember where you are.
 
 Nothing else in this document is a surprise: the panel walks you through it.
 
@@ -112,9 +112,10 @@ Nothing else in this document is a surprise: the panel walks you through it.
 
 ## 4. Tell it what you pay for
 
-**Settings → Add a tool.** 28 presets are already there — they seeded
-themselves when the store was created, seconds earlier. There is no template to
-load and no import step.
+**Settings → Add a tool.** 28 presets are already there: they seeded
+themselves when the store was created, seconds earlier (67 migrations total).
+There is no template to load and no import step. If your tool is not in the
+catalog, click **+ Custom tool** in the same tab.
 
 Pick a tool, pick your plan, confirm the price, set the date it last charged
 you (or tick **don't know**), say where it is billed. **Add.** The button waits
@@ -123,7 +124,7 @@ until both are answered, and says what is still needed.
 Add only what you actually pay for. A preset you do not pay for is a dial that
 can never carry data.
 
-The dial appears reading **"stale · never"**. That is correct — nothing has fed
+The dial appears reading **"stale · never"**. That is correct: nothing has fed
 it yet, and Tokenburn will not invent a starting number.
 
 ---
@@ -141,9 +142,11 @@ The panel fills in the real path for you, whether you are running from a clone
 or from the app bundle. Paste it in Terminal.
 
 It runs every 5 minutes and at login, and it fills **ChatGPT**'s weekly quota
-and **Claude Code**'s 5-hour / weekly / per-model windows by asking the `codex`
-and `claude` command-line tools you already use for your plan's usage. No
-message is sent, no browser opens, and it costs nothing.
+(plus live `codex credits` and Reset Credits), **Claude Code**'s and **Claude
+Enterprise**'s 5-hour / weekly / per-model windows (and extra allowance when
+enabled), **Antigravity** (when `agy` is installed), and any configured
+read-only API pollers. No message is sent, no browser opens, and it costs
+nothing.
 
 The setup panel ticks step 2 within 15 seconds. You do not need to reload.
 
@@ -183,9 +186,9 @@ and extension. There is no hosted option.
 
 ## Optional: the Chrome extension
 
-Worth it if you track **Gemini**, **Google Flow**, **HeyGen** or **Agent Opus** —
-those four are the dials it feeds, each when you visit that tool's own page.
-Everything else is the helper or typed in by hand.
+Worth it if you track **Gemini**, **Google Flow**, **HeyGen**, or **Agent Opus**,
+or if you want to capture any other signed-in usage page with zero code via
+**Capture this page** and **Track** (`Settings → Edit → Also reported`).
 
 1. `chrome://extensions`
 2. **Developer mode** on, top right
@@ -200,7 +203,7 @@ Everything else is the helper or typed in by hand.
 Turn those tools on in Settings *before* doing this, or readings arrive with
 nowhere to land and are dropped with a log line.
 
-It stays load-unpacked — it is not in the Chrome Web Store, so it never
+It stays load-unpacked. It is not in the Chrome Web Store, so it never
 auto-updates.
 
 ---
@@ -213,15 +216,17 @@ auto-updates.
 **A dial says "stale · never".** Nothing has fed it. Type a reading in Settings,
 or install the helper if it is a ChatGPT or Claude Code dial.
 
-**A tool you added by hand never updates.** Expected, permanently. The helper
-and the extension find a dial by its catalog slug, and a tool you invented has
-none. Its balance is whatever you type.
+**A tool you added by hand never updates.** You can update it manually in
+Settings → Credits, or open its signed-in usage page in Chrome and press
+**Capture this page** → **Save**, then click **Track** under
+`Settings → Edit → Also reported`. That binds a captured number by bucket id
+with no code change.
 
-**The app opens an old version.** You have two copies. Keep exactly one — the
+**The app opens an old version.** You have two copies. Keep exactly one: the
 one in `/Applications`.
 
 Now that it runs: **[USING-IT.md](USING-IT.md)** explains what you are looking
-at — every glyph, colour and click, the menu bar, and the Settings drawer.
+at: every glyph, colour and click, the menu bar, and the Settings drawer.
 
 Longer answers: [FAQ.md](FAQ.md) · [KNOWN-LIMITS.md](KNOWN-LIMITS.md) ·
 [UNINSTALL.md](UNINSTALL.md)

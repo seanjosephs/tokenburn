@@ -15,7 +15,7 @@ import { COLORS, brandOf, headroom, groupByTool, walletRunway, fmtDur, staleActi
 // TT-099, its own statement so the line above stays shared with other changes.
 import { cliUnfedNote } from "./derive.js";
 import { logoFor } from "../vendor/logos/manifest.mjs";
-import { shouldKickHelper, HELPER_KICK_KEY } from "./compact-lib.mjs";
+import { shouldKickHelper, HELPER_KICK_KEY, agoText } from "./compact-lib.mjs";
 import { monogramFontSize, ultraStageSlots, ultraStageState, formatBalance, balanceUnitLabel,
          gaugeBandModels, bandGeometry, bandLabelRadius, worstBandVerdict,
          resetCreditsBadgeModel, dialCreditChipModel,
@@ -2102,9 +2102,12 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       const next = activeDrawerTabs[(idx + (e.key === "ArrowRight" ? 1 : -1) + activeDrawerTabs.length) % activeDrawerTabs.length];
       setDrawerTab(next.id);
     };
+    const displayBalanceBuckets = subBalanceBuckets.filter(
+      (b) => !/^(reset|usage)\s+credits$/i.test(String(b.label || "").trim()),
+    );
     const creditBucket = (creditOnly
-      ? subBalanceBuckets[0]
-      : subBalanceBuckets.find((b) => b.remaining != null || b.reset_at)) ?? null;
+      ? (displayBalanceBuckets[0] ?? subBalanceBuckets[0])
+      : displayBalanceBuckets.find((b) => b.remaining != null || b.reset_at)) ?? null;
     const creditCycle = creditBucket ? creditCycleModel(creditBucket, serverGrantsForRow, now) : null;
     const creditDisplayTool = creditBucket?.tool_name || cr?.tool || (s.tools?.length > 1 ? s.tools[1] : displayTool);
     const creditUnit = creditCycle?.unit || cr?.unit || "credits";
@@ -2123,7 +2126,66 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       <div class="settings-credit-meter-track" title=${creditCycle?.pct != null ? `${Math.round(creditCycle.pct)}% remaining` : "Current balance"}>
         <div class="settings-credit-meter-fill" style=${{width:`${Math.max(creditRemaining > 0 ? 4 : 0, Math.min(100, creditPct ?? 100))}%`, background:creditBarColor}}></div>
       </div>
-      <div class="settings-credit-meter-sub">${crRunwayLines.length ? crRunwayLines.join(" ") : (crWhen || "Manual balance")}</div>
+      <div class="settings-credit-meter-sub">${crRunwayLines.length ? crRunwayLines.join(" ") : (crWhen || "Manual balance")}${editPlan?.quota && creditOnly ? ` · ${editPlan.quota}` : ""}</div>
+    </div>` : null;
+
+    // Live resetting quota windows (e.g. 5-hour, Weekly, Partner, Fable) fill
+    // the middle lane beside the 30-day heatmap so Settings reads at a glance.
+    const seenWinKeys = new Set();
+    const liveWindows = [];
+    for (const r of s.rollups || []) {
+      for (const b of r.buckets || []) {
+        if (!b || b.reset_kind === "none" || b.is_active === false) continue;
+        const hr = headroom(b);
+        if (hr == null) continue;
+        const key = `${r.tool}:${b.label}`;
+        if (seenWinKeys.has(key)) continue;
+        seenWinKeys.add(key);
+        const rawLbl = String(b.label || "").toLowerCase();
+        const shortLbl = /5[\s-]?hour|current session/.test(rawLbl) ? "5-hour"
+          : /fable/.test(rawLbl) ? "Fable"
+          : /partner/.test(rawLbl) ? "Partner"
+          : /week/.test(rawLbl) ? "Weekly"
+          : /month/.test(rawLbl) ? "Monthly"
+          : String(b.label || "").slice(0, 14);
+        const ps = paceState(b);
+        const meta = ps ? STATE_META[ps.state] : null;
+        const color = b.is_stale ? COLORS.stale : (meta?.color || COLORS.ready);
+        liveWindows.push({
+          key,
+          label: shortLbl,
+          fullLabel: `${r.tool} ${b.label}`,
+          pct: Math.round(hr),
+          color,
+          glyph: b.is_stale ? "" : (meta?.glyph || ""),
+          resetText: b.is_stale ? "stale" : (b.seconds_left > 0 ? fmtDur(b.seconds_left) : ""),
+        });
+      }
+    }
+    const visibleWindows = liveWindows.slice(0, 3);
+
+    // Feed status line for the left identity column ("Auto-fed · 3m ago", etc.)
+    const rowVias = (s.rollups || []).flatMap((r) => (r.buckets || []).map((b) => b.via).filter(Boolean));
+    const latestMeasured = (s.rollups || [])
+      .map((r) => r.lastMeasuredAt)
+      .filter(Boolean)
+      .sort()
+      .at(-1) || null;
+    const feedKindText = rowVias.some((v) => v === "api_endpoint" || v === "local_file" || v === "api_poll")
+      ? "Auto-fed"
+      : rowVias.some((v) => v === "browser_extension" || v === "dom_scrape")
+        ? "Extension"
+        : "Manual";
+    const lastAgo = latestMeasured ? agoText(latestMeasured, now.getTime()) : null;
+    const feedSummaryText = isCanceled ? "Archived" : (lastAgo ? `${feedKindText} · ${lastAgo}` : `${feedKindText} · awaiting reading`);
+
+    const liveWindowsNode = (!isCanceled && visibleWindows.length > 0) ? html`<div class="settings-live-windows">
+      ${visibleWindows.map((w) => html`<div class="settings-live-win" key=${w.key} title=${w.fullLabel}>
+        <span class="settings-live-win-lbl">${w.label}</span>
+        <span class="settings-live-win-track"><span class="settings-live-win-fill" style=${{width:`${Math.max(w.pct > 0 ? 4 : 0, Math.min(100, w.pct))}%`, background:w.color}}></span></span>
+        <span class="settings-live-win-pct mono" style=${{color:w.color}}>${w.pct}%${w.glyph ? ` ${w.glyph}` : ""}</span>
+        <span class="settings-live-win-reset mono">${w.resetText}</span>
+      </div>`)}
     </div>` : null;
 
     return html`<div class=${`settings-ledger-card ${isOpen?"is-open":""} ${valueDragKey===localKey?"is-dragging":""}`}
@@ -2159,21 +2221,27 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
             <div class="settings-ledger-name-row">
               <span class="settings-ledger-tool">${displayTool}</span>
             </div>
-            <span class="settings-ledger-plan">${planName}${s.tools.length>1 ? ` · +${s.tools.length - 1}` : ""}</span>
+            <span class="settings-ledger-plan">${planName}${s.tools.length === 2 ? ` · + ${s.tools[1]}` : s.tools.length > 2 ? ` · +${s.tools.length - 1} tools` : ""}</span>
+            <span class="settings-ledger-meta mono">${feedSummaryText}</span>
           </div>
         </div>
 
         <div class="settings-ledger-billing">
           <span class="settings-ledger-price mono">${isCanceled ? `Ended ${canceledDateText || "—"}` : billedSummary}</span>
           <span class="settings-ledger-renewal">${isCanceled ? "Canceled" : (renewText ?? "Renewal not set")}</span>
+          <span class="settings-ledger-meta" title=${editPlan?.quota || undefined}>${isCanceled ? "History kept" : server?.pending_effective_on ? `Scheduled ${server.pending_effective_on}` : billingLabel}</span>
         </div>
 
         <div class="settings-ledger-output">
           ${isCanceled ? html`<span class="settings-ledger-metrics">History in Timeline &amp; Notes</span>`
-          : creditOnly ? creditMeterNode
-          : html`
-            <${Heatmap30} bars=${s.bars} endDay=${localDateISO(now)} color=${vColor}/>
-            <span class="settings-ledger-metrics mono">${succinctStats}</span>
+          : creditOnly ? html`${liveWindowsNode}${creditMeterNode}`
+          : html`<div class=${`settings-output-body ${liveWindowsNode ? "has-windows" : ""}`}>
+              <div class="settings-activity-block">
+                <${Heatmap30} bars=${s.bars} endDay=${localDateISO(now)} color=${vColor}/>
+                <span class="settings-ledger-metrics mono">${succinctStats}</span>
+              </div>
+              ${liveWindowsNode}
+            </div>
             ${creditMeterNode}
           `}
         </div>
@@ -2647,7 +2715,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
   const isTrackedCatalog = (c) => have.has(c.name) || (c.slug === "chatgpt" && hasOpenAiChatGpt);
   const addableCatalog = usableCatalog ? usableCatalog.filter(c => !isTrackedCatalog(c)) : null;
 
-  return html`<div ref=${settingsListRef} class="settings-shell">
+  return html`<div class="settings-shell">
     <div class="settings-summary-bar">
       <div class="settings-subtabs" role="tablist" aria-label="Settings views">
         <button type="button" role="tab" aria-selected=${visibleSettingsTab==="active"}
@@ -2676,6 +2744,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     ${saveErrorBanner}
 
     ${visibleSettingsTab === "active" ? html`<div class="settings-tab-panel" role="tabpanel">
+      <div ref=${settingsListRef} class="settings-resting-scroll">
       ${activeRows.length === 0 ? html`<div class="settings-empty-state">
         <div>No active subscriptions yet.</div>
         <button type="button" class="settings-plan-action mt-2" onClick=${()=>setSettingsTab("add")}>Browse tools to add</button>
@@ -2684,9 +2753,11 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         ${activeRows.map(ledgerRow)}
       </div>
       <div class="text-[12px] text-dim mt-2">30-day heatmaps show daily usage intensity. Hours and conversations come from local session logs${activity&&activity.length?"":" (collecting)"}.</div>`}
+      </div>
     </div>` : null}
 
     ${visibleSettingsTab === "add" ? html`<div class="settings-tab-panel" role="tabpanel">
+      <div class="settings-resting-scroll">
       ${(()=>{
       const q = catalogQuery.trim().toLowerCase();
       const archivedRowByTool = new Map();
@@ -2989,9 +3060,11 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       </div>`}
       ${msg?html`<div class="text-[12px] mt-2" style=${{color:msg.includes("failed")||msg.includes(":")&&!msg.includes("added")?COLORS.conserve:COLORS.ready}}>${msg}</div>`:null}
       `; })()}
+      </div>
     </div>` : null}
 
     ${visibleSettingsTab === "archive" ? html`<div class="settings-tab-panel" role="tabpanel">
+      <div ref=${settingsListRef} class="settings-resting-scroll">
       ${archivedRows.length === 0 ? html`<div class="settings-empty-state">No archived subscriptions yet. Canceled tools move here with their full Timeline and Notes intact.</div>`
       : html`<div class="settings-archive-grid">
         ${archivedRows.map(row => {
@@ -3019,6 +3092,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
           </div>`;
         })}
       </div>`}
+      </div>
     </div>` : null}
 
   </div>`;

@@ -27,3 +27,8 @@ docs/superpowers/
 dashboard/mockup.html
 dashboard/mockup-settings.html
 dashboard/mockup-value.html
+
+# Personal April to July 2026 usage transcriptions from one machine. Not
+# product documentation.
+docs/claude-usage-snapshot.md
+docs/codex-hover-usage.md

@@ -598,8 +598,11 @@ export function planDisplayName(plan) {
 // The test is whether the provider shows up in the tool's own name once the
 // "(via …)" aside is stripped. "DeepSeek API" contains DeepSeek, so DeepSeek is
 // the brand; "Kling" does not contain fal.ai, so Kling is.
+const PLATFORM_PROVIDERS = new Set(["Google"]);
+
 function brandFor(provider, toolName) {
   const vendor = catalogKey(String(provider ?? "").trim());
+  if (PLATFORM_PROVIDERS.has(vendor)) return vendor;
   const tool = String(toolName ?? "").replace(/\s*\([^)]*\)/g, "").trim();
   if (!tool) return vendor;
   if (!vendor) return tool;
@@ -627,7 +630,7 @@ function contains(haystack, needle) {
 // every vendor right, and a guessed plan name is the kind of fabrication this
 // project forbids.
 export function defaultPlanName(provider, plan, toolName) {
-  const tier = planTier(typeof plan === "string" ? plan : plan?.label);
+  const tier = typeof plan === "string" ? planTier(plan) : planDisplayName(plan);
   const brand = brandFor(provider, toolName);
   if (!tier) return brand;
   if (!brand) return tier;

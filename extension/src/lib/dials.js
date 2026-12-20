@@ -30,7 +30,7 @@ export function headroom(b) {
 }
 
 // PUSH: a sprint window (~5h) with real headroom you can't burn before it
-// resets. Ported from dashboard derive.pushIt — same guards: never on stale,
+// resets. Ported from dashboard derive.pushIt. Same guards: never on stale,
 // never on a reconstructed guess, never on a long/weekly window.
 export function pushWindow(b) {
   if (!b || b.is_stale) return false;
@@ -46,15 +46,30 @@ export function pushWindow(b) {
   return hr / 100 > tlf;
 }
 
+// BURN: 20+ percentage points behind even pace on any active resetting window
+// (matches dashboard derive.paceState 'behind' = cyan/blue lightning bolt).
+export function burnWindow(b) {
+  if (!b || b.is_stale) return false;
+  if (b.reset_kind === 'none') return false;
+  const hr = headroom(b);
+  if (hr == null || hr <= 0 || b.pct_window_elapsed == null) return false;
+  const elapsed = Math.max(0, Math.min(100, Number(b.pct_window_elapsed)));
+  const used = Math.max(0, Math.min(100, 100 - hr));
+  return Math.round(used - elapsed) <= -20;
+}
+
 function cell(b) {
   if (!b) return null;
   const hr = headroom(b);
+  const push = pushWindow(b);
+  const burn = !push && burnWindow(b);
   return {
     label: b.label,
     pct: hr == null ? null : Math.round(hr),
     color: bandColor(b.is_stale ? null : hr),
     stale: !!b.is_stale,
-    push: pushWindow(b),
+    push,
+    burn,
   };
 }
 

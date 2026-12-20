@@ -3,9 +3,9 @@
 Two different kinds of number appear in Tokenburn, and they are sourced
 differently. Confusing them is how a tracker starts lying to you.
 
-1. **Readings** — how much of a pool is left right now. Measured on your
+1. **Readings**: how much of a pool is left right now. Measured on your
    machine, from your own accounts.
-2. **Catalog terms** — what a plan is called and what it costs. Research,
+2. **Catalog terms**: what a plan is called and what it costs. Research,
    carried in the code, stamped with the date it was checked.
 
 Neither is ever invented. A number that could not be confirmed is left out or
@@ -43,18 +43,18 @@ real reading, dimmed and dated, because nothing measured the reset.
 
 ### Per-tool sources
 
-The README's **What feeds each dial** table is the current, authoritative list —
+The README's **What feeds each dial** table is the current, authoritative list:
 which tool is read how, whether it needs a key of yours, and whether that
 reader is shipped, wired-but-unconfirmed, or merely planned. It is kept current
 with the code; this document is about the method, not the roster.
 
 Three phrases in that table carry specific meanings:
 
-- **"works today"** — shipped, and a reading from the real source has been seen.
-- **"wired; awaiting first light"** — the scraper, the parser and the tests
+- **"works today"**: shipped, and a reading from the real source has been seen.
+- **"wired; awaiting first light"**: the scraper, the parser and the tests
   exist, but no reading from the real logged-in page has been confirmed. Treat
   the dial as dark until it isn't.
-- **"planned"** — the preset exists so you can track the cost and type the
+- **"planned"**: the preset exists so you can track the cost and type the
   balance in. No shipped code reads that source. You do not have to wait:
   [CONNECTOR-CONTRACT.md](CONNECTOR-CONTRACT.md) and the
   [prompts](../prompts/README.md) let you wire it yourself.
@@ -63,7 +63,7 @@ Three phrases in that table carry specific meanings:
 
 ## 2. Catalog terms: plans and prices
 
-Plan names and prices live in `dashboard/src/catalog.js` — a plain module, not a
+Plan names and prices live in `dashboard/src/catalog.js`: a plain module, not a
 table, so staleness is visible in the diff and a correction ships with a
 release rather than mutating underneath you.
 
@@ -71,7 +71,7 @@ At the revision this release was cut from: **25 providers, 123 plans.**
 
 Provenance is per row, not per file, because a single file-level "as of" date
 cannot say which entries drifted. A sweep on 2026-08-10 found about 6 of 17
-providers had moved within a month while the rest were still correct — hence
+providers had moved within a month while the rest were still correct, hence
 the per-row stamp.
 
 | Field | Says |
@@ -82,11 +82,11 @@ the per-row stamp.
 
 `provenance` takes three values:
 
-- **`official`** — read off the vendor's own pricing page on `verifiedOn`.
+- **`official`**: read off the vendor's own pricing page on `verifiedOn`.
   24 of 25 providers.
-- **`account`** — observed in a real logged-in account. True for that account,
+- **`account`**: observed in a real logged-in account. True for that account,
   not necessarily a published term.
-- **`unverified`** — carried from an earlier sweep and *not* reconfirmed. Shown,
+- **`unverified`**: carried from an earlier sweep and *not* reconfirmed. Shown,
   flagged, never asserted. 1 of 25 providers.
 
 Current stamps: refreshed on 2026-12-09 across drifted tiers (OpenAI Pro 500,
@@ -110,7 +110,7 @@ Recraft JS-only) and keep their prior `verifiedOn` stamps.
 
 **A plan missing from a pricing page is evidence about availability, never about
 existence.** A plan you still hold and still pay for is real whether or not the
-vendor still sells it — which is why `availability` is a separate field rather
+vendor still sells it, which is why `availability` is a separate field rather
 than a deletion.
 
 The underlying research and sourcing:
@@ -121,7 +121,7 @@ services) and
 
 ### These are defaults, not assertions about you
 
-The catalog seeds the plan picker. **What you actually pay always wins** — type
+The catalog seeds the plan picker. **What you actually pay always wins**: type
 your real price and the ledger uses it. Tokenburn compares your charge against
 the catalog to tell you when they disagree; it never overwrites you with the
 catalog's number, and it never fabricates a price for a plan it could not

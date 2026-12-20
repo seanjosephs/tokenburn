@@ -1,9 +1,12 @@
 # Prompt: build a new Tokenburn connector
 
+(Check first whether **Capture this page + Track** in the Chrome extension
+already covers the tool with zero code.)
+
 Copy everything below the line into your coding agent (Claude Code, Codex,
-Cursor, …) from the repo root. Fill the three `<<…>>` blanks first. The
-constraint list doubles as YOUR review checklist afterwards — the agent runs
-with your database credentials, so check its work against every line.
+Cursor, etc.) from the repo root. Fill the three `<<…>>` blanks first. The
+constraint list doubles as YOUR review checklist afterwards: the agent runs
+with access to your local store, so check its work against every line.
 
 ---
 
@@ -28,7 +31,7 @@ from memory. Non-negotiables from it:
 
 1. **Reader shape:** an async function returning
    `Array<{ tool, bucketLabel, used_amount?, remaining_amount?, used_percent?,
-   resets_at?, measured_at?, via, confidence, raw? }>` — at least one metric
+   resets_at?, measured_at?, via, confidence, raw? }>`: at least one metric
    per row (`readings_has_some_value`), unit lives on the bucket not the
    reading, `via` from the `ingest_method` enum, `confidence` honest per the
    ladder (measured / reconstructed / scraped / manual).
@@ -37,13 +40,13 @@ from memory. Non-negotiables from it:
    `bucketMap()` in `helper/src/store.mjs`). `tool` must byte-for-byte
    equal `tool_catalog.slug`; `bucketLabel` must byte-for-byte equal
    `limit_buckets.label`. A mismatch is logged as
-   `skip <key> — no bucket` and dropped — no error, no write. A tool with no
+   `skip <key> — no bucket` and dropped: no error, no write. A tool with no
    catalog entry never appears in the bucket map at all.
 3. **`measured_at` is the observation time, never `now()`.** Stamp it from the
    payload's own timestamp (or file mtime); skip windows whose `resets_at` has
    already passed.
 4. **Auth:** there is none. The store is on loopback with no account and no
-   key; the helper's client (`helper/src/store.mjs` — reuse, don't
+   key; the helper's client (`helper/src/store.mjs`: reuse, don't
    reimplement) writes with no credentials. Any vendor API key is read from
    `local-config.json` (gitignored), sent only to that vendor, never
    committed.
@@ -54,15 +57,15 @@ Mirror `helper/src/readers/codex.mjs`: a pure function with zero I/O beyond
 reading its source, injectable options (`{ sessionsDir, now }`-style) for
 deterministic tests, Node built-ins only. Register it with one line in the
 `readers` array in `helper/src/index.mjs`
-(`{ name: "<tool>", run: (cfg) => read<Tool>Readings(cfg) }`) — `cfg` is the
+(`{ name: "<tool>", run: (cfg) => read<Tool>Readings(cfg) }`); `cfg` is the
 loaded config, where your API key lives if you need one.
 
 ## Registration (one-time setup, not connector runtime)
 
 - **Catalog tool:** `node src/index.mjs --instantiate <slug> [--plan <plan>]`.
-  A double instantiate raises `unique_violation` — that means it already
+  A double instantiate raises `unique_violation`: that means it already
   exists; do not work around it by renaming.
-- **Not in the catalog:** follow contract §4.2a — add `tool_catalog` +
+- **Not in the catalog:** follow contract §4.2a: add `tool_catalog` +
   `catalog_bucket_templates` rows (SQL editor as postgres is fine for these
   two shared tables), then `--instantiate`. Model the bucket with the decision
   table in contract §5 (rolling window → `renewing_allotment/rolling/maximize`;

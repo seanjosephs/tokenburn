@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>tokenburn — compact</title>
+<title>tokenburn: compact</title>
 <link rel="stylesheet" href="./vendor/fonts.css" />
 <style>
   :root{
@@ -17,7 +17,7 @@
   /* height is auto so the document is exactly its content — the Tauri window
      resizes to match (set_popover_size), so the panel opens only as far as
      there is content and never shows a scrollbar until it hits the max. */
-  html,body{margin:0;height:auto}
+  html,body{margin:0;height:auto;overscroll-behavior:none}
   body{
     background:
       radial-gradient(420px 260px at 50% -8%, #16171a 0%, var(--panel) 40%, var(--obsidian) 85%);
@@ -170,7 +170,7 @@ if (new URLSearchParams(location.search).has("kiosk"))
     <div class="brand"><img src="./vendor/brand/tokenburn-wordmark.png" alt="Tokenburn" height="20"/></div>
     <div class="hdr-right">
       <span id="updated"></span>
-      <button id="settings" type="button" title="settings — menu-bar dials" aria-label="Settings">
+      <button id="settings" type="button" title="settings: menu-bar dials" aria-label="Settings">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="8" cy="8" r="2.2"/>
@@ -178,7 +178,7 @@ if (new URLSearchParams(location.search).has("kiosk"))
         </svg>
       </button>
       <button id="pin" type="button"
-        title="pin — keep this panel open"
+        title="pin: keep this panel open"
         aria-label="Pin panel" aria-pressed="false">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

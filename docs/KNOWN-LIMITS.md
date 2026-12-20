@@ -10,9 +10,9 @@ install rather than after. These are not bugs and most are not going away.
   browser, so nothing in them is Mac-specific, but nothing else is tested and
   there are no Windows or Linux packages.
 - **Node must already be on the machine**, including for the app. The app ships
-  its own store, schema, dashboard and helper, but not a Node runtime — that
+  its own store, schema, dashboard and helper, but not a Node runtime (that
   would add roughly 110 MB to a 43 MB app, and it is an open question who that
-  trade is right for. If Node is missing the app says so on screen, with what it
+  trade is right for). If Node is missing the app says so on screen, with what it
   looked for. Everything else it needs is in [REQUIREMENTS.md](REQUIREMENTS.md).
 - **The app is ad-hoc signed, not notarized.** macOS blocks the first
   launch of a downloaded copy until you press Open Anyway in System Settings →
@@ -54,10 +54,11 @@ install rather than after. These are not bugs and most are not going away.
   loads as bot traffic, which is why every captured page starts on manual
   refresh.
 - **chatgpt.com is not read at all.** There is no DOM scraper for it. ChatGPT's
-  weekly quota arrives through the `codex` command-line tool, which asks your
-  account for its live limits (Codex's local rollout logs are the fallback when
-  the CLI is missing or signed out); its wallet balance is typed in. The 5-hour and 3-hour windows were retired outright once
-  the payload stopped carrying them.
+  weekly quota, live `codex credits` balance, and `reset credits` arrive through
+  the `codex` command-line tool (`account/rateLimits/read`), with Codex's local
+  rollout logs as the fallback when the CLI is missing or signed out. The
+  5-hour and 3-hour windows were retired outright once the payload stopped
+  carrying them.
 - **The four extension-fed tools refresh only from a page visit.** There is no
   passive local source for any of them. For Gemini and Google Flow the
   extension opens a brief background tab once an hour to read the number.
@@ -68,7 +69,7 @@ install rather than after. These are not bugs and most are not going away.
   Enterprise seat billed on its own, at its own price, is not modeled yet.
 - **Claude's fallback estimate is an estimate.** The first-choice reader asks
   the `claude` CLI for real numbers. Below it sits a reconstruction from local
-  transcript files, calibrated once against a real capture — it drifts as
+  transcript files, calibrated once against a real capture: it drifts as
   Anthropic changes server-side weighting, and it never claims better than
   `reconstructed` confidence. Recalibrate it in the helper's `local-config.json`.
 - **Codex token volume is a floor, not the provider's own figure.** It sums what
@@ -87,7 +88,7 @@ install rather than after. These are not bugs and most are not going away.
   all refuse while it is running rather than racing it.
 - **Do not put the live directory in Dropbox, iCloud or Drive.** Sync engines
   copy files mid-write; a data directory is many files plus a write-ahead log,
-  and the copy will look fine and fail on restore. Dump it instead — one file,
+  and the copy will look fine and fail on restore. Dump it instead: one file,
   written once and closed, safe anywhere.
 - **There is no hosted option.** The store is on your Mac; nothing reads or
   writes one anywhere else.
@@ -107,7 +108,7 @@ install rather than after. These are not bugs and most are not going away.
   that subscription's Plan drawer (`retire_tool` / `reactivate_tool`).
 - **"My price on their plan" cannot be expressed cleanly.** The override flag is
   derived from "no catalog plan was supplied", so the only way to raise it is to
-  sever the catalog link — which also loses the provenance display. The
+  sever the catalog link (which also loses the provenance display). The
   dashboard works around it by comparing your charge against the catalog
   instead of trusting the flag. Honest, but narrower than the column's name
   suggests.
@@ -118,8 +119,8 @@ install rather than after. These are not bugs and most are not going away.
 
 - The renewal banner is the only notification the app posts. "Notified" means
   macOS accepted the banner while Tokenburn's notifications were allowed, not
-  that you saw it — Focus and the banner style decide whether one is drawn, and
-  Tokenburn cannot know the difference.
+  that you saw it (Focus and the banner style decide whether one is drawn, and
+  Tokenburn cannot know the difference).
 - Exactly two things interrupt: an overflow wallet being drawn while a cap reads
   100%, and a renewal review coming due. Stale feeds and critical dials never
   escalate past what the menu-bar strip already draws.

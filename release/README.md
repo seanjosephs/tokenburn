@@ -12,7 +12,7 @@ release/make-public-bundle.sh REVISION [OUT_DIR]     # defaults: HEAD, ./dist
 Exports the tracked files at one committed revision, drops everything in
 `EXCLUDE.txt`, rewrites the clone path to the public name, writes
 `SOURCE-REVISION` and `MANIFEST.sha256`, and scans its own output for private
-paths — it refuses to finish if it finds any. Deterministic: the same revision
+paths: it refuses to finish if it finds any. Deterministic: the same revision
 gives the same manifest digest and a byte-identical tarball, so two people can
 check they are looking at the same thing.
 
@@ -37,7 +37,7 @@ and it shipped a payload whose own `SOURCE-REVISION` named the *previous*
 release. rsync's quick-check treats a file as unchanged when its size and mtime
 match; `make-public-bundle.sh` normalises every mtime for reproducibility, and
 `SOURCE-REVISION` is always exactly 90 bytes. Fixed name, fixed length, fixed
-mtime, different content every time — so rsync skipped precisely the file that
+mtime, different content every time, so rsync skipped precisely the file that
 says where the release came from.
 
 The trap is not special to that file. Any edit preserving a file's length has
@@ -70,8 +70,16 @@ dependencies (`npm ci`), checks the app's signature, and writes the DMG with a
 `.sha256` beside it. It needs Rust and the Tauri CLI; set `CARGO_TARGET_DIR` to
 reuse compiled Rust between builds.
 
-Each release needs a new `version` in `desktop/src-tauri/tauri.conf.json`: the
-DMG's name and the tag below come from it. Then, by hand, after the push above:
+Each release needs a new `version` across all seven versioned files:
+- `desktop/src-tauri/tauri.conf.json`
+- `desktop/src-tauri/Cargo.toml`
+- `desktop/src-tauri/Cargo.lock` (`tokenburn` package entry)
+- `extension/manifest.json`
+- `extension/package.json`
+- `local/package.json`
+- `local/package-lock.json` (root `version` and `packages[""].version`)
+
+The DMG's name and the tag below come from `tauri.conf.json`. Then, by hand, after the push above:
 
 ```sh
 gh release create vVERSION --repo seanjosephs/tokenburn --target main \
@@ -120,7 +128,7 @@ once the release and its DMG are up. Nothing here changes it.
 `EVIDENCE.md` records what was actually run before a release was offered to
 anyone, and which revision each section was run at. It is not a changelog: a
 section that was not re-run says so. `vm-test/` is the clean-machine half of
-that — a developer's Mac cannot show a stranger's first run.
+that: a developer's Mac cannot show a stranger's first run.
 
 ## Tests
 

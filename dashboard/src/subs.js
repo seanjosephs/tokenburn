@@ -618,13 +618,46 @@ export function planEditorSeed(server, draft) {
 export function presetDraft(current, preset, provider, toolName, prevPreset = null) {
   const cur = current || {};
   const typed = String(cur.label ?? "").trim();
+  const prevDefault = prevPreset ? defaultPlanName(provider, prevPreset, toolName) : "";
+  const prevVendorDefault = prevPreset ? defaultPlanName(provider, prevPreset) : "";
+  const prevTierDefault = prevPreset ? defaultPlanName(provider, prevPreset.label, toolName) : "";
+  const prevVendorTierDefault = prevPreset ? defaultPlanName(provider, prevPreset.label) : "";
+  const prevTierOnly = prevPreset ? planTier(prevPreset.label) : "";
+  const prevBaseTier = prevTierOnly.replace(/\s+\d+[×x]?$/i, "").trim();
+  const prevBaseDefault = prevBaseTier ? defaultPlanName(provider, prevBaseTier, toolName) : "";
+  const prevBaseVendorDefault = prevBaseTier ? defaultPlanName(provider, prevBaseTier) : "";
+  const nextTierDefault = preset ? defaultPlanName(provider, preset.label, toolName) : "";
+  const nextVendorTierDefault = preset ? defaultPlanName(provider, preset.label) : "";
   const stale = new Set([
     "",
     String(prevPreset?.label ?? "").trim(),
-    prevPreset ? defaultPlanName(provider, prevPreset, toolName) : "",
+    prevDefault,
+    prevVendorDefault,
+    prevTierDefault,
+    prevVendorTierDefault,
+    prevTierOnly,
+    prevBaseDefault,
+    prevBaseVendorDefault,
     String(preset?.label ?? "").trim(),
+    nextTierDefault,
+    nextVendorTierDefault,
+    String(toolName ?? "").trim(),
+    String(provider ?? "").trim(),
   ]);
-  const label = stale.has(typed) ? defaultPlanName(provider, preset, toolName) : typed;
+  const isParentheticalPrevious = Boolean(
+    prevPreset && prevPreset.id !== preset?.id && (
+      (prevDefault && typed.startsWith(`${prevDefault} (`))
+      || (prevVendorDefault && typed.startsWith(`${prevVendorDefault} (`))
+      || (prevTierDefault && typed.startsWith(`${prevTierDefault} (`))
+      || (prevVendorTierDefault && typed.startsWith(`${prevVendorTierDefault} (`))
+      || (prevBaseDefault && typed.startsWith(`${prevBaseDefault} (`))
+      || (prevBaseVendorDefault && typed.startsWith(`${prevBaseVendorDefault} (`))
+      || (prevTierOnly && typed.startsWith(`${prevTierOnly} (`))
+    ),
+  );
+  const label = (stale.has(typed) || isParentheticalPrevious)
+    ? defaultPlanName(provider, preset, toolName)
+    : typed;
   const annual = cur.cadence === "annual" && preset?.priceYr != null;
   const cycle = annual
     ? { cadence: "annual", priceYr: preset.priceYr, price: null }

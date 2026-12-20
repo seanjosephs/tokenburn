@@ -34,12 +34,14 @@ are what let a dial fill itself.
 
 | Dial | Needs |
 |---|---|
-| Claude Code (5-hour, weekly, weekly · Fable) | The `claude` command-line tool installed and signed in on this Mac, and the helper scheduled |
-| ChatGPT weekly cap | The `codex` command-line tool installed and signed in on this Mac, and the helper scheduled. Without the CLI it falls back to Codex's session logs, which only update when you run Codex on this Mac |
+| Claude Code & Claude Enterprise (5-hour, weekly, weekly · Fable, extra allowance) | The `claude` command-line tool installed and signed in on this Mac (`~/.claude` and optionally `~/.claude-enterprise`), and the helper scheduled |
+| ChatGPT (weekly cap, live `codex credits`, reset credits) | The `codex` command-line tool installed and signed in on this Mac, and the helper scheduled. Without the CLI it falls back to Codex's session logs, which only update when you run Codex on this Mac |
+| Antigravity (Gemini 5-hour/weekly, Partner models) | The `agy` command-line tool installed and signed in on this Mac (optional; otherwise editable in Settings → Credits) |
 | Gemini, Google Flow | Chrome 116 or newer, the Tokenburn extension loaded, and you signed in to Google in that Chrome profile |
 | HeyGen, Agent Opus | The same extension, and their page open in Chrome when you want a reading |
-| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, Perplexity | An API key for that provider in the helper's `local-config.json` |
-| Everything else in the picker, and anything you add by hand | Nothing. These are typed in |
+| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, GitHub Copilot | An API key (or fine-grained read-only PAT for GitHub Copilot) in the helper's `local-config.json` |
+| Any other signed-in usage page (including **+ Custom tool**) | Chrome extension **Capture this page** (uses `activeTab` / `scripting`; optional per-site host permission only if you enable a refresh timer) + **Track** in `Settings → Edit → Also reported` |
+| Everything else in the picker | Nothing required; all balance units (credits, dollars, percent, minutes) are editable in Settings |
 
 The extension is Chrome only and is loaded unpacked; it is not in the Chrome
 Web Store.

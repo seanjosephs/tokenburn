@@ -75,6 +75,7 @@ find "$STAGE" -type f -name '*.md' -print0 | while IFS= read -r -d '' f; do
   perl -pi -e "
     s{github\\.com/$PUBLIC_OWNER/$PRIVATE_SLUG}{github.com/$PUBLIC_OWNER/$PUBLIC_SLUG}g;
     s{\\bcd $PRIVATE_SLUG/}{cd $PUBLIC_SLUG/}g;
+    s{/$PRIVATE_SLUG/}{/$PUBLIC_SLUG/}g;
     s{$PRIVATE_SLUG a-test-clone}{$PUBLIC_SLUG a-test-clone}g;
   " "$f"
 done
@@ -85,7 +86,7 @@ python3 - "$STAGE/README.md" <<'PY'
 import io, sys
 p = sys.argv[1]
 t = io.open(p, encoding='utf-8').read()
-old = """(The GitHub repo keeps its original `token-tool` name — clone paths, catalog
+old = """(The GitHub repo keeps its original `token-tool` name: clone paths, catalog
 slugs, env vars, and stored-settings keys are deliberately unchanged; only the
 product name is new.)"""
 new = """(A few internal names still say `tokentool`: the dashboard's stored-settings
@@ -94,7 +95,7 @@ file. Renaming them would orphan settings and schedules on machines that already
 run Tokenburn, so they stay. The app's bundle identifier did change once, to
 `com.seanjosephs.tokenburn`; the desktop section below says why.)"""
 if old not in t:
-    sys.exit("README parenthetical not found — update make-public-bundle.sh")
+    sys.exit("README parenthetical not found: update make-public-bundle.sh")
 io.open(p, 'w', encoding='utf-8').write(t.replace(old, new))
 PY
 
