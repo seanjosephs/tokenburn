@@ -283,13 +283,15 @@ export function dialCreditChipModel(bucket, nowMs = Date.now()) {
   if (!bucket || bucket.remaining == null) return null;
   const n = Number(bucket.remaining);
   if (!isFinite(n)) return null;
-  const amountText = bucket.unit === "usd"
+  const numberText = bucket.unit === "usd"
     ? `$${n.toFixed(2).replace(/\.00$/, "")}`
-    : `${Math.round(n).toLocaleString("en-US")} cr`;
+    : Math.round(n).toLocaleString("en-US");
+  const amountText = bucket.unit === "usd" ? numberText : `${numberText} cr`;
   const expMs = bucket.reset_at ? Date.parse(bucket.reset_at) : NaN;
   const secondsLeft = Number.isFinite(expMs) ? Math.max(0, Math.round((expMs - nowMs) / 1000)) : null;
   return {
     label: bucket.label || "credits",
+    numberText,
     amountText,
     secondsLeft,
     urgent: secondsLeft != null && secondsLeft > 0 && secondsLeft <= 86400,

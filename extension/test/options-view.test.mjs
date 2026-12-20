@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connectionView, readerRows, wakeSummary, READERS } from '../src/lib/options-view.js';
+import { connectionView, readerRows, recipeRows, wakeSummary, READERS } from '../src/lib/options-view.js';
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -40,6 +40,27 @@ test('readers: a reading with nowhere to land says to add the tool', () => {
   assert.equal(h.state, 'untracked');
   assert.match(h.text, /not tracked in Tokenburn yet\. Add it in Settings\./);
   assert.doesNotMatch(h.text, /bucket|instantiate/);
+});
+
+test('readers: activeSlugs hides inactive tools with no prior reading and keeps ones with readings', () => {
+  const rows = readerRows(
+    { 'heygen::credits': { remaining_amount: 100, seenAt: NOW - MIN } },
+    NOW,
+    { activeSlugs: ['gemini-app', 'google-flow'] },
+  );
+  assert.deepEqual(rows.map((r) => r.slug), ['gemini-app', 'google-flow', 'heygen']);
+});
+
+test('recipes: formats saved Capture this page rows cleanly', () => {
+  const rows = recipeRows([
+    { id: 'r1', toolName: 'Runway', url: 'https://app.runwayml.com/usage', host: 'app.runwayml.com', refresh_minutes: 60, last_run_at: NOW - 10 * MIN, last_status: 'ok' },
+    { id: 'r2', toolName: 'Suno', url: 'https://suno.com/account', refresh_minutes: null, last_run_at: null, last_status: null },
+  ], NOW);
+  assert.equal(rows[0].scheduleText, 'Every 60m');
+  assert.equal(rows[0].statusText, 'Last read 10m ago');
+  assert.equal(rows[1].host, 'suno.com');
+  assert.equal(rows[1].scheduleText, 'Manual only');
+  assert.equal(rows[1].statusText, 'No background check yet');
 });
 
 test('wake: one sentence, never a list', () => {

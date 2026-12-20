@@ -52,3 +52,15 @@ test('toolDials: a stale window reads grey, never a confident color', () => {
   assert.equal(g.five.stale, true);
   assert.equal(g.five.color, '#6B7280');
 });
+
+test('toolDials: drops inactive rows and picks fixed-cycle credit pools like Google Flow', () => {
+  const rows = [
+    { tool_name: 'Agent Opus', label: 'recurring credits', remaining: 1530, unit: 'credits', reset_kind: 'fixed', is_active: false },
+    { tool_name: 'Google Flow', label: 'monthly credits', remaining: 25050, unit: 'credits', reset_kind: 'fixed', is_active: true },
+  ];
+  const dials = toolDials(rows);
+  assert.equal(dials.length, 1);
+  assert.equal(dials[0].tool, 'Google Flow');
+  assert.equal(dials[0].prepaid.remaining, 25050);
+  assert.equal(dials[0].prepaid.unit, 'credits');
+});

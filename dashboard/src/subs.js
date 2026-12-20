@@ -1361,18 +1361,23 @@ export function heatmapDays30(bars = [], endDay = localDateISO()) {
   const base = isFinite(endMs) ? endMs : Date.now();
   const days = [];
   let maxMin = 0;
+  let maxSessions = 0;
   for (let i = 29; i >= 0; i--) {
     const day = new Date(base - i * 86400000).toISOString().slice(0, 10);
     const entry = byDay.get(day);
     const minutes = Number(entry?.minutes || 0);
     const sessions = Number(entry?.sessions || 0);
     if (minutes > maxMin) maxMin = minutes;
+    if (sessions > maxSessions) maxSessions = sessions;
     days.push({ day, minutes, sessions });
   }
   return days.map((d) => {
     let level = 0;
-    if (d.minutes > 0 && maxMin > 0) {
+    if (maxMin > 0 && d.minutes > 0) {
       const ratio = d.minutes / maxMin;
+      level = ratio >= 0.75 ? 4 : ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+    } else if (maxMin === 0 && maxSessions > 0 && d.sessions > 0) {
+      const ratio = d.sessions / maxSessions;
       level = ratio >= 0.75 ? 4 : ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
     }
     return { ...d, level };

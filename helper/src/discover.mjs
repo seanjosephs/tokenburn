@@ -4,8 +4,8 @@
 // It looks at three things and reads the contents of none of them:
 //   * command-line tools: claude, codex and agy, resolved by the readers' own
 //     functions (config binPath, then TOKENTOOL_*_BIN, then the usual install
-//     places, then PATH), plus cursor, gh, grok, devin and gemini, which no
-//     reader uses yet
+//     places, then PATH), plus cursor, gh, grok, devin, gemini, wrangler and
+//     supabase, which no reader uses yet
 //   * login folders in the home directory (~/.claude, a second Claude login,
 //     ~/.codex, ~/.gemini/antigravity-cli, ~/.grok): present or not
 //   * API keys saved in local-config.json: whether an entry the pollers know
@@ -62,6 +62,8 @@ const PRESETS = [
   ['runway', 'Runway'],
   ['mistral', 'Mistral'],
   ['kling-fal', 'Kling (via fal.ai)'],
+  ['cloudflare', 'Cloudflare'],
+  ['supabase-platform', 'Supabase'],
 ];
 
 // Command-line tools no reader uses: command -> the preset it belongs to.
@@ -71,6 +73,8 @@ const NO_READER_CLIS = [
   ['grok', 'grok'],
   ['devin', 'windsurf'],
   ['gemini', 'gemini-app'],
+  ['wrangler', 'cloudflare'],
+  ['supabase', 'supabase-platform'],
 ];
 
 // Where a command-line tool usually lands. A background job gets a bare PATH

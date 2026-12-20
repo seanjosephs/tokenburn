@@ -1,7 +1,7 @@
 // format.js — popup/options display helpers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtReading, timeAgo, resetsIn } from '../src/lib/format.js';
+import { fmtReading, fmtBalance, timeAgo, resetsIn } from '../src/lib/format.js';
 
 test('fmtReading shows what is LEFT, not what is used', () => {
   assert.equal(fmtReading({ used_percent: 6 }), '94% left');
@@ -12,6 +12,14 @@ test('fmtReading shows what is LEFT, not what is used', () => {
   assert.equal(fmtReading({ used_amount: 1240 }), '1240 used');
   assert.equal(fmtReading({}), '—');
   assert.equal(fmtReading(null), '—');
+});
+
+test('fmtBalance drops trailing SQL decimals and formats commas/USD', () => {
+  assert.equal(fmtBalance('4106.0000', 'credits'), '4,106 credits');
+  assert.equal(fmtBalance(25050, 'credits'), '25,050 credits');
+  assert.equal(fmtBalance('88.87', 'usd'), '$88.87');
+  assert.equal(fmtBalance('12.00', 'usd'), '$12');
+  assert.equal(fmtBalance(null, 'credits'), '—');
 });
 
 test('timeAgo buckets', () => {

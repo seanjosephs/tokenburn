@@ -444,3 +444,12 @@ test("the popover filters retired buckets out of bucket_status before grouping",
   const src = readCompactSource(new URL("../src/compact.js", import.meta.url), "utf8");
   assert.match(src, /buckets = \(bs\.data \|\| \[\]\)\.filter\(\(b\) => b\.is_active !== false\);/);
 });
+
+test("the popover mirrors active tools and offers only tracked window choices", () => {
+  const src = readCompactSource(new URL("../src/compact.js", import.meta.url), "utf8");
+  assert.match(src, /sb\.from\("tools"\)\.select\("id,is_active"\)/);
+  assert.match(src, /if \(activeToolIds\) buckets = buckets\.filter\(\(b\) => !b\.tool_id \|\| activeToolIds\.has\(b\.tool_id\)\);/);
+  assert.match(src, /if \(r\.five\) opts\.push\(\{ key: "five", label: "5-hour" \}\);/);
+  assert.match(src, /if \(r\.week\) opts\.push\(\{ key: "week", label: "weekly" \}\);/);
+  assert.match(src, /if \(resetCount > 1\) opts\.push\(\{ key: "effective", label: "most constrained" \}\);/);
+});

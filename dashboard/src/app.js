@@ -644,10 +644,15 @@ function Heatmap30({ bars, endDay, color }) {
   const days = heatmapDays30(bars || [], endDay);
   const alphas = [0, 0.3, 0.52, 0.76, 1];
   return html`<div class="settings-heatmap-grid" role="img" aria-label="30-day activity heatmap">
-    ${days.map((d) => html`<span key=${d.day}
-      class=${`settings-heatmap-cell ${d.level > 0 ? "is-on" : ""}`}
-      title=${`${d.day} · ${(d.minutes / 60).toFixed(1)}h · ${d.sessions} session${d.sessions === 1 ? "" : "s"}`}
-      style=${d.level > 0 ? { background: color, opacity: alphas[d.level] } : undefined}></span>`)}
+    ${days.map((d) => {
+      const tip = d.minutes === 0 && d.sessions > 0
+        ? `${d.day} · ${d.sessions} active block${d.sessions === 1 ? "" : "s"}`
+        : `${d.day} · ${(d.minutes / 60).toFixed(1)}h · ${d.sessions} session${d.sessions === 1 ? "" : "s"}`;
+      return html`<span key=${d.day}
+        class=${`settings-heatmap-cell ${d.level > 0 ? "is-on" : ""}`}
+        title=${tip}
+        style=${d.level > 0 ? { background: color, opacity: alphas[d.level] } : undefined}></span>`;
+    })}
   </div>`;
 }
 
@@ -1820,6 +1825,9 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
         const used = Math.max(0, effectiveAllotment - remaining);
         row.used_amount = used;
         row.used_percent = Math.max(0, Math.min(100, (used / effectiveAllotment) * 100));
+      } else if (bucket.unit === "percent") {
+        const leftPct = Math.max(0, Math.min(100, remaining));
+        row.used_percent = Math.max(0, Math.min(100, 100 - leftPct));
       }
       const { error } = await sb.from("readings").insert(row);
       if (error) throw error;
@@ -2070,9 +2078,11 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
     const activeDays30 = s.days30 ?? 0;
     const succinctStats = creditOnly
       ? (crAmt != null ? `${crAmt} ${cr?.unit || "credits"}` : "Credits")
-      : s.hours != null
+      : s.hours > 0
         ? `${activeDays30}/30d · ${s.hours}h · ${s.convos} convos${s.projects ? ` · ${s.projects} proj` : ""}${tokenText ? ` · ${tokenText}` : ""}`
-        : (tokenText || (activeDays30 > 0 ? `${activeDays30}/30d active` : "Collecting"));
+        : activeDays30 > 0
+          ? `${activeDays30}/30d · ${s.convos} active block${s.convos === 1 ? "" : "s"}${tokenText ? ` · ${tokenText}` : ""}`
+          : (tokenText || "Collecting");
     const drawerPanelId = `settings-drawer-panel-${slugId(localKey)}`;
     // "Also reported" is a tab only when this row's sources sent something
     // beyond what its dials show.
@@ -2174,7 +2184,7 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
             <span class="mono settings-ledger-cost" style=${{color:COLORS.wallet}}>${planMonthly!=null ? settingsMoneyWhole(planMonthly) : "—"}<small>/mo</small></span>
             <span class="settings-ledger-sub mono">${billedCadence === "none" ? "Prepaid wallet" : "Plan cost"}</span>
           ` : html`
-            <span class="mono settings-ledger-cost" style=${{color:vColor}}>${trueCostLead!=null ? settingsMoneyWhole(trueCostLead) : s.verdict==="free" ? settingsMoneyWhole(0) : "—"}<small>${trueCostUnit}</small></span>
+            <span class="mono settings-ledger-cost" style=${{color:vColor}}>${trueCostLead!=null ? settingsMoneyWhole(trueCostLead) : s.verdict==="free" ? settingsMoneyWhole(0) : "—"}${trueCostLead!=null ? html`<small>${trueCostUnit}</small>` : null}</span>
             ${perHrEff!=null && perDayEff!=null ? html`<span class="settings-ledger-sub mono">${settingsMoneyWhole(perDayEff)}/active day</span>` : null}
             ${planMonthly!=null ? html`<span class="settings-ledger-sub mono">${settingsMoneyWhole(planMonthly)}/mo plan</span>` : null}
           `}
@@ -2703,13 +2713,25 @@ function ValueReport({ tools, settings, rollups, burn, cycleWaste, activity, tok
       };
       return html`
       <${FindMyTools} catalog=${usableCatalog} onAdd=${addFound}/>
+      <section class="add-tool-guide" aria-label="Add any other tool with no code">
+        <div class="add-tool-guide-title">Add any other tool with no code</div>
+        <ol class="add-tool-guide-steps">
+          <li>Use <strong>Find my tools</strong> above for local CLIs, or pick a preset below / click <strong>+ Custom tool</strong>.</li>
+          <li>Open that tool's signed-in usage or billing page in Chrome, click the Tokenburn extension icon, and press <strong>Capture this page</strong>, then <strong>Save</strong>.</li>
+          <li>Back in <strong>Settings -> Active</strong>, open the tool's <strong>Also reported</strong> tab and click <strong>Track</strong> on the numbers you want on your board.</li>
+        </ol>
+      </section>
       <div class="settings-catalog-toolbar">
         <input type="search" class="settings-catalog-search" placeholder="Search tools..."
           aria-label="Search catalog tools"
           value=${catalogQuery} onInput=${e=>setCatalogQuery(e.target.value)} />
         <div class="settings-feed-filters" role="group" aria-label="Filter by feed type">
-          ${[["all","All"],["auto","Auto-fed"],["manual","Manual"]].map(([id, label])=>html`
-            <button key=${id} type="button" aria-pressed=${catalogFeed===id}
+          ${[
+            ["all","All","Show all catalog tools"],
+            ["auto","Auto-fed","Tools read automatically by the local helper, an API key, or the browser extension"],
+            ["manual","Manual","Tools updated by hand in Settings or via Capture this page in the extension"],
+          ].map(([id, label, tip])=>html`
+            <button key=${id} type="button" aria-pressed=${catalogFeed===id} title=${tip}
               class=${"settings-filter-pill "+(catalogFeed===id?"is-active":"")}
               onClick=${()=>setCatalogFeed(id)}>${label}</button>`)}
         </div>
@@ -3153,7 +3175,7 @@ function UltraRenewalBadge({ mark, tool, onOpen, className = "" }) {
 // Ultra's checked-in production gauge, kept as the normal-state foundation:
 // bare 440px rings on the canvas, a large status glyph, and the provider mark
 // as the refresh action. The glyph is now the separate detail trigger.
-function UltraResetBadge({ bucket, tool, now, onOpen }) {
+function UltraResetBadge({ bucket, tool, now, onOpen, above = false }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const m = resetCreditsBadgeModel(bucket, now?.getTime?.() ?? Date.now());
@@ -3178,12 +3200,12 @@ function UltraResetBadge({ bucket, tool, now, onOpen }) {
     if (multiple) setOpen((v) => !v);
     else onOpen?.();
   };
-  return html`<div ref=${wrapRef} class=${`ultra-reset-under-icon ${tool === "Claude Enterprise" ? "is-enterprise" : ""}`}>
-    <button type="button" class=${`ultra-reset-badge ${m.urgent ? "is-urgent" : ""}`}
+  return html`<div ref=${wrapRef} class=${`${above ? "ultra-reset-above-icon" : "ultra-reset-under-icon"} ${tool === "Claude Enterprise" ? "is-enterprise" : ""}`}>
+    <button type="button" class=${`ultra-reset-badge ${above ? "is-large" : ""} ${m.urgent ? "is-urgent" : ""}`}
       aria-label=${title} title=${title} aria-expanded=${multiple ? open : undefined}
       onClick=${onClick}>
-      <span>↻ ${m.shortText}${multiple ? " ▾" : ""}</span>
-      ${!multiple && m.expiryText ? html`<small>${m.expiryText}</small>` : null}
+      <span class="ultra-reset-count">↻ ${m.shortText}${multiple ? " ▾" : ""}</span>
+      ${!multiple && m.expiryText ? html`<small class="ultra-reset-exp">${m.expiryText}</small>` : null}
     </button>
     ${multiple && open ? html`<div class="ultra-reset-popover" role="dialog" aria-label=${`${tool} reset credit expirations`}
       onClick=${(e)=>e.stopPropagation()}>
@@ -3195,19 +3217,32 @@ function UltraResetBadge({ bucket, tool, now, onOpen }) {
   </div>`;
 }
 
-function UltraCreditChip({ bucket, now, onOpen }) {
+function UltraCreditChip({ bucket, now, onOpen, placement = "corner" }) {
   const m = dialCreditChipModel(bucket, now?.getTime?.() ?? Date.now());
   if (!m) return null;
+  const isFlow = /flow/i.test(m.label || "");
   const label = m.label === "extra allowance" ? "extra"
-    : /flow/i.test(m.label || "") ? "flow"
+    : isFlow ? "flow credits"
     : "credits";
   const exp = m.secondsLeft != null ? ` · ${fmtDur(m.secondsLeft)}` : "";
-  const title = `${bucket.label}: ${m.amountText}${exp}`;
-  return html`<button type="button" class=${`ultra-credit-chip ${m.urgent ? "is-urgent" : ""}`}
+  const title = `${bucket.label}: ${m.numberText ?? m.amountText} ${label}${exp}`;
+  const num = m.numberText ?? m.amountText;
+  if (placement === "inside") {
+    return html`<button type="button" class=${`ultra-credit-chip is-inside ${m.urgent ? "is-urgent" : ""}`}
+      aria-label=${title} title=${title}
+      onClick=${(e)=>{ e.stopPropagation(); onOpen?.(); }}>
+      <span class="ultra-credit-chip-num">${num}</span>
+      <span class="ultra-credit-chip-label">${label}${m.urgent ? exp : ""}</span>
+    </button>`;
+  }
+  return html`<button type="button" class=${`ultra-credit-chip is-corner ${isFlow ? "is-flow" : ""} ${m.urgent ? "is-urgent" : ""}`}
     aria-label=${title} title=${title}
     onClick=${(e)=>{ e.stopPropagation(); onOpen?.(); }}>
-    <span>${m.amountText}</span>
-    <span class="text-dim font-normal">${label}${m.urgent ? exp : ""}</span>
+    ${isFlow ? html`<${ToolIcon} tool="Google Flow" size=${24}/>` : null}
+    <span class="ultra-credit-chip-num">${num}</span>
+    ${isFlow
+      ? (m.urgent && exp ? html`<span class="ultra-credit-chip-label">${exp}</span>` : null)
+      : html`<span class="ultra-credit-chip-label">${label}${m.urgent ? exp : ""}</span>`}
   </button>`;
 }
 
@@ -3225,6 +3260,7 @@ function UltraGauge({ g, now, onRefreshTool, onStatus, flashNonce, mark, onRenew
   // Bands now come from the same list the model bills, so the two cannot drift.
   const bands = gaugeBandModels(g, winModel);
   const ringGeom = bandGeometry(bands.length);
+  const spaciousCenter = bands.length <= 1;
   // cardVerdict reads five/week only, so a tool whose sole bucket is credits or
   // usd earned no verdict and fell through to STATE_META.ready — a green ON PACE
   // on a dial whose own pace said the opposite (Google Flow: 78% elapsed, 0%
@@ -3269,9 +3305,8 @@ function UltraGauge({ g, now, onRefreshTool, onStatus, flashNonce, mark, onRenew
         <path d="M62 2 12 82h32l-17 66 71-88H66L92 2Z" fill="currentColor"/>
       </svg>` : html`<span aria-hidden="true">${glyph}</span>`}
     </button>
-    <${UltraRenewalBadge} mark=${mark} tool=${g.tool} onOpen=${onRenewal}/>
-    <${UltraCreditChip} bucket=${g.bonusPool} now=${now} onOpen=${()=>onStatus?.(g)}/>
     <div class="ultra-ring-canvas">
+      <${UltraRenewalBadge} mark=${mark} tool=${g.tool} onOpen=${onRenewal}/>
       <svg viewBox="0 0 100 100" width="440" height="440" style=${{transform:"rotate(-90deg)",overflow:"visible"}} aria-hidden="true">
         <defs>
           <pattern id=${`${id}-ultra-stripes`} width="1.5" height="1.5" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
@@ -3330,7 +3365,8 @@ function UltraGauge({ g, now, onRefreshTool, onStatus, flashNonce, mark, onRenew
         ${g.tool === "Claude Enterprise" ? html`<span class="ultra-enterprise-tag mono">Enterprise</span>` : null}
         ${flashNonce ? html`<span key=${flashNonce} class="flash-ping"></span>` : null}
       </button>
-      <${UltraResetBadge} bucket=${g.resetCredits} tool=${g.tool} now=${now} onOpen=${()=>onStatus?.(g)}/>
+      <${UltraResetBadge} bucket=${g.resetCredits} tool=${g.tool} now=${now} above=${spaciousCenter} onOpen=${()=>onStatus?.(g)}/>
+      <${UltraCreditChip} bucket=${g.bonusPool} now=${now} placement=${spaciousCenter ? "inside" : "corner"} onOpen=${()=>onStatus?.(g)}/>
     </div>
   </div>`;
 }

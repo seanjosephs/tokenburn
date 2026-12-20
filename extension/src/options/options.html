@@ -7,7 +7,7 @@
   /* The dashboard's palette and type, restated here (the extension shares no files with it). */
   :root{
     --bg:#09090b; --panel:#101013; --line:#27272a; --lineb:#3f3f46;
-    --text:#e4e4e7; --dim:#a1a1aa; --faint:#71717a;
+    --text:#e4e4e7; --dim:#a1a1aa; --faint:#8a8a95;
     --orange:#FC8000; --green:#10b981; --purple:#C084FC;
   }
   body{margin:0;background:var(--bg);color:var(--text);
@@ -63,7 +63,13 @@
   <section>
     <h2>What it reads</h2>
     <ul id="readers" class="readers"></ul>
-    <p class="dim small">Claude Code and ChatGPT are not read here. The helper on your Mac reads those. Everything else is typed in from Settings in Tokenburn.</p>
+    <p class="dim small">For any other signed-in usage page, open the page in Chrome, click the Tokenburn icon in your toolbar, and press Capture this page. Claude Code, Claude Enterprise, ChatGPT, and Antigravity are read by the helper on your Mac.</p>
+  </section>
+
+  <section id="capturedPages">
+    <h2>Captured pages</h2>
+    <ul id="recipes" class="readers" hidden></ul>
+    <p id="recipesEmpty" class="dim small">No captured pages yet. Open any tool's usage or billing page and click Capture this page in the toolbar popup.</p>
   </section>
 
   <section id="scheduledWake">

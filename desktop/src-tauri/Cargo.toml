@@ -1,6 +1,6 @@
 [package]
 name = "token-tool-desktop"
-version = "0.2.0"
+version = "0.2.1"
 description = "Tokenburn — AI burn-rate dashboard, desktop shell"
 edition = "2021"
 

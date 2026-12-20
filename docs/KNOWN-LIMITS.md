@@ -45,12 +45,14 @@ install rather than after. These are not bugs and most are not going away.
   Descript, Midjourney, OpusClip, Supabase, Cloudflare, Replit, Windsurf, v0)
   are typed in by hand in Settings → Credits (all units, including minutes and
   percent, are editable), or fed by a page you capture and track.
-- **Capture this page has not yet been proven on a real signed-in page.** The
-  page reader is tested against saved fixture pages. It reads labels off the
-  page, so a provider that redesigns its usage page can stop it finding a
-  number until you capture the page again. A page on a timer is opened in a
-  brief background tab; a provider may treat repeated automated loads as bot
-  traffic, which is why every captured page starts on manual refresh.
+- **Capture this page is proven on HeyGen, not every site.** It has been
+  verified live on `app.heygen.com` (finding Monthly credits reset, Credits
+  used, Credits remaining, and Seedance Video) and against saved fixture pages.
+  It reads labels off the page, so a provider that redesigns its usage page can
+  stop it finding a number until you capture the page again. A page on a timer
+  is opened in a brief background tab; a provider may treat repeated automated
+  loads as bot traffic, which is why every captured page starts on manual
+  refresh.
 - **chatgpt.com is not read at all.** There is no DOM scraper for it. ChatGPT's
   weekly quota arrives through the `codex` command-line tool, which asks your
   account for its live limits (Codex's local rollout logs are the fallback when

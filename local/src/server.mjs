@@ -109,7 +109,10 @@ async function serveStatic(req, res, urlPath) {
   try {
     const buf = await readFile(file)
     cors(res)
-    res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' })
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(file)] || 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    })
     res.end(buf)
   } catch { cors(res); res.writeHead(404); res.end('not found') }
 }

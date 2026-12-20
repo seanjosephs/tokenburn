@@ -64,17 +64,21 @@ function cell(b) {
 export function toolDials(rows) {
   const byTool = new Map();
   for (const r of rows || []) {
-    if (!r || !r.tool_name) continue;
+    if (!r || !r.tool_name || r.is_active === false) continue;
     const tool = displayTool(r.tool_name);
     if (!byTool.has(tool)) byTool.set(tool, []);
     byTool.get(tool).push({ ...r, tool_name: tool });
   }
   const pick = (bs, re) => bs.find((b) => re.test((b.label || '').toLowerCase()));
+  const isBalancePool = (b) =>
+    (b.unit === 'credits' || b.unit === 'usd' || b.unit === 'tokens' || b.reset_kind === 'none')
+    && !/reset credits/i.test(b.label || '');
   const out = [];
   for (const [tool, bs] of byTool) {
     const five = cell(pick(bs, /5-hour|current session/));
     const weekly = cell(pick(bs, /week/));
-    const prepaidBucket = bs.find((b) => b.reset_kind === 'none');
+    const balancePools = bs.filter(isBalancePool);
+    const prepaidBucket = balancePools.find((b) => b.remaining != null) || balancePools[0] || null;
     const prepaid = prepaidBucket
       ? { remaining: prepaidBucket.remaining, unit: prepaidBucket.unit, stale: !!prepaidBucket.is_stale }
       : null;

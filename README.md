@@ -86,9 +86,18 @@ where you bought it.
 
 ## What fills itself
 
-28 plans ship as presets, and **Add anything** in Settings covers a tool that is
-not on the list in seven questions. Every dial can be typed in by hand. These
-fill themselves:
+28 plans ship as presets, and **Find my tools**, **+ Custom tool**, and
+**Capture this page** give you a zero-code path for adding any tool you pay for
+without waiting on a built-in reader:
+
+1. Run **Find my tools** in Settings → Add a tool to spot local CLIs, or pick a
+   preset / click **+ Custom tool**.
+2. Open that tool's signed-in usage or billing page in Chrome, click the
+   Tokenburn extension icon, and press **Capture this page**, then **Save**.
+3. Open that tool's **Also reported** tab in Settings → Active and click
+   **Track** on the numbers you want on your board.
+
+Every dial can also be typed in by hand. These presets have built-in readers:
 
 | Dial | How Tokenburn reads it |
 |---|---|
@@ -96,8 +105,8 @@ fill themselves:
 | ChatGPT weekly cap, Codex credits & Reset Credits | The helper asks `codex app-server` (`account/rateLimits/read`) every 5 minutes for your weekly limit, live `codex credits` balance, and available Reset Credits + expiration dates. Session logs remain the fallback. |
 | Antigravity: Gemini 5h/weekly, Partner models | The helper reads `agy usage` when the Antigravity CLI is on `PATH`, or you can update balances in Settings → Credits. Can be attached directly to an existing Google AI Pro subscription. |
 | Gemini, Google Flow | The optional Chrome extension reads the usage page you would otherwise open yourself (with a post-reset wake for Gemini's 5-hour window). |
-| HeyGen, Agent Opus | Passive Chrome extension capture when you visit their credits page, plus manual balance and rollover controls in Settings → Credits (supports grandfathered and custom-term plans). |
-| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, GitHub Copilot | The helper asks that provider's API, with a key or read-only PAT you give it. |
+| HeyGen, Agent Opus | Passive Chrome extension capture when you visit their credits page (plus **Capture this page**, verified live on `app.heygen.com`), and manual balance and rollover controls in Settings → Credits. |
+| DeepSeek, Runway, Mistral, Grok, Kling via fal.ai, Cursor, GitHub Copilot | Best-effort API pollers built from provider docs (untested against live keys; DeepSeek skips non-USD balances). For any account these do not read, use **Capture this page** instead. |
 | Any other tool, including one you added yourself | **Capture this page** in the extension reads its usage page when you press it; **Track** a number it found and that number becomes the dial's reading. |
 
 chatgpt.com itself is not read, so ChatGPT's wallet is typed in. The hours

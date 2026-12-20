@@ -9,8 +9,8 @@
   :root{
     --obsidian:#0A0A0A; --panel:#121212; --panel-2:#161617;
     --line:#242426; --line-bright:#313135;
-    /* grays lifted for readability (Sean: the faint gray was hard to see) */
-    --ink:#E8E6E1; --ink-dim:#B2B0A9; --ink-faint:#8A887F;
+    /* high-contrast grays for readability */
+    --ink:#F4F4F5; --ink-dim:#D4D4D8; --ink-faint:#A1A1AA;
     --ignite:#FF6A00; --warn:#B5561F;
   }
   *{box-sizing:border-box}
@@ -38,20 +38,20 @@
   /* ---- settings panel ---- */
   #settings.on{color:var(--ignite);border-color:var(--ignite)}
   #settingspanel{margin-top:10px}
-  .sethead{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-dim);margin:4px 0 6px}
-  .setnote{font-size:12px;line-height:1.5;color:var(--ink-dim);margin:0 0 10px}
+  .sethead{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim);margin:4px 0 6px}
+  .setnote{font-size:13px;line-height:1.5;color:var(--ink-dim);margin:0 0 10px}
   .setnote code{font-family:"JetBrains Mono",monospace;color:var(--ink)}
   .setrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;
-    padding:7px 2px;border-top:1px solid var(--line)}
-  .setname{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    padding:8px 2px;border-top:1px solid var(--line)}
+  .setname{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* min-width fits the longest option ("most constrained") — WKWebView sizes a
      select to its SELECTED option, so without it the menu clips when open */
-  .setwin{background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink-dim);
-    font-family:"JetBrains Mono",monospace;font-size:12px;padding:3px 5px;min-width:128px}
-  .setwin-none{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-faint);
-    min-width:128px;display:inline-block;text-align:left;padding:3px 6px}
-  .setshow{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;letter-spacing:.1em;
-    text-transform:uppercase;color:var(--ink-faint);cursor:pointer}
+  .setwin{background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink);
+    font-family:"JetBrains Mono",monospace;font-size:12.5px;padding:4px 6px;min-width:128px}
+  .setwin-none{font-family:"JetBrains Mono",monospace;font-size:12.5px;color:var(--ink-dim);
+    min-width:128px;display:inline-block;text-align:left;padding:4px 6px}
+  .setshow{display:inline-flex;align-items:center;gap:5px;font-size:12px;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--ink-dim);cursor:pointer}
   .setshow input{accent-color:var(--ignite)}
 
   /* ---- header ---- */
@@ -63,7 +63,7 @@
   .brand img{display:block;height:20px;width:auto}
   .hdr-right{display:flex;align-items:center;gap:10px}
   /* the updated stamp appears ONLY after the user hits refresh (compact.js) */
-  #updated{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-dim);letter-spacing:.04em}
+  #updated{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-dim);letter-spacing:.04em}
   #refresh,#pin,#settings{
     background:var(--panel-2);border:1px solid var(--line-bright);color:var(--ink-dim);
     width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;
@@ -97,19 +97,19 @@
     font-size:11px;font-weight:700;letter-spacing:.02em;
   }
   .lines{display:flex;flex-direction:column;gap:2px;min-width:0}
-  .l1{font-size:14px;letter-spacing:.02em;color:var(--ink);
+  .l1{font-size:15px;font-weight:600;letter-spacing:.02em;color:var(--ink);
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .l2{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--ink-dim);letter-spacing:.02em;
+  .l2{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--ink-dim);letter-spacing:.02em;
       font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .wmark{font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--ink-faint);
-         border:1px solid var(--line-bright);border-radius:3px;padding:0 3px;margin-left:6px;vertical-align:1px}
+  .wmark{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--ink-dim);
+         border:1px solid var(--line-bright);border-radius:3px;padding:0 4px;margin-left:6px;vertical-align:1px}
   .row.cyclable{cursor:pointer}
   .row.cyclable:hover{background:var(--panel-2)}
   .row.visit{cursor:pointer}
   .row.visit:hover{background:var(--panel-2)}
   .row.visit:hover .l2{color:var(--ignite)}
   .row.dim .pct{opacity:.6}
-  .pct{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;font-size:16px;font-weight:500;text-align:right}
+  .pct{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;font-size:18px;font-weight:700;text-align:right}
   .push{font-size:22px;text-align:center;line-height:1}
   .drag-handle{
     width:28px;height:30px;display:inline-flex;align-items:center;justify-content:center;
@@ -125,12 +125,12 @@
   footer{
     display:flex;flex-direction:column;gap:8px;
     margin-top:10px;padding:8px 2px 0;border-top:1px solid var(--line);
-    font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim);
+    font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim);
   }
   footer .frow{display:flex;align-items:center;justify-content:space-between;gap:10px}
   footer select{
-    background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink-dim);
-    font-family:"JetBrains Mono",monospace;font-size:10px;padding:4px 6px;
+    background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink);
+    font-family:"JetBrains Mono",monospace;font-size:12px;padding:4px 6px;
     min-width:104px; /* fits "constrained"/"icon-only" — selected-option sizing clips otherwise */
   }
   footer .chk{cursor:pointer}
@@ -212,7 +212,7 @@ if (new URLSearchParams(location.search).has("kiosk"))
         <span>wake stale web dials on launch</span>
         <input type="checkbox" id="autowake"/>
       </label>
-      <button id="killapp" style="margin-left:12px; font-size:10px; padding:2px 8px; border:1px solid #333; border-radius:3px; background:transparent; color:#888; cursor:pointer;" title="Force quit and restart the desktop app">kill all</button>
+      <button id="killapp" style="margin-left:12px; font-size:11.5px; padding:3px 9px; border:1px solid var(--line-bright); border-radius:3px; background:transparent; color:var(--ink-dim); cursor:pointer;" title="Force quit and restart the desktop app">kill all</button>
     </div>
   </footer>
 </div>

@@ -996,6 +996,10 @@ test("reset credits stays off the Ultra credit rail and attaches to rollup.reset
   assert.equal(rollups[0].bonusPool.remaining, 52820);
   const chip = dialCreditChipModel(rollups[0].bonusPool);
   assert.equal(chip.amountText, "52,820 cr");
+  assert.equal(chip.numberText, "52,820");
+  const usdChip = dialCreditChipModel({ label: "extra allowance", unit: "usd", remaining: 88.87 });
+  assert.equal(usdChip.numberText, "$88.87");
+  assert.equal(usdChip.amountText, "$88.87");
   const model = ultraLayoutModel(rollups);
   assert.equal(model.credits.length, 0);
 });
