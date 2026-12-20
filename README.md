@@ -1194,12 +1194,15 @@ A native shell under `desktop/` (Tauri v2, ~750 lines of Rust) wraps the same
   draws. The mechanism (Rust keeps the beat, the popover paints the frames,
   the store remembers `notified_at` so a banner never repeats across restarts)
   is exercised in `local/test/notification-lifecycle.test.mjs`.
-- **Popover**: click the strip: compact per-tool rows laid out as a left-side
-  drag grip, icon, window/cap information, burn bolt when applicable, and
-  color-coded percentage. The row center cycles the visible window when a
-  tool has more than one. The refresh button re-reads the store now, kicks the
-  local helper (the bundled one, or `TOKENTOOL_HELPER`), and opens every known visit-fed usage surface it can refresh. Right-click:
-  Open dashboard / Kiosk mode / Quit.
+- **Popover**: clicking (left or right) the menu-bar strip opens the
+  extension-style drop-down panel on your current Desktop Space: brand logo,
+  tool name and plan subtitle, side-by-side `5-hour` and `weekly` (or credit
+  `balance`) columns, the 4-state pace legend, and a compact bottom bar with
+  `dashboard →`, `kiosk`, and `quit`. Tray mode, wake stale web dials on
+  launch, and per-tool menu-bar visibility live under the gear icon. The
+  refresh button re-reads the store now, kicks the local helper (the bundled
+  one, or `TOKENTOOL_HELPER`), and opens every known visit-fed usage surface it
+  can refresh.
 - **Pin**: a pushpin button in the popover header. Pinned, the popover stops
   hiding on focus loss and becomes an always-present mini dials window you can
   drag anywhere by its header: separate from the full dashboard. Unpinned

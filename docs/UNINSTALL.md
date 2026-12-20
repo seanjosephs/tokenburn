@@ -54,7 +54,7 @@ rm -f ~/Library/Logs/Tokenburn-store.log    # the app's own store log, one run a
 
 ## 2. Quit and remove the app
 
-Quit Tokenburn from the menu-bar strip (right-click → Quit), then:
+Quit Tokenburn from the menu-bar drop-down (click the strip, then press `quit`), then:
 
 ```bash
 rm -rf /Applications/Tokenburn.app

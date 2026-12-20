@@ -6,7 +6,7 @@ Thin native wrapper (`src-tauri/src/lib.rs`) around the exact same `local/` stor
 
 - **Local store lifecycle**: launches `node local/src/server.mjs` on `127.0.0.1:6601` if nothing is already serving it, and waits without a hard timeout while the process is alive (showing `cannot-start.html` only if it exits or Node is missing; switching automatically once `/healthz` answers).
 - **Menu-bar strip**: receives 2x PNG frames from `compact.html` via `set_tray_frames` and alternates `rest`/`lit` at 1 Hz when an overflow alert is active (because macOS throttles hidden webview timers).
-- **Popover window**: click the tray icon to toggle `compact.html`; pin keeps it floating and draggable; right-click opens Dashboard, Kiosk, or Quit.
+- **Popover window**: clicking (left or right) the tray icon toggles `compact.html` directly on the active Desktop Space (no native `NSMenu` is attached, so AppKit never intercepts clicks before the popover opens). `dashboard →`, `kiosk`, and `quit` live in the popover footer; tray prefs live under its gear icon.
 - **Renewal banners**: posts native macOS notifications through `UNUserNotificationCenter` (`notify`) and reports `posted`, `asking`, or `denied` back so the store only marks `notified_at` after macOS accepts a banner.
 - **User files**: publishes the bundled `extension/` directory and `local-config.example.json` into `~/Library/Application Support/Tokenburn/` on startup (`local/src/user-files.mjs`).
 
