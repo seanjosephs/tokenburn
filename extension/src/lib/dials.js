@@ -122,7 +122,14 @@ export function toolDials(rows) {
   const out = [];
   for (const [tool, bs] of byTool) {
     const five = cell(pick(bs, /5-hour|current session/));
-    const weekly = cell(pick(bs, /week/));
+    const weekCandidates = bs.filter((b) => /week/.test((b.label || '').toLowerCase()));
+    const weeklyBucket =
+      weekCandidates.find((b) => !/fable/i.test(b.label || '') && headroom(b) != null)
+      || weekCandidates.find((b) => headroom(b) != null)
+      || weekCandidates.find((b) => !/fable/i.test(b.label || ''))
+      || weekCandidates[0]
+      || null;
+    const weekly = cell(weeklyBucket);
     const balancePools = bs.filter(isBalancePool);
     const prepaidBucket = balancePools.find((b) => b.remaining != null) || balancePools[0] || null;
     const prepaid = prepaidBucket
