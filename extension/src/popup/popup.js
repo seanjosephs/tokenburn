@@ -4,7 +4,7 @@
 // on demand. Owner's spec: icon · 5-hour % · weekly %, percent IS the color,
 // ⚡ = push.
 import { toolDials } from '../lib/dials.js';
-import { timeAgo } from '../lib/format.js';
+import { timeAgo, fmtBalance } from '../lib/format.js';
 import { REFRESH_CHOICES, originPattern, describeProposal, describeRun } from '../lib/capture.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 // Brand marks vendored in ./icons; monogram fallback keeps unknown tools legible.
 const ICON = {
   'Claude Code': 'claude-color.svg',
+  'Claude Enterprise': 'claude-color.svg',
   'Codex': 'openai-color.svg', 'Codex CLI': 'openai-color.svg',
   'ChatGPT': 'openai-color.svg',
   'Gemini': 'gemini-color.svg', 'Gemini App': 'gemini-color.svg',
@@ -57,17 +58,20 @@ function winHTML(label, cell) {
 }
 
 function creditsHTML(prepaid) {
-  const v = prepaid?.remaining;
-  const txt = v == null ? '—' : `${Number.isInteger(+v) ? v : Math.round(+v)} ${prepaid.unit || 'cr'}`;
+  const txt = fmtBalance(prepaid?.remaining, prepaid?.unit || 'cr');
   return `<span class="win"><span class="lbl">balance</span><span class="pct" style="color:${prepaid?.stale ? '#6B7280' : '#7FBF6A'}">${esc(txt)}</span></span>`;
 }
 
 function rowHTML(d) {
-  const right = d.prepaid && !d.five && !d.weekly
-    ? `${creditsHTML(d.prepaid)}<span class="win"></span>`
-    : `${winHTML('5-hour', d.five)}${winHTML('weekly', d.weekly)}`;
+  const cells = [];
+  if (d.five && d.five.pct != null) cells.push(winHTML('5-hour', d.five));
+  if (d.weekly && d.weekly.pct != null) cells.push(winHTML('weekly', d.weekly));
+  if (!cells.length && d.prepaid && d.prepaid.remaining != null) {
+    cells.push(creditsHTML(d.prepaid));
+  }
+  if (!cells.length) return '';
   const plan = d.plan ? `<span class="plan">${esc(d.plan)}</span>` : '';
-  return `<div class="row">${iconHTML(d.tool)}<span class="name">${esc(d.tool)}${plan}</span>${right}</div>`;
+  return `<div class="row">${iconHTML(d.tool)}<span class="name">${esc(d.tool)}${plan}</span><span class="metrics">${cells.join('')}</span></div>`;
 }
 
 async function render() {
@@ -92,7 +96,12 @@ async function render() {
       : `<div class="empty">${esc(status?.status?.message || 'Open options to connect to Tokenburn.')}</div>`;
     return;
   }
-  box.innerHTML = rows.map(rowHTML).join('');
+  const html = rows.map(rowHTML).filter(Boolean).join('');
+  if (!html) {
+    box.innerHTML = `<div class="empty">No active readings yet.</div>`;
+    return;
+  }
+  box.innerHTML = html;
   wireIconFallbacks(box);
 }
 

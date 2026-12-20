@@ -373,11 +373,7 @@ test("github copilot: an HTTP 401 names apiKeys.github without printing the toke
 
 // --- known gaps, written down rather than guessed at ------------------------
 
-test("deepseek: a CNY balance is not written to the dollar bucket as dollars", {
-  todo: "The documentation's own example is a CNY account (total_balance \"110.00\"). "
-    + "The bucket is declared in usd and the reader takes balance_infos[0] whatever its currency, "
-    + "so a CNY account reads about seven times too full. Skip, convert or relabel is the owner's call.",
-}, async () => {
+test("deepseek: a CNY balance is not written to the dollar bucket as dollars", async () => {
   const body = { is_available: true, balance_infos: [{ currency: "CNY", total_balance: "110.00", granted_balance: "10.00", topped_up_balance: "100.00" }] };
   const { rows } = await pollWith("deepseek", () => ok(body));
   assert.ok(!rows.some((r) => r.remaining_amount === 110), "110 yuan must not be stored as 110 dollars");

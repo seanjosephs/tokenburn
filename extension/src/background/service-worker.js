@@ -359,8 +359,22 @@ async function handleMessage(msg) {
     case 'tokentool:dials': {
       // Live dials for the popup. Not connected surfaces as an empty list +
       // the status, never an exception the popup has to special-case.
+      // Mirror the active board strictly: drop retired buckets and any tool
+      // marked inactive in Tokenburn (e.g. archived Agent Opus, hidden Gemini).
       try {
-        const rows = await bucketStatus(await connection());
+        const conn = await connection();
+        const [rawRows, tools] = await Promise.all([
+          bucketStatus(conn),
+          listTools(conn).catch(() => null),
+        ]);
+        const activeToolIds = Array.isArray(tools)
+          ? new Set(tools.filter((t) => t.is_active !== false).map((t) => t.id))
+          : null;
+        const rows = (rawRows || []).filter((r) => {
+          if (r?.is_active === false) return false;
+          if (activeToolIds && r?.tool_id && !activeToolIds.has(r.tool_id)) return false;
+          return true;
+        });
         return { ok: true, rows };
       } catch (e) {
         return { ok: true, rows: [], error: e.message, notConnected: !!e.notConnected };
@@ -373,17 +387,39 @@ async function handleMessage(msg) {
         store.get('lastSeen'), store.get('lastWritten'),
         store.get('scheduledWakeEnabled'), store.get('scheduledWakeLog'),
       ]);
+      const connected = isLoopback(config?.url);
+      let activeSlugs = null;
+      let recipes = [];
+      if (connected) {
+        const conn = { url: config.url };
+        try {
+          const [tools, catalog, rawRecipes] = await Promise.all([
+            listTools(conn), listCatalog(conn).catch(() => []), listRecipes(conn).catch(() => []),
+          ]);
+          const slugByCatId = new Map(catalog.map((c) => [c.id, c.slug]));
+          const nameOf = new Map(tools.map((t) => [t.id, t.name]));
+          activeSlugs = tools
+            .filter((t) => t.is_active !== false && t.catalog_id && slugByCatId.has(t.catalog_id))
+            .map((t) => slugByCatId.get(t.catalog_id));
+          recipes = rawRecipes.map((r) => ({ ...r, toolName: nameOf.get(r.tool_id) ?? null, host: hostOfUrl(r.url) }));
+        } catch {
+          activeSlugs = null;
+          recipes = [];
+        }
+      }
       return {
         ok: true,
-        connected: isLoopback(config?.url),
+        connected,
         url: config?.url ?? null,
-        status: status ?? (isLoopback(config?.url)
+        status: status ?? (connected
           ? { state: 'ok', message: 'Connected. No reading saved yet.', at: null }
           : { state: 'not_configured', message: 'Not set up yet.', at: null }),
         lastSeen: lastSeen ?? {},
         lastWritten: lastWritten ?? {},
         scheduledWakeEnabled: scheduledWakeEnabled !== false, // ON by default (TT-034)
         scheduledWakeLog: scheduledWakeLog ?? [],
+        activeSlugs,
+        recipes,
       };
     }
 

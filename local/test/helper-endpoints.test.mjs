@@ -353,4 +353,10 @@ describe('the endpoints, against a helper that prints what it was started with',
     const next = await post(echo.url + '/helper/discover')
     assert.equal(next.status, 200, 'the next request is served')
   })
+
+  test('static dashboard files send Cache-Control: no-store so WKWebView never serves stale UI', async () => {
+    const r = await fetch(echo.url + '/compact.html')
+    assert.equal(r.status, 200)
+    assert.equal(r.headers.get('cache-control'), 'no-store')
+  })
 })

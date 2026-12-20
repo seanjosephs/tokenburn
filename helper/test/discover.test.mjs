@@ -23,6 +23,8 @@ const CATALOG = [
   { slug: 'mistral', name: 'Mistral' },
   { slug: 'kling-fal', name: 'Kling (via fal.ai)' },
   { slug: 'heygen', name: 'HeyGen' },
+  { slug: 'cloudflare', name: 'Cloudflare' },
+  { slug: 'supabase-platform', name: 'Supabase' },
 ];
 
 // A machine described by the paths that exist and the commands PATH answers.
@@ -427,4 +429,16 @@ test('TOKENBURN_STORE_URL must be on this machine, like the config url', async (
   assert.notEqual(code, 0);
   assert.match(stderr, /TOKENBURN_STORE_URL must be on this machine/);
   assert.equal(stdout, '');
+});
+
+test('wrangler and supabase CLIs surface Cloudflare and Supabase as page-fed presets', () => {
+  const r = machine({ onPath: ['wrangler', 'supabase', 'gh'] });
+  const cf = bySlug(r, 'cloudflare');
+  const sb = bySlug(r, 'supabase-platform');
+  const gh = bySlug(r, 'github-copilot');
+  assert.ok(cf && cf.feed === 'page');
+  assert.deepEqual(cf.evidence, [{ kind: 'cli', label: 'wrangler command-line tool' }]);
+  assert.ok(sb && sb.feed === 'page');
+  assert.deepEqual(sb.evidence, [{ kind: 'cli', label: 'supabase command-line tool' }]);
+  assert.ok(gh && gh.feed === 'needs_key');
 });

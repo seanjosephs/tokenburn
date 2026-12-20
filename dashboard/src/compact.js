@@ -458,14 +458,19 @@ function renderSettings() {
     rollups.map((r) => {
       const tool = r.tool;
       const win = windowPrefFor(tool, s), shown = !stripHidden(tool, s);
-      // window choice only means something for tools with 5-hour/weekly
-      // windows — a credit pool (Flow, Agent Opus) has nothing to pick
-      const hasWindows = !!(r.five || r.week);
-      const winCell = hasWindows
+      // Offer only the windows this tool actually tracks (no 5-hour option on
+      // a weekly-only tool, and no dropdown at all for credit pools or 1-window tools).
+      const resetCount = (r.buckets || []).filter((b) => b.reset_kind !== "none").length;
+      const opts = [];
+      if (r.five) opts.push({ key: "five", label: "5-hour" });
+      if (r.week) opts.push({ key: "week", label: "weekly" });
+      if (resetCount > 1) opts.push({ key: "effective", label: "most constrained" });
+      const selectedWin = opts.some((w) => w.key === win) ? win : opts[0]?.key;
+      const winCell = opts.length >= 2
         ? `<select class="setwin" data-tool="${esc(tool)}" aria-label="${esc(tool)} window">
-            ${STRIP_WINDOWS.map((w) => `<option value="${w.key}"${w.key === win ? " selected" : ""}>${w.label}</option>`).join("")}
+            ${opts.map((w) => `<option value="${w.key}"${w.key === selectedWin ? " selected" : ""}>${w.label}</option>`).join("")}
           </select>`
-        : `<span class="setwin-none">credits</span>`;
+        : `<span class="setwin-none">${opts[0]?.label || "credits"}</span>`;
       return `<div class="setrow">
         <span class="setname" title="${esc(tool)}">${esc(tool)}</span>
         ${winCell}
@@ -473,7 +478,7 @@ function renderSettings() {
       </div>`;
     }).join("") +
     `<div class="sethead" style="margin-top:16px">Tools &amp; APIs</div>
-     <p class="setnote">Choosing your AIs and linking API keys will live here. For now tools are added by the helper (<code>--instantiate</code>) or captured by the extension; the repo's connector kit covers wiring any new source.</p>`;
+     <p class="setnote">Manage active tools in the main Tokenburn window under Settings, or capture any usage page with the Chrome extension.</p>`;
   panel.querySelectorAll(".setwin").forEach((sel) =>
     sel.addEventListener("change", () => setToolWindow(sel.dataset.tool, sel.value)));
   panel.querySelectorAll(".setshowcb").forEach((cb) =>
@@ -484,13 +489,21 @@ function renderSettings() {
 async function load() {
   // strip_alerts rides alongside bucket_status rather than after it so the
   // popover paints no later than it did before the view existed.
-  const [bs, sa] = await Promise.all([sb.from("bucket_status").select("*"), selectStripAlerts()]);
+  const [bs, sa, tl] = await Promise.all([
+    sb.from("bucket_status").select("*"),
+    selectStripAlerts(),
+    sb.from("tools").select("id,is_active").then((r) => r, () => null),
+  ]);
   if (bs.error) throw bs.error;
   // A retired bucket (is_active false: a soft removal, its readings stay as
   // cost history) renders nowhere. The dashboard drops it in mergeBucketRows;
   // the popover read bucket_status raw and kept showing ChatGPT's dead 5-hour
   // and never-fed 3-hour windows and a cancelled probe's $40 (TT-062).
   buckets = (bs.data || []).filter((b) => b.is_active !== false);
+  const activeToolIds = Array.isArray(tl?.data)
+    ? new Set(tl.data.filter((t) => t.is_active !== false).map((t) => t.id))
+    : null;
+  if (activeToolIds) buckets = buckets.filter((b) => !b.tool_id || activeToolIds.has(b.tool_id));
   rollups = groupByTool(buckets);
   alerts = sa;
   render();

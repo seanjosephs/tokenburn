@@ -25,6 +25,16 @@ export function timeAgo(thenMs, nowMs = Date.now()) {
   return `${Math.floor(h / 24)}d ago`;
 }
 
+// Clean balance string for the popup: drops trailing SQL decimals and formats
+// whole credit counts with commas while keeping USD cents when non-zero.
+export function fmtBalance(value, unit = 'cr') {
+  if (value == null || value === '') return '—';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  if (unit === 'usd') return `$${n.toFixed(2).replace(/\.00$/, '')}`;
+  return `${Math.round(n).toLocaleString('en-US')} ${unit || 'cr'}`;
+}
+
 // "resets in 2h 14m" from an ISO timestamp; null when past/absent.
 export function resetsIn(resetsAtIso, nowMs = Date.now()) {
   if (!resetsAtIso) return null;

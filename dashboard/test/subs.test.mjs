@@ -876,6 +876,18 @@ test("heatmapDays30 produces 30 cells ending at endDay with normalized 0-4 level
   assert.equal(days[29].level, 4);
 });
 
+test("heatmapDays30 falls back to sessions when minutes are all zero (rise-derived tools)", () => {
+  const days = heatmapDays30([
+    { day: "2026-08-10", minutes: 0, sessions: 1 },
+    { day: "2026-08-20", minutes: 0, sessions: 3 },
+    { day: "2026-08-30", minutes: 0, sessions: 6 },
+  ], "2026-08-30");
+  assert.equal(days[9].level, 1);
+  assert.equal(days[19].level, 3);
+  assert.equal(days[29].level, 4);
+  assert.equal(days[0].level, 0);
+});
+
 test("poolForPurchase picks the purchasable pool whatever order the pools arrive in", async () => {
   const { poolForPurchase } = await import("../src/subs.js");
   const codex = { label: "codex credits", purchasable: false };

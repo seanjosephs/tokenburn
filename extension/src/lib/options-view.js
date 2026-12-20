@@ -24,21 +24,59 @@ export function connectionView(s) {
 }
 
 // One row per site: the freshest reading the extension has taken there, or what
-// to do to get the first one.
-export function readerRows(lastSeen, nowMs = Date.now()) {
+// to do to get the first one. When activeSlugs is provided, inactive sites with
+// no prior reading are omitted so retired tools do not clutter the page.
+export function readerRows(lastSeen, nowMs = Date.now(), { activeSlugs = null } = {}) {
   const seen = Object.entries(lastSeen ?? {});
-  return READERS.map((r) => {
-    const mine = seen.filter(([key]) => key.startsWith(`${r.slug}::`)).map(([key, v]) => ({ label: key.split('::')[1], ...v }));
-    if (!mine.length) {
-      return { ...r, state: 'none', text: r.hourly ? 'No reading yet. Open the page once, signed in.' : 'No reading yet. Read only while you have the page open.' };
+  const activeSet = activeSlugs == null ? null : new Set(activeSlugs);
+  return READERS
+    .filter((r) => {
+      if (!activeSet) return true;
+      if (activeSet.has(r.slug)) return true;
+      return seen.some(([key]) => key.startsWith(`${r.slug}::`));
+    })
+    .map((r) => {
+      const mine = seen.filter(([key]) => key.startsWith(`${r.slug}::`)).map(([key, v]) => ({ label: key.split('::')[1], ...v }));
+      if (!mine.length) {
+        return { ...r, state: 'none', text: r.hourly ? 'No reading yet. Open the page once, signed in.' : 'No reading yet. Read only while you have the page open.' };
+      }
+      const newest = Math.max(...mine.map((v) => v.seenAt ?? 0));
+      const untracked = mine.every((v) => v.note);
+      if (untracked) {
+        return { ...r, state: 'untracked', text: `Read ${timeAgo(newest, nowMs)}, but ${r.name} is not tracked in Tokenburn yet. Add it in Settings.` };
+      }
+      const parts = mine.filter((v) => !v.note).map((v) => (mine.length > 1 ? `${v.label}: ${fmtReading(v)}` : fmtReading(v)));
+      return { ...r, state: 'ok', text: `${parts.join(' · ')} · read ${timeAgo(newest, nowMs)}` };
+    });
+}
+
+// Saved "Capture this page" recipes formatted for the options page.
+export function recipeRows(recipes = [], nowMs = Date.now()) {
+  return (recipes ?? []).map((r) => {
+    let host = r.host || '';
+    if (!host && r.url) {
+      try { host = new URL(r.url).host; } catch { host = r.url; }
     }
-    const newest = Math.max(...mine.map((v) => v.seenAt ?? 0));
-    const untracked = mine.every((v) => v.note);
-    if (untracked) {
-      return { ...r, state: 'untracked', text: `Read ${timeAgo(newest, nowMs)}, but ${r.name} is not tracked in Tokenburn yet. Add it in Settings.` };
+    const mins = r.refresh_minutes;
+    const scheduleText = mins ? `Every ${mins}m` : 'Manual only';
+    let statusText = 'No background check yet';
+    if (r.last_run_at) {
+      const atMs = typeof r.last_run_at === 'number' ? r.last_run_at : Date.parse(r.last_run_at);
+      const when = Number.isFinite(atMs) ? timeAgo(atMs, nowMs) : null;
+      const st = String(r.last_status || '').toLowerCase();
+      if (st === 'signed_out') statusText = when ? `Signed out ${when}` : 'Signed out';
+      else if (st === 'ok' || st === 'read') statusText = when ? `Last read ${when}` : 'Read';
+      else if (st) statusText = when ? `${r.last_status} (${when})` : r.last_status;
+      else if (when) statusText = `Last run ${when}`;
     }
-    const parts = mine.filter((v) => !v.note).map((v) => (mine.length > 1 ? `${v.label}: ${fmtReading(v)}` : fmtReading(v)));
-    return { ...r, state: 'ok', text: `${parts.join(' · ')} · read ${timeAgo(newest, nowMs)}` };
+    return {
+      id: r.id,
+      toolName: r.toolName || r.tool_name || host || 'Saved page',
+      host,
+      url: r.url || '',
+      scheduleText,
+      statusText,
+    };
   });
 }
 

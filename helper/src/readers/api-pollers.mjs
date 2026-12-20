@@ -67,18 +67,23 @@ export async function readApiPollers({ config, log = () => {}, fetch: doFetch = 
       // total_balance is documented as a string ("110.00"). is_available only
       // says whether that is enough to make a call, so it does not decide the
       // number: it used to turn any balance into 0 when false or absent.
-      const info = Array.isArray(data.balance_infos) ? data.balance_infos[0] : undefined;
-      const remaining = numberOrNull(info?.total_balance);
-      if (remaining == null) unreadable(url, "balance_infos[0].total_balance", data);
-      else rows.push({
-        tool: "deepseek",
-        bucketLabel: "prepaid balance",
-        remaining_amount: remaining,
-        measured_at: now,
-        via: "api_endpoint",
-        confidence: "measured",
-        raw: { endpoint: "/user/balance", keys: Object.keys(data) }
-      });
+      const infos = Array.isArray(data.balance_infos) ? data.balance_infos : [];
+      const info = infos.find((b) => !b?.currency || String(b.currency).toUpperCase() === "USD");
+      if (infos.length > 0 && !info) {
+        log(`api api.deepseek.com: balance is in ${infos[0].currency}, not USD, so no reading.`);
+      } else {
+        const remaining = numberOrNull(info?.total_balance);
+        if (remaining == null) unreadable(url, "balance_infos[0].total_balance", data);
+        else rows.push({
+          tool: "deepseek",
+          bucketLabel: "prepaid balance",
+          remaining_amount: remaining,
+          measured_at: now,
+          via: "api_endpoint",
+          confidence: "measured",
+          raw: { endpoint: "/user/balance", keys: Object.keys(data) }
+        });
+      }
     }
   }
 

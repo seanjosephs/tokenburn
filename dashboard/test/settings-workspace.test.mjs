@@ -1955,3 +1955,11 @@ test('Find my tools asks the store with an empty POST and adds through the catal
   assert.match(addFound, /if \(onboardSlug !== slug\) openOnboard\(c\);/);
   assert.doesNotMatch(addFound, /sb\.rpc|\.insert\(|fetch\(/);
 });
+
+test('Settings Add-a-tool filter pills and custom trigger have CSS rules', () => {
+  const html = htmlSource();
+  assert.match(html, /\.settings-feed-filters\{/);
+  assert.match(html, /\.settings-filter-pill\{/);
+  assert.match(html, /\.settings-filter-pill\.is-active\{/);
+  assert.match(html, /\.settings-custom-trigger\{/);
+});
