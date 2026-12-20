@@ -482,7 +482,7 @@ function toggleSettings() {
   fitWindow();
 }
 function renderSettings() {
-  const panel = $("#settingspanel");
+  const panel = $("#settingsrows") || $("#settingspanel");
   if (!panel) return;
   const s = readSettings();
   panel.innerHTML =
@@ -829,6 +829,15 @@ async function main() {
   $("#refresh")?.addEventListener("click", refresh);
   $("#settings")?.addEventListener("click", toggleSettings);
   $("#killapp")?.addEventListener("click", () => tauriInvoke("restart_app"));
+  $("#openDashboard")?.addEventListener("click", () => {
+    if (window.__TAURI__) tauriInvoke("open_dashboard");
+    else window.open("/", "_blank", "noopener");
+  });
+  $("#enterKiosk")?.addEventListener("click", () => {
+    if (window.__TAURI__) tauriInvoke("enter_kiosk");
+    else location.search = "?kiosk=1";
+  });
+  $("#quitApp")?.addEventListener("click", () => tauriInvoke("quit_app"));
   $("#rows")?.addEventListener("click", onRowClick);
   $("#rows")?.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
   // pointerup comes before click; the waiting redraw runs after the click.

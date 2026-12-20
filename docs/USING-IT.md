@@ -245,15 +245,15 @@ A due renewal also posts one macOS notification, once, reading something like *"
 
 ### Clicking the strip
 
-**Left click** opens the panel directly under the strip. Left click again closes it. Clicking anywhere else on screen closes it too, unless it is pinned.
+**Left or right click** opens the drop-down panel directly under the strip on your current Desktop Space. Click again (or click anywhere outside it, unless pinned) to close it.
 
-**Right click** opens a three-item menu:
+The bottom bar holds three quick actions:
 
 | Item | What it does |
 | --- | --- |
-| Open dashboard | Brings the full Tokenburn window forward. |
-| Kiosk mode | Throws the panel full screen with large rows, as a wall display. The footer disappears while you are in it. Leaving full screen closes the panel and puts it back under the strip. Click the strip to reopen it at its normal size. |
-| Quit Tokenburn | Quits the app and shuts down the local store it started. |
+| dashboard → | Brings the full Tokenburn window (Ultra / Settings) forward. |
+| kiosk | Throws the panel full screen with large rows, as a wall display. The footer disappears while you are in it. Leaving full screen closes the panel and puts it back under the strip. Click the strip to reopen it at its normal size. |
+| quit | Quits the app and shuts down the local store it started. |
 
 ### The panel
 
@@ -323,7 +323,9 @@ If you uncheck everything, the panel says *"All tools hidden: use the gear to sh
 
 Below the tool list is a short note about tools and API keys. It is a description of where new sources come from today, not a control.
 
-### The footer
+### Preferences inside the gear
+
+Below the tool list under the gear icon:
 
 **Tray mode.** A dropdown with four values: `icons`, `percent`, `constrained`, `icon-only`. Your choice is saved and the strip is redrawn when you change it. In the current build the strip is drawn the same way for all four, so changing this does not change what you see in the menu bar. Use the gear's window dropdown to change the strip.
 

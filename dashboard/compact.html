@@ -134,20 +134,35 @@
   .leg.over{color:var(--over)}
   .leg.hot{color:var(--ignite)}
 
-  /* ---- footer: tray mode + launch auto-wake ---- */
-  footer{
+  /* ---- settings preferences (under gear) ---- */
+  .setprefs{
     display:flex;flex-direction:column;gap:8px;
-    padding:9px 14px 2px;border-top:1px solid var(--line);
-    font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim);
+    margin-top:14px;padding:12px 0 4px;border-top:1px solid var(--line);
+    font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);
   }
-  footer .frow{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  footer select{
+  .setprefs .frow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .setprefs select{
     background:var(--obsidian);border:1px solid var(--line-bright);color:var(--ink);
     font-family:"JetBrains Mono",monospace;font-size:12px;padding:4px 6px;
-    min-width:104px; /* fits "constrained"/"icon-only" — selected-option sizing clips otherwise */
+    min-width:104px;
   }
-  footer .chk{cursor:pointer}
-  footer .chk input{accent-color:var(--ignite);margin:0;cursor:pointer}
+  .setprefs .chk{cursor:pointer}
+  .setprefs .chk input{accent-color:var(--ignite);margin:0;cursor:pointer}
+  .setprefs #killapp{font-size:11.5px;padding:3px 9px;border:1px solid var(--line-bright);
+    border-radius:3px;background:transparent;color:var(--ink-dim);cursor:pointer;white-space:nowrap}
+  .setprefs #killapp:hover{color:var(--ink);border-color:var(--ink-dim)}
+
+  /* ---- footer: compact actions matching the Chrome extension popup ---- */
+  footer{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:9px 14px 2px;border-top:1px solid var(--line);
+    font-family:ui-monospace,"JetBrains Mono",Menlo,monospace;font-size:12px;color:var(--ink-dim);
+  }
+  .foot-right{display:inline-flex;align-items:center;gap:14px}
+  .foot-act{background:none;border:none;padding:2px 0;font:inherit;color:var(--ink-dim);cursor:pointer}
+  .foot-act:hover{color:var(--ink)}
+  .foot-act.primary{color:var(--ignite);font-weight:600}
+  .foot-act.primary:hover{color:#ff9429}
 
   /* ---- store-unreachable overlay ---- */
   .overlay{position:fixed;inset:0;z-index:20;background:rgba(6,6,7,.9);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -222,21 +237,30 @@ if (new URLSearchParams(location.search).has("kiosk"))
     <span class="leg over"><svg class="picon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.2 11H1.8L8 2.2z"/><path d="M8 6.4v3.4M8 11.4v.1" stroke-linecap="round"/></svg>over pace</span>
     <span class="leg hot"><svg class="picon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8.6 1.4c.5 2.4-1.3 3.9-1.3 5.7 0 .8.4 1.5 1.1 1.8.5-.7.8-1.6.9-2.5 1.8 1.4 3 3.3 3 5.2a4.3 4.3 0 0 1-8.6 0c0-2.6 1.9-4.7 3.2-6.6.8-1.1 1.4-2.3 1.7-3.6z"/></svg>use it or lose it</span>
   </div>
-  <section id="settingspanel" style="display:none"></section>
+  <section id="settingspanel" style="display:none">
+    <div id="settingsrows"></div>
+    <div class="setprefs">
+      <div class="frow">
+        <label for="traymode">tray mode</label>
+        <select id="traymode" aria-label="Menu-bar tray mode"></select>
+      </div>
+      <div class="frow">
+        <label class="frow chk" for="autowake" style="margin:0; flex-grow:1;"
+          title="opt-in: on app launch, open each stale web-fed dial's site once so the extension re-feeds it">
+          <span>wake stale web dials on launch</span>
+          <input type="checkbox" id="autowake"/>
+        </label>
+        <button id="killapp" type="button" title="Force quit and restart the desktop app">kill all</button>
+      </div>
+    </div>
+  </section>
 
   <footer>
-    <div class="frow">
-      <label for="traymode">tray mode</label>
-      <select id="traymode" aria-label="Menu-bar tray mode"></select>
-    </div>
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <label class="frow chk" for="autowake" style="margin:0; flex-grow:1; border-bottom:none;"
-        title="opt-in: on app launch, open each stale web-fed dial's site once so the extension re-feeds it">
-        <span>wake stale web dials on launch</span>
-        <input type="checkbox" id="autowake"/>
-      </label>
-      <button id="killapp" style="margin-left:12px; font-size:11.5px; padding:3px 9px; border:1px solid var(--line-bright); border-radius:3px; background:transparent; color:var(--ink-dim); cursor:pointer;" title="Force quit and restart the desktop app">kill all</button>
-    </div>
+    <button type="button" class="foot-act primary" id="openDashboard">dashboard &rarr;</button>
+    <span class="foot-right">
+      <button type="button" class="foot-act" id="enterKiosk">kiosk</button>
+      <button type="button" class="foot-act" id="quitApp">quit</button>
+    </span>
   </footer>
 </div>
 

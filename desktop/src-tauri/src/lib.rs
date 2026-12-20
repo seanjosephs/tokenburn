@@ -20,7 +20,6 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use tauri::image::Image;
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
@@ -715,10 +714,45 @@ fn set_popover_size(app: AppHandle, height: f64) {
 fn exit_kiosk(app: AppHandle) {
     if let Some(win) = app.get_webview_window("popover") {
         let _ = win.set_fullscreen(false);
+        let _ = win.set_visible_on_all_workspaces(true);
         let _ = win.hide();
         anchor_popover(&app, &win);
         let _ = win.eval("location.search=''");
     }
+}
+
+/// Bring the main windowed dashboard (Ultra / Settings) forward from the popover.
+#[tauri::command]
+fn open_dashboard(app: AppHandle) {
+    if !app.state::<Pinned>().0.load(Ordering::Relaxed) {
+        if let Some(pop) = app.get_webview_window("popover") {
+            let _ = pop.hide();
+        }
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Throw the popover into fullscreen kiosk mode (?kiosk=1).
+#[tauri::command]
+fn enter_kiosk(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("popover") {
+        let _ = w.set_visible_on_all_workspaces(false);
+        let _ = w.eval("location.search='?kiosk=1'");
+        let _ = w.set_fullscreen(true);
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Quit Tokenburn cleanly from the popover footer, stopping our local store first.
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    stop_local_server(&app.state::<LocalServer>());
+    app.exit(0);
 }
 
 /// Force restart the entire Tokenburn application.
@@ -890,6 +924,9 @@ pub fn run() {
             open_url,
             reveal_folder,
             exit_kiosk,
+            open_dashboard,
+            enter_kiosk,
+            quit_app,
             restart_app,
             local_store_ready,
             notify
@@ -993,43 +1030,20 @@ pub fn run() {
                 }
             }
 
-            let menu = MenuBuilder::new(app)
-                .item(&MenuItemBuilder::with_id("dashboard", "Open dashboard").build(app)?)
-                .item(&MenuItemBuilder::with_id("kiosk", "Kiosk mode").build(app)?)
-                .separator()
-                .item(&MenuItemBuilder::with_id("quit", "Quit Tokenburn").build(app)?)
-                .build()?;
-
+            // Do not attach a native NSMenu to the status item: in tray-icon
+            // 0.24.1, create() calls ns_status_item.setMenu() unconditionally,
+            // and AppKit intercepts clicks before on_tray_icon_event ever fires.
+            // Open dashboard, Kiosk, and Quit live in the popover footer instead.
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("bundle icon"))
                 .icon_as_template(false)
                 .title("tb —") // replaced by the strip image on first data load
                 .tooltip("tokenburn — click for dials")
-                .menu(&menu)
-                .show_menu_on_left_click(false) // left = popover, right = menu
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "dashboard" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "kiosk" => {
-                        if let Some(w) = app.get_webview_window("popover") {
-                            let _ = w.eval("location.search='?kiosk=1'");
-                            let _ = w.set_fullscreen(true);
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
                 .on_tray_icon_event(|tray, event| {
                     // required for Position::Tray* to know where the icon is
                     tauri_plugin_positioner::on_tray_event(tray.app_handle(), &event);
                     if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
+                        button: MouseButton::Left | MouseButton::Right,
                         button_state: MouseButtonState::Up,
                         ..
                     } = event
@@ -1137,6 +1151,7 @@ pub fn run() {
                         .decorations(false)
                         .resizable(false)
                         .always_on_top(true)
+                        .visible_on_all_workspaces(true)
                         .skip_taskbar(true)
                         // TT-098: the popover is never the active window when it
                         // opens, and macOS spends the first click on an inactive

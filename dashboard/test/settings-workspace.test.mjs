@@ -1971,3 +1971,16 @@ test('Settings ledger gives the 310px heatmap non-overlapping room and stacks cl
   assert.match(html, /@media \(max-width:1360px\)\{[\s\S]*?\.settings-output-body\.has-windows\{grid-template-columns:minmax\(0,1fr\)/);
   assert.match(html, /@media \(max-width:1080px\)\{/);
 });
+
+test('tray icon never attaches a native NSMenu so clicking opens the popover drop-down (0.2.5)', () => {
+  const rs = desktopShellSource();
+  const toml = readFileSync(resolve('desktop/src-tauri/permissions/app-commands.toml'), 'utf8');
+  assert.doesNotMatch(rs, /TrayIconBuilder::with_id\("main"\)[\s\S]*?\.menu\(/);
+  assert.match(rs, /button: MouseButton::Left \| MouseButton::Right/);
+  assert.match(rs, /\.visible_on_all_workspaces\(true\)/);
+  for (const cmd of ['open_dashboard', 'enter_kiosk', 'quit_app']) {
+    assert.match(rs, new RegExp(`fn ${cmd}\\(`));
+    assert.match(rs, new RegExp(`\\n            ${cmd},\\n`));
+    assert.match(toml, new RegExp(`"${cmd}",`));
+  }
+});

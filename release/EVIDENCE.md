@@ -14,12 +14,21 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**0.2.4 candidate (macOS):** exact 1:1 drop-down data parity patch following
-`0.2.3` (`d830c2a`). Fixes two metric-selection mismatches between the Chrome
-extension popup and macOS menu-bar drop-down: monthly credit pools with an
-allotment (such as Google Flow) now show `BALANCE` counts in the menu-bar
-drop-down too, and the extension prefers the non-Fable `weekly cap` with a
-reading when an unfed `weekly cap · Fable` row appears earlier.
+**0.2.5 candidate (macOS):** fixes the macOS menu-bar tray click hijack
+following `0.2.4` (`da70fc2`). In `tray-icon` 0.24.1, attaching a native
+`NSMenu` caused `ns_status_item.setMenu()` to intercept clicks before
+`on_tray_icon_event` could open the `compact.html` drop-down. Removes the
+native menu so any click (left or right) toggles the extension-style drop-down
+on the current Desktop Space, adds `dashboard →`, `kiosk`, and `quit` to its
+bottom bar, and tucks `tray mode` / `wake stale web dials` / `kill all` under
+the gear icon.
+
+Earlier baseline: `0.2.4` (`da70fc2`) exact 1:1 drop-down data parity patch
+following `0.2.3` (`d830c2a`). Fixes two metric-selection mismatches between
+the Chrome extension popup and macOS menu-bar drop-down: monthly credit pools
+with an allotment (such as Google Flow) now show `BALANCE` counts in the
+menu-bar drop-down too, and the extension prefers the non-Fable `weekly cap`
+with a reading when an unfed `weekly cap · Fable` row appears earlier.
 
 Earlier baseline: `0.2.3` (`d830c2a`) UI/UX parity release following `0.2.2`.
 Unifies the Chrome extension popup and macOS menu-bar drop-down on the same
@@ -751,7 +760,7 @@ Stated so the tables above are not read as more than they are.
 - **Windows or Linux.** Not attempted as a place to use Tokenburn. The 0.2.0
   suites, the cut and `cargo test` ran on Linux (*0.2.0 on Linux, from the cut*).
 
-Still not verified on live accounts at 0.2.4:
+Still not verified on live accounts at 0.2.5:
 
 - **Agent Opus live page read** and Chrome's real site-permission prompt for a
   repeating Capture this page timer.
