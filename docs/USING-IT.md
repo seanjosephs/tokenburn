@@ -257,49 +257,29 @@ A due renewal also posts one macOS notification, once, reading something like *"
 
 ### The panel
 
-The panel is a narrow column, exactly as tall as its contents. When there are more rows than fit, it scrolls.
+The panel mirrors the Chrome extension popup: a narrow column (`380px` wide), exactly as tall as its contents until it reaches its max height and scrolls.
 
-Each row is one tool, in four columns:
+Each row is one tool, in three zones:
 
-| Column | What it is |
+| Zone | What it is |
 | --- | --- |
-| Logo | The tool, in its own colours. There is no name text. Hover the row to see the name. |
-| Two lines of text | Top line: what is binding right now. Bottom line: when it moves. |
-| Glyph | The state of the window this row is showing, in that state's colour. If you changed this tool's window in the gear, the strip is describing a different window, so the two can differ. |
-| Percent | How much is left. `—` means there is no reading. |
+| Logo | The tool's full-color brand mark. |
+| Name + plan | Tool name over the uppercase plan subtitle. When a tool is stale, the subtitle shows how long ago it was last read (`stale · 3h ago`) or the recovery remedy. |
+| Right columns | Side-by-side `5-hour` and `weekly` percentages (or a single `weekly` or `balance` column for credit/dollar pools), colored and marked with the same 4-state pace glyph as Ultra and the Chrome extension (`on pace`, `burn`, `over pace`, `use it or lose it`). Hover any window percentage to see its live reset countdown. |
 
-A stale row is dimmed as a whole.
+A stale row is dimmed as a whole. Directly below the rows sits the same 4-state pace legend (`on pace`, `burn`, `over pace`, `use it or lose it`) as Ultra and the extension popup.
 
-What the two lines say depends on the row:
-
-- **A rate cap:** the window's own name over its countdown, so `5-hour window` over `resets 2h 41m`. Other names you will see are `weekly cap` and `weekly cap · fable`. The countdown updates live: to the second once it is under an hour, to the minute above that, and to the hour once it is more than a day out.
-- **A prepaid wallet or credit pool:** one line only, `$40.00` or `1240 credits`. There is no second line. Counts have no thousands separator.
-- **A long credit window:** `1240 credits` over `refreshes Oct 12`, a counted allowance on a rate-limited tool that rolls over more than two days out.
-- **A stale tool:** `stale · 3h ago` over one of three remedies: `visit <its usage page>`, `hit refresh (runs the helper)`, or `enter its balance in Settings` for a tool you added by hand, which nothing can feed on its own.
-- **A window with no reading yet:** the window's name over what will feed it. For a tool Tokenburn holds a usage-page link for, that is `visit gemini.google.com/usage` or similar. For everything else it is `no reading: click to refresh`.
-
-Rows sort themselves, in two bands. Rate caps fill the top band, credit pools the bottom one. Inside each band the roomiest sits first and anything stale or unreadable sinks to the bottom of that band. So a stale rate cap still sits above a live credit pool. There is no manual ordering in this panel.
+Rows sort themselves in two bands: rate caps fill the top band, credit pools the bottom one. Inside each band the roomiest sits first and anything stale or unreadable sinks to the bottom of that band. There is no manual ordering in this panel.
 
 Tools you have switched off in the gear are gone from this list too.
 
-### The window badge
+### Clicking a row or its logo
 
-Some tools meter you two ways at once, a 5-hour window and a weekly cap for example. Those rows carry a small boxed badge like `1/2` or `1/3` next to the top line.
+Clicking a row (or its logo) opens that tool in your normal browser and refreshes it.
 
-**Click anywhere on the row except the logo to cycle windows.** The percentage, the glyph, the two lines and the badge all switch to describe the next window. Keep clicking to come back around.
-
-Two things to know:
-
-- This is a look, not a setting. It lasts until the panel reloads, and it **does not change what the menu bar shows**. The strip keeps showing whatever window you picked in the gear.
-- If the row is stale, or has no reading and Tokenburn holds a page link for it, clicking opens that page instead of cycling.
-
-### Clicking a row's logo
-
-Clicking the logo, rather than the row, opens that tool in your normal browser and refreshes it.
-
-- The page is the tool's usage page when Tokenburn knows one (Claude Code opens claude.ai's), otherwise its main page (ChatGPT opens chatgpt.com). A stale row opens the page that re-feeds its dial instead. For an extension-read tool, being logged in and loading the page is what feeds the dial.
-- The background helper also runs, and the panel re-queries.
-- A tool you added by hand, with no site Tokenburn knows, opens nothing; the click only refreshes.
+- Stale rows open the page that re-feeds their dial (`visit gemini.google.com/usage`, etc.) when one is known.
+- Fresh rows open the tool's main page when Tokenburn has a link for it, ask the local helper to run, and re-query the store.
+- CLI-only multi-account tools (`Claude Code`, `Claude Enterprise`) and custom tools with no known site only run the helper and re-query.
 
 ### The header buttons
 

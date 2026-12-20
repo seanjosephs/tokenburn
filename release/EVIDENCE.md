@@ -14,13 +14,19 @@ figure with no such note was produced at the revision below.
 
 Re-run any of it yourself. That is the point of writing it down.
 
-**0.2.2 candidate (macOS):** polish and documentation release following `0.2.1`
-(which verified macOS DMG signing, live store launch on port 6601, `claude` /
-`codex` / `agy` helper reads, and live Chrome extension captures on Gemini,
-Google Flow, and HeyGen). `0.2.2` adds Migration 67 (in-place sync for stale
-plan labels), brand-colored menu bar logos with a Claude Enterprise `E` badge,
-extension popup catalog icons and 3-part legend (`green = lots left`, orange
-`⚡ = push it`, blue `⚡ = burn it`), locked outer viewport with inner scrolling
+**0.2.3 candidate (macOS):** UI/UX parity release following `0.2.2`.
+Unifies the Chrome extension popup and macOS menu-bar drop-down on the same
+per-tool multi-column layout (`5-hour` and `weekly`, or credit `balance`) and
+4-state pace legend (`on pace`, `burn`, `over pace`, `use it or lose it`) as
+Ultra, and rebalances the Settings ledger grid so the 30-day heatmap and live
+quota bars never crowd or overlap across desktop window widths.
+
+Earlier baseline: `0.2.2` (`19985e9`) polish and documentation release following
+`0.2.1` (which verified macOS DMG signing, live store launch on port 6601,
+`claude` / `codex` / `agy` helper reads, and live Chrome extension captures on
+Gemini, Google Flow, and HeyGen). `0.2.2` added Migration 67 (in-place sync for
+stale plan labels), brand-colored menu bar logos with a Claude Enterprise `E`
+badge, extension popup catalog icons, locked outer viewport with inner scrolling
 in Ultra and Settings, cozy Settings lanes with live quota window bars, and a
 full README/docs overhaul with a prose em-dash guardrail.
 
@@ -738,7 +744,7 @@ Stated so the tables above are not read as more than they are.
 - **Windows or Linux.** Not attempted as a place to use Tokenburn. The 0.2.0
   suites, the cut and `cargo test` ran on Linux (*0.2.0 on Linux, from the cut*).
 
-Still not verified on live accounts at 0.2.2:
+Still not verified on live accounts at 0.2.3:
 
 - **Agent Opus live page read** and Chrome's real site-permission prompt for a
   repeating Capture this page timer.

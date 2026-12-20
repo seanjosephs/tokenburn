@@ -82,20 +82,38 @@ function wireIconFallbacks(box) {
   }
 }
 
+const PACE_SVG = {
+  on_pace: '<svg class="picon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>',
+  burn: '<svg class="picon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M9.4 1.5L3.3 9h4.1l-.8 5.5L12.7 7H8.6l.8-5.5z"/></svg>',
+  over_pace: '<svg class="picon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.2 11H1.8L8 2.2z"/><path d="M8 6.4v3.4M8 11.4v.1" stroke-linecap="round"/></svg>',
+  use_it_or_lose_it: '<svg class="picon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8.6 1.4c.5 2.4-1.3 3.9-1.3 5.7 0 .8.4 1.5 1.1 1.8.5-.7.8-1.6.9-2.5 1.8 1.4 3 3.3 3 5.2a4.3 4.3 0 0 1-8.6 0c0-2.6 1.9-4.7 3.2-6.6.8-1.1 1.4-2.3 1.7-3.6z"/></svg>',
+};
+
+const PACE_TITLE = {
+  on_pace: 'on pace',
+  burn: 'burn',
+  over_pace: 'over pace',
+  use_it_or_lose_it: 'use it or lose it',
+  empty: 'empty',
+  stale: 'stale',
+};
+
+function paceGlyphHTML(state) {
+  if (!state || state === 'stale') return '';
+  if (state === 'empty') return '<span class="pempty" aria-hidden="true">✕</span>';
+  return PACE_SVG[state] || '';
+}
+
 function winHTML(label, cell) {
   if (!cell || cell.pct == null) return `<span class="win"><span class="lbl">${label}</span><span class="pct dash">—</span></span>`;
-  const bolt = cell.push
-    ? '<span class="bolt" title="push it">⚡</span>'
-    : cell.burn
-      ? '<span class="bolt burn" title="burn it">⚡</span>'
-      : '';
+  const title = PACE_TITLE[cell.state] || '';
   return `<span class="win"><span class="lbl">${label}</span>`
-    + `<span class="pct" style="color:${cell.color}">${cell.pct}%${bolt}</span></span>`;
+    + `<span class="pct" style="color:${cell.color}" title="${esc(title)}">${cell.pct}%${paceGlyphHTML(cell.state)}</span></span>`;
 }
 
 function creditsHTML(prepaid) {
   const txt = fmtBalance(prepaid?.remaining, prepaid?.unit || 'cr');
-  return `<span class="win"><span class="lbl">balance</span><span class="pct" style="color:${prepaid?.stale ? '#6B7280' : '#7FBF6A'}">${esc(txt)}</span></span>`;
+  return `<span class="win"><span class="lbl">balance</span><span class="pct" style="color:${prepaid?.stale ? '#6B7280' : '#22C55E'}">${esc(txt)}</span></span>`;
 }
 
 function rowHTML(d) {

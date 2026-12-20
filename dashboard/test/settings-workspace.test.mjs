@@ -1963,3 +1963,11 @@ test('Settings Add-a-tool filter pills and custom trigger have CSS rules', () =>
   assert.match(html, /\.settings-filter-pill\.is-active\{/);
   assert.match(html, /\.settings-custom-trigger\{/);
 });
+
+test('Settings ledger gives the 310px heatmap non-overlapping room and stacks cleanly on narrow windows', () => {
+  const html = htmlSource();
+  assert.match(html, /\.tokenburn-settings-page\{[^}]*max-width:1560px/);
+  assert.match(html, /\.settings-output-body\.has-windows\{grid-template-columns:minmax\(320px,1\.08fr\) minmax\(228px,1fr\)\}/);
+  assert.match(html, /@media \(max-width:1360px\)\{[\s\S]*?\.settings-output-body\.has-windows\{grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(html, /@media \(max-width:1080px\)\{/);
+});

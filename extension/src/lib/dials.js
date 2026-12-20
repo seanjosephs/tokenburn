@@ -1,11 +1,9 @@
 // Compact per-tool dials for the popup — pure, node --test safe.
 // Turns bucket_status rows (from Tokenburn's store) into what the popup
-// paints: each tool's 5-hour and weekly headroom, color-banded, with a push
-// (⚡) flag. Owner's spec: "have the percentage be a color — green means a lot
-// left — and a lightning bolt next to it means push." Mirrors the dashboard's
-// headroom/pushIt so all three surfaces agree.
+// paints: each tool's 5-hour and weekly headroom colored by the canonical
+// 4-state pace model (on pace, burn, over pace, use it or lose it).
 
-// Green = lots left, down through yellow/orange to red near the limit.
+// Legacy headroom color bands kept exported for compatibility.
 const BANDS = [
   { min: 60, color: '#7FBF6A' }, // ready — green
   { min: 30, color: '#E4C15A' }, // usable — yellow
@@ -13,6 +11,16 @@ const BANDS = [
 ];
 const RED = '#E05252';   // critical — near the wall
 const GREY = '#6B7280';  // stale / no reading
+
+export const PACE_COLORS = {
+  on_pace: '#22C55E',          // green
+  burn: '#00E5FF',             // cyan/blue
+  over_pace: '#C084FC',        // purple
+  use_it_or_lose_it: '#FC8000',// orange
+  empty: '#EF4444',            // red (0% left)
+  stale: '#6B7280',            // grey (stale or unknown)
+};
+
 const displayTool = (tool) => (tool === 'Codex' || tool === 'Codex CLI') ? 'ChatGPT' : tool;
 
 export function bandColor(pct) {
@@ -58,18 +66,41 @@ export function burnWindow(b) {
   return Math.round(used - elapsed) <= -20;
 }
 
+// Canonical 4-state pace verdict matching dashboard/src/derive.js paceState()
+// plus pushWindow() sprint urgency mapped to use_it_or_lose_it.
+export function windowPace(b) {
+  if (!b) return { state: null, color: PACE_COLORS.stale };
+  if (b.is_stale) return { state: 'stale', color: PACE_COLORS.stale };
+  const hr = headroom(b);
+  if (hr == null) return { state: null, color: PACE_COLORS.stale };
+  if (hr <= 0) return { state: 'empty', color: PACE_COLORS.empty };
+  if (b.pct_window_elapsed == null || b.reset_kind === 'none') {
+    return { state: 'on_pace', color: PACE_COLORS.on_pace };
+  }
+  const elapsed = Math.max(0, Math.min(100, Number(b.pct_window_elapsed)));
+  const used = Math.max(0, Math.min(100, 100 - hr));
+  const delta = Math.round(used - elapsed);
+  if ((elapsed >= 75 && hr > 50) || pushWindow(b)) {
+    return { state: 'use_it_or_lose_it', color: PACE_COLORS.use_it_or_lose_it };
+  }
+  if (delta <= -20) return { state: 'burn', color: PACE_COLORS.burn };
+  if (delta >= 20) return { state: 'over_pace', color: PACE_COLORS.over_pace };
+  return { state: 'on_pace', color: PACE_COLORS.on_pace };
+}
+
 function cell(b) {
   if (!b) return null;
   const hr = headroom(b);
-  const push = pushWindow(b);
-  const burn = !push && burnWindow(b);
+  const wp = windowPace(b);
   return {
     label: b.label,
     pct: hr == null ? null : Math.round(hr),
-    color: bandColor(b.is_stale ? null : hr),
+    state: wp.state,
+    color: wp.color,
     stale: !!b.is_stale,
-    push,
-    burn,
+    push: wp.state === 'use_it_or_lose_it',
+    burn: wp.state === 'burn',
+    overPace: wp.state === 'over_pace',
   };
 }
 

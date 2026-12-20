@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { bandColor, headroom, pushWindow, burnWindow, toolDials } from '../src/lib/dials.js';
+import { bandColor, PACE_COLORS, windowPace, headroom, pushWindow, burnWindow, toolDials } from '../src/lib/dials.js';
 
 test('bandColor: green a lot left, red near the wall, grey when unknown', () => {
   assert.equal(bandColor(80), '#7FBF6A'); // green
@@ -39,8 +39,11 @@ test('toolDials: groups by tool, 5h + weekly cells, color + push, most-constrain
   const dials = toolDials(rows);
   const claude = dials.find((d) => d.tool === 'Claude Code');
   assert.equal(claude.five.pct, 96);
-  assert.equal(claude.five.color, '#7FBF6A'); // 96% left -> green
+  // 96% left with 80% of a ~5h sprint window left triggers pushWindow -> use_it_or_lose_it
+  assert.equal(claude.five.state, 'use_it_or_lose_it');
+  assert.equal(claude.five.color, PACE_COLORS.use_it_or_lose_it);
   assert.equal(claude.weekly.pct, 71);
+  assert.equal(claude.weekly.state, 'on_pace');
   const opus = dials.find((d) => d.tool === 'Agent Opus');
   assert.equal(opus.prepaid.remaining, 60);
   assert.equal(opus.five, null);
@@ -76,16 +79,53 @@ test('burnWindow: flags behind-pace resetting windows; guards hold', () => {
   assert.equal(burnWindow({ ...behindWeekly, used_percent: 100 }), false); // empty
 });
 
-test('toolDials: separates orange push it from blue burn it', () => {
+test('windowPace: maps all 4 pace states plus empty, stale, and missing elapsed', () => {
+  assert.deepEqual(windowPace(null), { state: null, color: PACE_COLORS.stale });
+  assert.deepEqual(windowPace({ used_percent: 10, pct_window_elapsed: 50, is_stale: true }), { state: 'stale', color: PACE_COLORS.stale });
+  assert.deepEqual(windowPace({ used_percent: 100, pct_window_elapsed: 50, reset_kind: 'rolling' }), { state: 'empty', color: PACE_COLORS.empty });
+  // No elapsed clock -> defaults to green on_pace
+  assert.deepEqual(windowPace({ used_percent: 30, reset_kind: 'rolling' }), { state: 'on_pace', color: PACE_COLORS.on_pace });
+  // Within 20pts -> green on_pace
+  assert.deepEqual(windowPace({ used_percent: 45, pct_window_elapsed: 50, reset_kind: 'rolling' }), { state: 'on_pace', color: PACE_COLORS.on_pace });
+  // 20+ pts behind -> cyan burn
+  assert.deepEqual(windowPace({ used_percent: 10, pct_window_elapsed: 55, seconds_left: 250000, reset_kind: 'rolling' }), { state: 'burn', color: PACE_COLORS.burn });
+  // 20+ pts ahead -> purple over_pace
+  assert.deepEqual(windowPace({ used_percent: 75, pct_window_elapsed: 40, reset_kind: 'rolling' }), { state: 'over_pace', color: PACE_COLORS.over_pace });
+  // >=75% elapsed & >50% left -> orange use_it_or_lose_it
+  assert.deepEqual(windowPace({ used_percent: 20, pct_window_elapsed: 80, seconds_left: 100000, reset_kind: 'rolling' }), { state: 'use_it_or_lose_it', color: PACE_COLORS.use_it_or_lose_it });
+  // Sprint 5-hour push window -> orange use_it_or_lose_it
+  assert.deepEqual(windowPace({ used_percent: 6, pct_window_elapsed: 60, seconds_left: 7200, reset_kind: 'rolling', confidence: 'measured' }), { state: 'use_it_or_lose_it', color: PACE_COLORS.use_it_or_lose_it });
+});
+
+test('toolDials: separates orange use_it_or_lose_it, blue burn, and purple over_pace', () => {
   const rows = [
     { tool_name: 'Claude Code', label: '5-hour window', used_percent: 6, pct_window_elapsed: 60, seconds_left: 7200, reset_kind: 'rolling', confidence: 'measured', is_stale: false },
     { tool_name: 'Claude Code', label: 'weekly cap', used_percent: 10, pct_window_elapsed: 55, seconds_left: 250000, reset_kind: 'rolling', confidence: 'measured', is_stale: false },
+    { tool_name: 'Gemini', label: 'weekly cap', used_percent: 80, pct_window_elapsed: 40, seconds_left: 250000, reset_kind: 'rolling', confidence: 'measured', is_stale: false },
   ];
-  const [claude] = toolDials(rows);
+  const dials = toolDials(rows);
+  const claude = dials.find((d) => d.tool === 'Claude Code');
+  const gemini = dials.find((d) => d.tool === 'Gemini');
+  assert.equal(claude.five.state, 'use_it_or_lose_it');
   assert.equal(claude.five.push, true);
   assert.equal(claude.five.burn, false);
+  assert.equal(claude.weekly.state, 'burn');
   assert.equal(claude.weekly.push, false);
   assert.equal(claude.weekly.burn, true);
+  assert.equal(gemini.weekly.state, 'over_pace');
+  assert.equal(gemini.weekly.overPace, true);
+  assert.equal(gemini.weekly.color, PACE_COLORS.over_pace);
+});
+
+test('popup.html uses unified 4-state pace legend and drops legacy shorthand', () => {
+  const html = readFileSync(resolve('extension/src/popup/popup.html'), 'utf8');
+  assert.ok(html.includes('on pace'));
+  assert.ok(html.includes('burn'));
+  assert.ok(html.includes('over pace'));
+  assert.ok(html.includes('use it or lose it'));
+  assert.ok(!html.includes('green = lots left'));
+  assert.ok(!html.includes('push it'));
+  assert.match(html, /\.recipe \.who small\{[^}]*text-overflow:ellipsis/);
 });
 
 test('popup ICON map references only icon files vendored in extension/src/popup/icons', () => {
